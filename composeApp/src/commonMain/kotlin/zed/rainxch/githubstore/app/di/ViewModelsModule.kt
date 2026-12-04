@@ -78,6 +78,7 @@ val viewModelsModule =
                 reviewsRepository = get(),
                 systemInstallSerializer = get(),
                 appScope = get(),
+                diagnosticReporter = get(),
             )
         }
         viewModel { params ->

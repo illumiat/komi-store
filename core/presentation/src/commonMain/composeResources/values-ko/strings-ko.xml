@@ -1635,4 +1635,11 @@
     <string name="details_sections_deferred_title">README와 릴리스 노트</string>
     <string name="details_sections_deferred_body">아직 불러오지 않았습니다. 콘텐츠 불러오기를 누르면 이 저장소의 내용을 가져와 보여 줍니다.</string>
     <string name="details_sections_deferred_load">콘텐츠 불러오기</string>
+    <!-- Database recovery -->
+    <string name="database_recovery_title">데이터베이스가 복원되었습니다</string>
+    <string name="database_recovery_message">데이터베이스가 버전 %1$d에서 복원되었습니다.</string>
+    <string name="database_recovery_backup_path">백업 저장 위치: %1$s</string>
+    <string name="database_recovery_dropped_tables">삭제된 테이블: %1$s</string>
+    <string name="database_recovery_recreated">데이터베이스가 버전 %1$d에서 다시 생성되었습니다. 일부 데이터가 손실되었을 수 있습니다.</string>
+    <string name="database_recovery_dismiss">확인</string>
 </resources>

@@ -1699,4 +1699,11 @@
     <string name="details_sections_deferred_title">README وملاحظات الإصدار</string>
     <string name="details_sections_deferred_body">لم يتم تحميلها بعد. تحميل المحتوى يجلبها ويعرضها لهذا المستودع.</string>
     <string name="details_sections_deferred_load">تحميل المحتوى</string>
+    <!-- Database recovery -->
+    <string name="database_recovery_title">تمت استعادة قاعدة البيانات</string>
+    <string name="database_recovery_message">تمت استعادة قاعدة البيانات من الإصدار %1$d.</string>
+    <string name="database_recovery_backup_path">تم حفظ النسخة الاحتياطية في: %1$s</string>
+    <string name="database_recovery_dropped_tables">الجداول المحذوفة: %1$s</string>
+    <string name="database_recovery_recreated">أُعيد إنشاء قاعدة البيانات من الإصدار %1$d. قد تكون بعض البيانات قد فُقدت.</string>
+    <string name="database_recovery_dismiss">حسنًا</string>
 </resources>

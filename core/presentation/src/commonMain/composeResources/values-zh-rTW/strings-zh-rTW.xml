@@ -1604,4 +1604,11 @@
     <string name="details_sections_deferred_title">README 與發行說明</string>
     <string name="details_sections_deferred_body">尚未載入。點按載入內容即可取得並顯示此儲存庫的內容。</string>
     <string name="details_sections_deferred_load">載入內容</string>
+    <!-- Database recovery -->
+    <string name="database_recovery_title">資料庫已還原</string>
+    <string name="database_recovery_message">資料庫已從版本 %1$d 還原。</string>
+    <string name="database_recovery_backup_path">備份已儲存至：%1$s</string>
+    <string name="database_recovery_dropped_tables">已捨棄的資料表：%1$s</string>
+    <string name="database_recovery_recreated">資料庫已從版本 %1$d 重建，部分資料可能遺失。</string>
+    <string name="database_recovery_dismiss">知道了</string>
 </resources>

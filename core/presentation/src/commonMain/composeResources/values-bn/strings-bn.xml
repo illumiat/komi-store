@@ -1638,4 +1638,11 @@
     <string name="details_sections_deferred_title">README ও রিলিজ নোট</string>
     <string name="details_sections_deferred_body">এখনও লোড হয়নি। কনটেন্ট লোড করুন এই রিপোজিটরির জন্য এনে দেখাবে।</string>
     <string name="details_sections_deferred_load">কনটেন্ট লোড করুন</string>
+    <!-- Database recovery -->
+    <string name="database_recovery_title">ডেটাবেস পুনরুদ্ধার হয়েছে</string>
+    <string name="database_recovery_message">ডেটাবেস সংস্করণ %1$d থেকে পুনরুদ্ধার করা হয়েছে।</string>
+    <string name="database_recovery_backup_path">ব্যাকআপ সংরক্ষিত হয়েছে: %1$s</string>
+    <string name="database_recovery_dropped_tables">বাদ দেওয়া টেবিল: %1$s</string>
+    <string name="database_recovery_recreated">ডেটাবেস সংস্করণ %1$d থেকে পুনরায় তৈরি করা হয়েছে। কিছু ডেটা হারিয়ে যেতে পারে।</string>
+    <string name="database_recovery_dismiss">বুঝেছি</string>
 </resources>
