@@ -151,6 +151,7 @@ val coreModule =
                 forgejoClientRegistry = get(),
                 packageMonitor = get(),
                 digestVerifier = get(),
+                diagnosticReporter = get(),
             )
         }
 

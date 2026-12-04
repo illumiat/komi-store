@@ -21,6 +21,8 @@ import zed.rainxch.core.data.services.CrashLogs
 import zed.rainxch.core.data.services.DownloadNotificationObserver
 import zed.rainxch.core.data.services.PackageEventReceiver
 import zed.rainxch.core.data.services.UpdateScheduler
+import zed.rainxch.core.domain.diagnostics.DiagnosticCapacity
+import zed.rainxch.core.domain.diagnostics.DiagnosticManagement
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.InstalledApp
@@ -36,7 +38,6 @@ import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.system.SystemInstallSerializer
 import zed.rainxch.githubstore.app.di.initKoin
-import zed.rainxch.githubstore.app.diagnostics.DiagnosticSession
 import zed.rainxch.githubstore.app.diagnostics.diagnosticSessionModule
 
 class GithubStoreApp : Application() {
@@ -49,11 +50,21 @@ class GithubStoreApp : Application() {
         super.onCreate()
         CrashLogs.install(this)
 
-        DiagnosticSession.install(this)
-
         initKoin {
             androidContext(this@GithubStoreApp)
             modules(diagnosticSessionModule)
+        }
+
+        appScope.launch {
+            runCatching {
+                val capacity =
+                    DiagnosticCapacity.fromMebibytes(
+                        get<TweaksRepository>().getDiagnosticCapacityMiB().first(),
+                    ) ?: DiagnosticCapacity.DEFAULT
+                get<DiagnosticManagement>().setRetentionCapacity(capacity)
+            }.onFailure {
+                logger.warn("$it - Diagnostic capacity restore failed")
+            }
         }
 
         appScope.launch {
