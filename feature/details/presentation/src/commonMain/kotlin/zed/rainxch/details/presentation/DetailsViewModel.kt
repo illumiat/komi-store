@@ -3614,35 +3614,6 @@ class DetailsViewModel(
         }
     }
 
-    private suspend fun syncShownApp(
-        installed: InstalledApp,
-        apps: List<InstalledApp>,
-        freshReleases: List<GithubRelease>,
-        shownRelease: GithubRelease?,
-        shownAsset: GithubAsset?,
-    ) {
-        if (shownRelease != null && shownAsset != null) {
-            installedAppsRepository.recordRefreshedRelease(
-                packageName = installed.packageName,
-                release = shownRelease,
-                asset = shownAsset,
-            )
-        } else {
-            installedAppsRepository.checkForUpdatesWithReleases(
-                packageName = installed.packageName,
-                releases = freshReleases,
-            )
-        }
-        apps
-            .filterNot { it.packageName == installed.packageName }
-            .forEach { app ->
-                installedAppsRepository.checkForUpdatesWithReleases(
-                    packageName = app.packageName,
-                    releases = freshReleases,
-                )
-            }
-    }
-
     // Best-effort: a failed sync must not fail the refresh that read these releases.
     private suspend fun syncLibraryUpdateState(
         repoId: Long,
