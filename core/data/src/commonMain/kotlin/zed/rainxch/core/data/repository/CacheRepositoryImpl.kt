@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import zed.rainxch.core.data.cache.CacheManager
 import zed.rainxch.core.data.services.FileLocationsProvider
 import zed.rainxch.core.domain.logging.KomiStoreLogger
@@ -21,7 +22,9 @@ class CacheRepositoryImpl(
         }.flowOn(Dispatchers.IO)
 
     override suspend fun clearCache() {
-        fileLocationsProvider.clearCacheFiles()
+        withContext(Dispatchers.IO) {
+            fileLocationsProvider.clearCacheFiles()
+        }
         cacheManager.clearAll()
         logger.debug("Cache cleared successfully")
     }
