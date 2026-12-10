@@ -1,0 +1,121 @@
+package zed.rainxch.core.data.di
+
+import kotlinx.coroutines.flow.first
+import org.koin.core.module.Module
+import zed.rainxch.core.data.local.db.dao.InstalledAppDao
+import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.repository.InstalledAppsRepositoryImpl
+import zed.rainxch.core.data.repository.InstalledAppsWindowCheckRunner
+import zed.rainxch.core.data.scheduling.CredentialGenerationTracker
+import zed.rainxch.core.data.scheduling.DefaultEgressCooldownSource
+import zed.rainxch.core.data.scheduling.DefaultNetworkGateway
+import zed.rainxch.core.data.scheduling.EgressCooldownSource
+import zed.rainxch.core.data.scheduling.GatewayWindowFetcher
+import zed.rainxch.core.data.scheduling.NetworkGateway
+import zed.rainxch.core.data.scheduling.PackageTarget
+import zed.rainxch.core.data.scheduling.UpdateEgress
+import zed.rainxch.core.data.scheduling.UpdateTasksImpl
+import zed.rainxch.core.data.scheduling.UpdateWindowFetcher
+import zed.rainxch.core.data.update.UpdateStore
+import zed.rainxch.core.domain.logging.KomiStoreLogger
+import zed.rainxch.core.domain.repository.InstalledAppsRepository
+import zed.rainxch.core.domain.scheduling.UpdateTasks
+
+internal fun Module.registerSchedulingGateway() {
+    single {
+        CredentialGenerationTracker(
+            tokenStore = get(),
+            hostTokenRepository = get(),
+            scope = get(),
+        )
+    }
+
+    single<EgressCooldownSource> {
+        DefaultEgressCooldownSource(
+            rateLimitRepository = get(),
+            credentialTracker = get(),
+            monotonicClock = get(),
+            scope = get(),
+        )
+    }
+
+    single<NetworkGateway> {
+        DefaultNetworkGateway(
+            cooldownSource = get(),
+            monotonicClock = get(),
+            reporter = get(),
+            scope = get(),
+        )
+    }
+
+    single<UpdateWindowFetcher> {
+        val clientProvider = get<GitHubClientProvider>()
+        GatewayWindowFetcher(
+            backendApiClient = get(),
+            githubClient = { clientProvider.client },
+            forgejoClientRegistry = get(),
+            gateway = get(),
+            updateEgress = UpdateEgress(get()),
+            logger = get(),
+        )
+    }
+}
+
+internal fun Module.registerScheduling() {
+    registerSchedulingGateway()
+
+    single {
+        UpdateStore(
+            database = get(),
+            reporter = get(),
+        )
+    }
+
+    single {
+        InstalledAppsWindowCheckRunner(
+            installedAppsDao = get(),
+            installer = get(),
+            clientProvider = get(),
+            backendApiClient = get(),
+            forgejoClientRegistry = get(),
+            packageMonitor = get(),
+            digestVerifier = get(),
+            logger = get(),
+            windowFetcher = get(),
+            updateStore = get(),
+            diagnosticReporter = get(),
+        )
+    }
+
+    single<UpdateTasks> {
+        val installedAppsDao = get<InstalledAppDao>()
+        UpdateTasksImpl(
+            scope = get(),
+            checker = get<InstalledAppsWindowCheckRunner>(),
+            enabledPackages = {
+                installedAppsDao
+                    .getAllInstalledApps()
+                    .first()
+                    .filter { it.updateCheckEnabled }
+                    .map { PackageTarget(it.packageName, it.sourceHost) }
+            },
+            logger = get<KomiStoreLogger>().withTag("UpdateTasks"),
+            monotonicClock = get(),
+            gateway = get(),
+            reporter = get(),
+        )
+    }
+
+    single<InstalledAppsRepository> {
+        InstalledAppsRepositoryImpl(
+            database = get(),
+            installedAppsDao = get(),
+            historyDao = get(),
+            updateStore = get(),
+            windowCheckRunner = get(),
+            updateTasks = get(),
+            logger = get(),
+            diagnosticReporter = get(),
+        )
+    }
+}

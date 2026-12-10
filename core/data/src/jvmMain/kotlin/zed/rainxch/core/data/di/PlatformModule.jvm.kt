@@ -12,6 +12,8 @@ import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.compat.DatabaseBootstrap
 import zed.rainxch.core.data.local.db.createDatabaseBootstrap
 import zed.rainxch.core.data.network.DesktopDigestVerifier
+import zed.rainxch.core.data.scheduling.DesktopMonotonicClock
+import zed.rainxch.core.data.scheduling.MonotonicClock
 import zed.rainxch.core.data.services.DesktopApkInspector
 import zed.rainxch.core.data.services.DesktopDownloadProgressNotifier
 import zed.rainxch.core.data.services.DesktopDownloader
@@ -217,5 +219,9 @@ actual val corePlatformModule =
 
         single<DownloadProgressNotifier> {
             DesktopDownloadProgressNotifier()
+        }
+
+        single<MonotonicClock> {
+            DesktopMonotonicClock()
         }
     }

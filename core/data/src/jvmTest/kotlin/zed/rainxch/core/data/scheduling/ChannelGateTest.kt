@@ -1,0 +1,371 @@
+package zed.rainxch.core.data.scheduling
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
+import zed.rainxch.core.domain.scheduling.FailureCode
+import zed.rainxch.core.domain.scheduling.SchedulingFallbackEvent
+import zed.rainxch.core.domain.scheduling.TaskDemand
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class ChannelGateTest {
+    @Test
+    fun new_instance_cold_starts_in_cautious_and_soft_glitch_never_trips_ban_pool() =
+        runBlocking {
+            val clock = FakeMonotonicClock()
+            val gateway = newGateway(clock = clock)
+            val hostEgress = egress("backend.example")
+
+            // Cold start is Cautious(target = 1): second concurrent request on same host waits.
+            assertEquals(ChannelGate.HealthState.Cautious, gateway.channelSnapshot("backend.example").state)
+            val first = assertIs<NetworkGateway.Admission.Grant>(gateway.admit(hostEgress, CONTEXT))
+            val second = assertIs<NetworkGateway.Admission.WaitSignal>(gateway.admit(hostEgress, CONTEXT))
+            assertEquals("host:backend.example", second.bucketId)
+            gateway.release(first.lease)
+
+            // 10 consecutive SoftGlitch signals NEVER increment hardFailures and NEVER trip.
+            repeat(10) {
+                gateway.reportSignal(hostEgress, AdapterSignal.SoftGlitch("hopMissFallbackable"))
+            }
+            val snap = gateway.channelSnapshot("backend.example")
+            assertEquals(ChannelGate.HealthState.Cautious, snap.state)
+            assertEquals(0, snap.hardFailures)
+
+            // TargetTerminal applies zero penalty even after promoting to Normal.
+            gateway.reportSignal(hostEgress, AdapterSignal.Ok)
+            gateway.reportSignal(hostEgress, AdapterSignal.Ok)
+            assertEquals(ChannelGate.HealthState.Normal, gateway.channelSnapshot("backend.example").state)
+
+            gateway.reportSignal(hostEgress, AdapterSignal.TargetTerminal(AdapterSignal.TerminalKind.TargetNotFound))
+            assertEquals(ChannelGate.HealthState.Normal, gateway.channelSnapshot("backend.example").state)
+        }
+
+    @Test
+    fun hard_fail_trips_at_three_uses_15s_60s_180s_cooldowns_and_20m_expiry() =
+        runBlocking {
+            val clock = FakeMonotonicClock(initialMonotonicMs = 1_000L)
+            val gate = ChannelGate()
+
+            gate.onHardFail("h1", clock.nowMs(), isConnectivityError = false)
+            gate.onHardFail("h1", clock.nowMs(), isConnectivityError = false)
+            assertEquals(ChannelGate.HealthState.Cautious, gate.snapshot("h1", clock.nowMs()).state)
+
+            // 3rd HardFail trips into Suspended with 15s cooldown (probeFailures = 0).
+            gate.onHardFail("h1", clock.nowMs(), isConnectivityError = false)
+            val s0 = gate.snapshot("h1", clock.nowMs())
+            assertEquals(ChannelGate.HealthState.Suspended, s0.state)
+            assertEquals(0, s0.probeFailures)
+            assertEquals(1_000L + ChannelGate.BAN_COOLDOWN_TIER_0_MS, s0.suspendedUntilMs)
+
+            // Failed probe 1 -> probeFailures = 1 -> 60s cooldown.
+            clock.advanceMs(ChannelGate.BAN_COOLDOWN_TIER_0_MS)
+            gate.onProbeResult("h1", succeeded = false, nowMs = clock.nowMs())
+            val s1 = gate.snapshot("h1", clock.nowMs())
+            assertEquals(1, s1.probeFailures)
+            assertEquals(clock.nowMs() + ChannelGate.BAN_COOLDOWN_TIER_1_MS, s1.suspendedUntilMs)
+
+            // Failed probe 2 -> probeFailures = 2 -> 180s cooldown.
+            clock.advanceMs(ChannelGate.BAN_COOLDOWN_TIER_1_MS)
+            gate.onProbeResult("h1", succeeded = false, nowMs = clock.nowMs())
+            val s2 = gate.snapshot("h1", clock.nowMs())
+            assertEquals(2, s2.probeFailures)
+            assertEquals(clock.nowMs() + ChannelGate.BAN_COOLDOWN_TIER_2_MS, s2.suspendedUntilMs)
+
+            // 20-minute max expiry automatically returns host to Cautious.
+            clock.advanceMs(ChannelGate.MAX_BAN_EXPIRY_MS)
+            assertEquals(ChannelGate.HealthState.Cautious, gate.snapshot("h1", clock.nowMs()).state)
+        }
+
+    @Test
+    fun ban_pool_selection_orders_by_probe_failures_then_last_tried_at_and_piggybacks_single_flight_probe() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val clock = FakeMonotonicClock(initialMonotonicMs = 1_000L)
+                val probeGate = CompletableDeferred<Boolean>()
+                val probedHosts = mutableListOf<String>()
+                val probeCount = AtomicInteger(0)
+                val gateway =
+                    newGateway(
+                        clock = clock,
+                        scope = scope,
+                        prober =
+                            ChannelGate.Prober { host ->
+                                probeCount.incrementAndGet()
+                                synchronized(probedHosts) { probedHosts += host }
+                                probeGate.await()
+                            },
+                    )
+
+                // Trip host-b first (lastTriedAt = 1_000), then host-a (lastTriedAt = 2_000).
+                repeat(3) { gateway.reportSignal(egress("host-b"), AdapterSignal.HardFail("500")) }
+                clock.advanceMs(1_000L)
+                repeat(3) { gateway.reportSignal(egress("host-a"), AdapterSignal.HardFail("500")) }
+
+                // Still inside 15s ban cooldown: 0 probes even when host-healthy succeeds.
+                gateway.reportSignal(egress("host-healthy"), AdapterSignal.Ok)
+                delay(50)
+                assertEquals(0, probeCount.get())
+
+                // Advance past 15s cooldown: host-b has earlier lastTriedAtMs -> selected first!
+                clock.advanceMs(ChannelGate.BAN_COOLDOWN_TIER_0_MS)
+                gateway.reportSignal(egress("host-healthy"), AdapterSignal.Ok)
+                // Second Ok while probe is in flight must NOT launch a second concurrent probe (single-flight).
+                gateway.reportSignal(egress("host-healthy"), AdapterSignal.Ok)
+
+                withTimeout(2_000L) {
+                    while (probeCount.get() == 0) delay(10)
+                }
+                delay(50)
+                assertEquals(1, probeCount.get())
+                assertEquals(listOf("host-b"), synchronized(probedHosts) { probedHosts.toList() })
+
+                // Probe succeeds -> host-b enters Cautious with pendingProbeConfirmation = true;
+                // probeFailures stays preserved until 2 real business Ok signals!
+                probeGate.complete(true)
+                withTimeout(2_000L) {
+                    while (gateway.channelSnapshot("host-b").state != ChannelGate.HealthState.Cautious) delay(10)
+                }
+                assertTrue(gateway.channelSnapshot("host-b").pendingProbeConfirmation)
+
+                // Immediate real HardFail during confirmation bounces right back to Suspended with probeFailures = 1!
+                gateway.reportSignal(egress("host-b"), AdapterSignal.HardFail("502"))
+                val bounced = gateway.channelSnapshot("host-b")
+                assertEquals(ChannelGate.HealthState.Suspended, bounced.state)
+                assertEquals(1, bounced.probeFailures)
+                assertEquals(clock.nowMs() + ChannelGate.BAN_COOLDOWN_TIER_1_MS, bounced.suspendedUntilMs)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun single_channel_never_fires_duplicate_probe_for_itself_and_two_real_wins_clear_probe_failures() =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val clock = FakeMonotonicClock(initialMonotonicMs = 1_000L)
+                val probeCount = AtomicInteger(0)
+                val gateway =
+                    newGateway(
+                        clock = clock,
+                        scope = scope,
+                        prober =
+                            ChannelGate.Prober {
+                                probeCount.incrementAndGet()
+                                true
+                            },
+                    )
+
+                repeat(3) { gateway.reportSignal(egress("only-host"), AdapterSignal.HardFail("500")) }
+                clock.advanceMs(ChannelGate.BAN_COOLDOWN_TIER_0_MS)
+                // Single-host traffic on the same host does not self-probe.
+                gateway.reportSignal(egress("only-host"), AdapterSignal.HardFail("500"))
+                delay(50)
+                assertEquals(0, probeCount.get())
+
+                // User-initiated ice-break penetrates soft ban once, then 2 real business wins promote to Normal & clear probeFailures.
+                val iceBreak =
+                    assertIs<NetworkGateway.Admission.Grant>(
+                        gateway.admit(egress("only-host"), CONTEXT.copy(userInitiated = true)),
+                    )
+                gateway.release(iceBreak.lease)
+                gateway.reportSignal(egress("only-host"), AdapterSignal.Ok)
+                assertEquals(ChannelGate.HealthState.Cautious, gateway.channelSnapshot("only-host").state)
+                gateway.reportSignal(egress("only-host"), AdapterSignal.Ok)
+                val promoted = gateway.channelSnapshot("only-host")
+                assertEquals(ChannelGate.HealthState.Normal, promoted.state)
+                assertEquals(0, promoted.probeFailures)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
+    fun connectivity_judge_offline_exonerates_channels_and_suspends_master_gate_while_online_preserves_counts() =
+        runBlocking {
+            val clock = FakeMonotonicClock(initialMonotonicMs = 1_000L)
+            var verdict = ConnectivityJudge.Verdict.Offline
+            val judgeCalls = AtomicInteger(0)
+            val gateway =
+                newGateway(
+                    clock = clock,
+                    connectivityJudge =
+                        ConnectivityJudge {
+                            judgeCalls.incrementAndGet()
+                            verdict
+                        },
+                )
+
+            // 3 connectivity HardFails in 10s window trigger ConnectivityJudge -> Offline.
+            repeat(3) {
+                gateway.reportSignal(egress("host-x"), AdapterSignal.HardFail("connectTimeout", isConnectivityError = true))
+            }
+            assertEquals(1, judgeCalls.get())
+            assertTrue(gateway.isOfflineSuspended())
+            // Innocent channel was exonerated back to clean Cautious.
+            val exonerated = gateway.channelSnapshot("host-x")
+            assertEquals(ChannelGate.HealthState.Cautious, exonerated.state)
+            assertEquals(0, exonerated.hardFailures)
+
+            // Non-user traffic fails fast with NetworkUnreachable while offline gate is suspended.
+            val offlineRefused = assertIs<NetworkGateway.Admission.FailFast>(gateway.admit(egress("host-x"), CONTEXT))
+            assertEquals(FailureCode.NetworkUnreachable, offlineRefused.code)
+
+            // Network change reopens the master gate.
+            gateway.onNetworkGenerationChanged()
+            assertFalse(gateway.isOfflineSuspended())
+
+            // Now simulate Online verdict after 30s probe cooldown: channel counts are NOT exonerated.
+            verdict = ConnectivityJudge.Verdict.Online
+            clock.advanceMs(DefaultNetworkGateway.CONNECTIVITY_PROBE_COOLDOWN_MS)
+            repeat(3) {
+                gateway.reportSignal(egress("host-y"), AdapterSignal.HardFail("connectTimeout", isConnectivityError = true))
+            }
+            assertEquals(2, judgeCalls.get())
+            assertFalse(gateway.isOfflineSuspended())
+            assertEquals(ChannelGate.HealthState.Suspended, gateway.channelSnapshot("host-y").state)
+
+            // Within 30s cooldown, ConnectivityJudge is NOT called again.
+            repeat(3) {
+                gateway.reportSignal(egress("host-z"), AdapterSignal.HardFail("connectTimeout", isConnectivityError = true))
+            }
+            assertEquals(2, judgeCalls.get())
+        }
+
+    @Test
+    fun reset_soft_state_clears_bans_and_reports_warn_while_network_change_keeps_account_429() =
+        runBlocking {
+            val clock = FakeMonotonicClock(initialMonotonicMs = 1_000L)
+            val reporter = RecordingDiagnosticReporter()
+            val gateway = newGateway(clock = clock, reporter = reporter)
+
+            val connHost = egress("conn.example")
+            repeat(3) { gateway.reportSignal(connHost, AdapterSignal.HardFail("io", isConnectivityError = true)) }
+            assertEquals(ChannelGate.HealthState.Suspended, gateway.channelSnapshot("conn.example").state)
+
+            // Account-scoped 429 on GitHub must survive network change.
+            val authedGithub = egress(host = "api.github.com", group = "github-core:auth#1")
+            gateway.reportSignal(authedGithub, AdapterSignal.RateLimited(retryAfterSeconds = 120L))
+
+            gateway.onNetworkGenerationChanged()
+            assertEquals(ChannelGate.HealthState.Cautious, gateway.channelSnapshot("conn.example").state)
+            val still429 = assertIs<NetworkGateway.Admission.FailFast>(gateway.admit(authedGithub, CONTEXT))
+            assertEquals(FailureCode.CooldownActive, still429.code)
+
+            // Non-connectivity ban cleared by resetSoftState() + WARN SoftStateReset.
+            repeat(3) { gateway.reportSignal(connHost, AdapterSignal.HardFail("http500", isConnectivityError = false)) }
+            assertEquals(ChannelGate.HealthState.Suspended, gateway.channelSnapshot("conn.example").state)
+            gateway.resetSoftState()
+            assertEquals(ChannelGate.HealthState.Cautious, gateway.channelSnapshot("conn.example").state)
+            assertTrue(
+                reporter.events
+                    .filterIsInstance<SchedulingFallbackEvent>()
+                    .any { it.fallbackKind == "SoftStateReset" && it.severity == DiagnosticSeverity.WARN },
+            )
+        }
+
+    @Test
+    fun prefetch_is_blocked_while_channel_is_cautious_and_allowed_once_normal() =
+        runBlocking {
+            val gateway = newGateway()
+            val hostEgress = egress("cdn.example", source = NetworkSource.Prefetch)
+
+            val refused =
+                assertIs<NetworkGateway.Admission.FailFast>(
+                    gateway.admit(hostEgress, CONTEXT.copy(demand = TaskDemand.SpareCapacityOnly)),
+                )
+            assertEquals(FailureCode.NetworkUnreachable, refused.code)
+
+            gateway.reportSignal(egress("cdn.example"), AdapterSignal.Ok)
+            gateway.reportSignal(egress("cdn.example"), AdapterSignal.Ok)
+            val granted =
+                assertIs<NetworkGateway.Admission.Grant>(
+                    gateway.admit(hostEgress, CONTEXT.copy(demand = TaskDemand.SpareCapacityOnly)),
+                )
+            gateway.release(granted.lease)
+        }
+
+    @Test
+    fun network_generation_change_clears_server_error_bans_hard_failures_and_non_account_cooldowns_only() =
+        runBlocking {
+            val clock = FakeMonotonicClock(initialMonotonicMs = 1_000L)
+            val gateway = newGateway(clock = clock)
+
+            val serverHost = egress("server.example")
+            repeat(3) { gateway.reportSignal(serverHost, AdapterSignal.HardFail("http503", isConnectivityError = false)) }
+            assertEquals(ChannelGate.HealthState.Suspended, gateway.channelSnapshot("server.example").state)
+
+            val partialHost = egress("partial.example")
+            repeat(2) { gateway.reportSignal(partialHost, AdapterSignal.HardFail("http502", isConnectivityError = false)) }
+            assertEquals(2, gateway.channelSnapshot("partial.example").hardFailures)
+
+            val nonAccountEgress = egress(host = "api.backend", group = "backend")
+            gateway.reportSignal(nonAccountEgress, AdapterSignal.RateLimited(retryAfterSeconds = 120L))
+
+            val accountEgress = egress(host = "api.github.com", group = "github-core:auth#1")
+            gateway.reportSignal(accountEgress, AdapterSignal.RateLimited(retryAfterSeconds = 120L))
+
+            gateway.onNetworkGenerationChanged()
+
+            val serverAfter = gateway.channelSnapshot("server.example")
+            assertEquals(ChannelGate.HealthState.Cautious, serverAfter.state)
+            assertEquals(0, serverAfter.hardFailures)
+
+            val partialAfter = gateway.channelSnapshot("partial.example")
+            assertEquals(ChannelGate.HealthState.Cautious, partialAfter.state)
+            assertEquals(0, partialAfter.hardFailures)
+
+            val backendGranted = assertIs<NetworkGateway.Admission.Grant>(gateway.admit(nonAccountEgress, CONTEXT))
+            gateway.release(backendGranted.lease)
+
+            val accountStillBlocked = assertIs<NetworkGateway.Admission.FailFast>(gateway.admit(accountEgress, CONTEXT))
+            assertEquals(FailureCode.CooldownActive, accountStillBlocked.code)
+        }
+
+    private fun newGateway(
+        clock: FakeMonotonicClock = FakeMonotonicClock(),
+        reporter: RecordingDiagnosticReporter = RecordingDiagnosticReporter(),
+        scope: CoroutineScope? = null,
+        prober: ChannelGate.Prober = ChannelGate.Prober { false },
+        connectivityJudge: ConnectivityJudge = ConnectivityJudge { ConnectivityJudge.Verdict.Online },
+    ): DefaultNetworkGateway {
+        val tracker = CredentialGenerationTracker(FakeTokenStore(), FakeHostTokenRepository())
+        val cooldownSource = DefaultEgressCooldownSource(FakeRateLimitRepository(), tracker, clock)
+        return DefaultNetworkGateway(
+            cooldownSource = cooldownSource,
+            monotonicClock = clock,
+            reporter = reporter,
+            scope = scope,
+            channelProber = prober,
+            connectivityJudge = connectivityJudge,
+        )
+    }
+
+    private fun egress(
+        host: String,
+        group: String = "group:$host",
+        source: NetworkSource = NetworkSource.UpdateCheck,
+    ): NetworkEgress =
+        NetworkEgress(
+            host = host,
+            credentialGroup = group,
+            trafficClass = NetworkTrafficClass.Metadata,
+            source = source,
+        )
+
+    private companion object {
+        val CONTEXT = NetworkAttemptContext(operationId = "op-gate", owner = "tests", attemptId = "a1")
+    }
+}
