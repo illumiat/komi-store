@@ -57,6 +57,7 @@ internal fun Module.registerSchedulingGateway() {
             gateway = get(),
             updateEgress = UpdateEgress(get()),
             logger = get(),
+            smartOverflowEnabled = true,
         )
     }
 }
