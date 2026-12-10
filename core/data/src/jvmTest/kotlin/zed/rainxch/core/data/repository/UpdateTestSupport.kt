@@ -1,44 +1,53 @@
 package zed.rainxch.core.data.repository
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.emptyFlow
-import zed.rainxch.core.data.data_source.TokenStore
-import zed.rainxch.core.data.dto.GithubDeviceTokenSuccessDto
+import kotlinx.coroutines.flow.first
 import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.entities.InstalledAppEntity
 import zed.rainxch.core.data.network.BackendApiClient
 import zed.rainxch.core.data.network.DesktopDigestVerifier
 import zed.rainxch.core.data.network.ForgejoClientRegistry
 import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.scheduling.FakeHostTokenRepository
+import zed.rainxch.core.data.scheduling.FakeMonotonicClock
+import zed.rainxch.core.data.scheduling.FakeRateLimitRepository
+import zed.rainxch.core.data.scheduling.FakeTokenStore
+import zed.rainxch.core.data.scheduling.FakeWindowFetcher
+import zed.rainxch.core.data.scheduling.MonotonicClock
+import zed.rainxch.core.data.scheduling.NetworkGateway
+import zed.rainxch.core.data.scheduling.PackageTarget
+import zed.rainxch.core.data.scheduling.UpdateTasksImpl
+import zed.rainxch.core.data.scheduling.UpdateWindowFetcher
+import zed.rainxch.core.data.update.UpdateStore
+import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
+import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.logging.KomiStoreLogger
-import zed.rainxch.core.domain.model.account.HostToken
 import zed.rainxch.core.domain.model.account.SessionSnapshot
-import zed.rainxch.core.domain.model.account.TokenValidation
 import zed.rainxch.core.domain.model.account.UserProfile
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.apk.ApkPackageInfo
-import zed.rainxch.core.domain.model.error.RateLimitInfo
 import zed.rainxch.core.domain.model.installation.DeviceApp
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.SystemPackageInfo
 import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.model.system.SystemArchitecture
 import zed.rainxch.core.domain.network.DigestVerifier
-import zed.rainxch.core.domain.repository.HostTokenRepository
-import zed.rainxch.core.domain.repository.RateLimitRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
 import zed.rainxch.core.domain.system.InstallOutcome
 import zed.rainxch.core.domain.system.Installer
 import zed.rainxch.core.domain.system.InstallerInfoExtractor
 import zed.rainxch.core.domain.system.PackageMonitor
 
-// The proxy points at a discard port on purpose: construction is pure wiring, and any request that
-// ever leaves one of these clients fails at once instead of hitting a real host.
+// Discard port proxy ensures test clients fail immediately if any call escapes the faked seam.
 internal val OFFLINE_PROXY = ProxyConfig.Http(host = "127.0.0.1", port = 9)
+
+internal val testAppScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
 internal object NoopLogger : KomiStoreLogger {
     override fun debug(message: String) = Unit
@@ -56,8 +65,6 @@ internal object NoopLogger : KomiStoreLogger {
     ) = Unit
 }
 
-// Records every installed-package lookup and runs the test's hook, so a test can tell "went to the
-// device" from "answered from the row".
 internal class FakePackageMonitor(
     private val info: SystemPackageInfo? = null,
     private val onLookup: suspend () -> Unit = {},
@@ -79,8 +86,6 @@ internal class FakePackageMonitor(
     override fun canEnumerateInstalledPackages(): Boolean = false
 }
 
-// Records every hash and runs the test's hook, so a test can prove the forced path never hashed
-// and can interleave a concurrent write with the evidence work.
 internal class FakeDigestVerifier(
     private val digest: String? = null,
 ) : DigestVerifier {
@@ -99,39 +104,81 @@ internal class FakeDigestVerifier(
     }
 }
 
+@Suppress("LongParameterList", "LongMethod")
 internal fun testRepository(
     db: AppDatabase,
     packageMonitor: PackageMonitor = FakePackageMonitor(),
     digestVerifier: DigestVerifier = DesktopDigestVerifier(),
     logger: KomiStoreLogger = NoopLogger,
-): InstalledAppsRepositoryImpl =
-    InstalledAppsRepositoryImpl(
+    windowFetcher: UpdateWindowFetcher = FakeWindowFetcher(),
+    applicationScope: CoroutineScope = testAppScope,
+    monotonicClock: MonotonicClock = FakeMonotonicClock(),
+    gateway: NetworkGateway? = null,
+    diagnosticReporter: DiagnosticReporter = NoOpDiagnosticReporter,
+): InstalledAppsRepositoryImpl {
+    val tokenStore = FakeTokenStore()
+    val hostTokenRepo = FakeHostTokenRepository()
+    val updateStore = UpdateStore(db, diagnosticReporter)
+    val clientProvider =
+        GitHubClientProvider(
+            tokenStore = tokenStore,
+            rateLimitRepository = FakeRateLimitRepository(),
+            userSessionRepository = TestUserSessionRepository(),
+            hostTokenRepository = hostTokenRepo,
+            proxyConfigFlow = MutableStateFlow(OFFLINE_PROXY),
+        )
+    val backendApiClient =
+        BackendApiClient(
+            proxyConfigFlow = MutableStateFlow(OFFLINE_PROXY),
+            tokenStore = tokenStore,
+        )
+    val forgejoRegistry =
+        ForgejoClientRegistry(
+            proxyConfigFlow = MutableStateFlow(OFFLINE_PROXY),
+            hostTokenRepository = hostTokenRepo,
+        )
+    val runner =
+        InstalledAppsWindowCheckRunner(
+            installedAppsDao = db.installedAppDao,
+            installer = TestInstaller(),
+            clientProvider = clientProvider,
+            backendApiClient = backendApiClient,
+            forgejoClientRegistry = forgejoRegistry,
+            packageMonitor = packageMonitor,
+            digestVerifier = digestVerifier,
+            logger = logger,
+            windowFetcher = windowFetcher,
+            updateStore = updateStore,
+            diagnosticReporter = diagnosticReporter,
+        )
+    val updateTasks =
+        UpdateTasksImpl(
+            scope = applicationScope,
+            checker = runner,
+            enabledPackages = {
+                db.installedAppDao
+                    .getAllInstalledApps()
+                    .first()
+                    .filter { it.updateCheckEnabled }
+                    .map { PackageTarget(it.packageName, it.sourceHost) }
+            },
+            logger = logger.withTag("UpdateTasks"),
+            monotonicClock = monotonicClock,
+            gateway = gateway,
+            reporter = diagnosticReporter,
+            deferJitterMs = { 0L },
+        )
+    return InstalledAppsRepositoryImpl(
         database = db,
         installedAppsDao = db.installedAppDao,
         historyDao = db.updateHistoryDao,
-        installer = TestInstaller(),
-        clientProvider =
-            GitHubClientProvider(
-                tokenStore = TestTokenStore(),
-                rateLimitRepository = TestRateLimitRepository(),
-                userSessionRepository = TestUserSessionRepository(),
-                hostTokenRepository = TestHostTokenRepository(),
-                proxyConfigFlow = MutableStateFlow(OFFLINE_PROXY),
-            ),
-        backendApiClient =
-            BackendApiClient(
-                proxyConfigFlow = MutableStateFlow(OFFLINE_PROXY),
-                tokenStore = TestTokenStore(),
-            ),
-        forgejoClientRegistry =
-            ForgejoClientRegistry(
-                proxyConfigFlow = MutableStateFlow(OFFLINE_PROXY),
-                hostTokenRepository = TestHostTokenRepository(),
-            ),
-        packageMonitor = packageMonitor,
-        digestVerifier = digestVerifier,
+        updateStore = updateStore,
+        windowCheckRunner = runner,
+        updateTasks = updateTasks,
         logger = logger,
+        diagnosticReporter = diagnosticReporter,
     )
+}
 
 internal fun testApp(
     packageName: String = "com.example.app",
@@ -261,37 +308,6 @@ private class TestInstaller : Installer {
     override fun openWithExternalInstaller(filePath: String) = Unit
 }
 
-private class TestTokenStore : TokenStore {
-    override fun tokenFlow(): kotlinx.coroutines.flow.Flow<GithubDeviceTokenSuccessDto?> = emptyFlow()
-
-    override suspend fun currentToken(): GithubDeviceTokenSuccessDto? = null
-
-    override fun blockingCurrentToken(): GithubDeviceTokenSuccessDto? = null
-
-    override suspend fun save(token: GithubDeviceTokenSuccessDto) = Unit
-
-    override suspend fun clear() = Unit
-
-    override suspend fun isTokenExpired(): Boolean = false
-}
-
-private class TestRateLimitRepository : RateLimitRepository {
-    override val rateLimitState: StateFlow<RateLimitInfo?> = MutableStateFlow(null)
-
-    override val rateLimitExhaustedEvent: SharedFlow<RateLimitInfo> = MutableSharedFlow()
-
-    override fun updateRateLimit(
-        rateLimitInfo: RateLimitInfo?,
-        notifyExhausted: Boolean,
-    ) = Unit
-
-    override fun getCurrentRateLimit(): RateLimitInfo? = null
-
-    override fun isCurrentlyLimited(): Boolean = false
-
-    override fun clear() = Unit
-}
-
 private class TestUserSessionRepository : UserSessionRepository {
     override fun isUserLoggedIn(): kotlinx.coroutines.flow.Flow<Boolean> = kotlinx.coroutines.flow.flowOf(false)
 
@@ -312,26 +328,4 @@ private class TestUserSessionRepository : UserSessionRepository {
     override suspend fun notifyRequestSucceeded(tokenKey: String?) = Unit
 
     override suspend fun logout() = Unit
-}
-
-private class TestHostTokenRepository : HostTokenRepository {
-    override fun observeAll(): kotlinx.coroutines.flow.Flow<List<HostToken>> = emptyFlow()
-
-    override suspend fun get(host: String): HostToken? = null
-
-    override suspend fun set(
-        host: String,
-        token: String,
-        displayName: String?,
-    ) = Unit
-
-    override suspend fun delete(host: String) = Unit
-
-    override suspend fun validate(
-        host: String,
-        token: String,
-    ): Result<TokenValidation> =
-        Result.success(
-            TokenValidation(login = null, scopes = emptyList(), rateLimitRemaining = null),
-        )
 }
