@@ -3,13 +3,16 @@ package zed.rainxch.core.data.di
 import kotlinx.coroutines.flow.first
 import org.koin.core.module.Module
 import zed.rainxch.core.data.local.db.dao.InstalledAppDao
+import zed.rainxch.core.data.network.DiscoveryAuxClientProvider
 import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.data.network.ProxyManager
 import zed.rainxch.core.data.repository.InstalledAppsRepositoryImpl
 import zed.rainxch.core.data.repository.InstalledAppsWindowCheckRunner
 import zed.rainxch.core.data.scheduling.CredentialGenerationTracker
 import zed.rainxch.core.data.scheduling.DefaultEgressCooldownSource
 import zed.rainxch.core.data.scheduling.DefaultNetworkGateway
 import zed.rainxch.core.data.scheduling.EgressCooldownSource
+import zed.rainxch.core.data.scheduling.GatewayAuthFreezeController
 import zed.rainxch.core.data.scheduling.GatewayWindowFetcher
 import zed.rainxch.core.data.scheduling.NetworkGateway
 import zed.rainxch.core.data.scheduling.PackageTarget
@@ -18,10 +21,19 @@ import zed.rainxch.core.data.scheduling.UpdateTasksImpl
 import zed.rainxch.core.data.scheduling.UpdateWindowFetcher
 import zed.rainxch.core.data.update.UpdateStore
 import zed.rainxch.core.domain.logging.KomiStoreLogger
+import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
+import zed.rainxch.core.domain.scheduling.AuthFreezeController
 import zed.rainxch.core.domain.scheduling.UpdateTasks
 
 internal fun Module.registerSchedulingGateway() {
+    single {
+        DiscoveryAuxClientProvider(
+            proxyConfigFlow = ProxyManager.configFlow(ProxyScope.DISCOVERY),
+            appScope = get(),
+        )
+    }
+
     single {
         CredentialGenerationTracker(
             tokenStore = get(),
@@ -48,6 +60,12 @@ internal fun Module.registerSchedulingGateway() {
         )
     }
 
+    single<AuthFreezeController> {
+        GatewayAuthFreezeController(
+            gateway = get(),
+        )
+    }
+
     single<UpdateWindowFetcher> {
         val clientProvider = get<GitHubClientProvider>()
         GatewayWindowFetcher(
@@ -57,6 +75,7 @@ internal fun Module.registerSchedulingGateway() {
             gateway = get(),
             updateEgress = UpdateEgress(get()),
             logger = get(),
+            smartOverflowEnabled = true,
         )
     }
 }
