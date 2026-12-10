@@ -15,16 +15,20 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import zed.rainxch.core.data.local.db.dao.ExternalLinkDao
 import zed.rainxch.core.data.network.BackgroundRequest
+import zed.rainxch.core.data.scheduling.shouldRetryUpdateCheck
 import zed.rainxch.core.domain.model.installation.InstallerType
 import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
+import zed.rainxch.core.domain.scheduling.TaskDemand
+import zed.rainxch.core.domain.scheduling.UpdateTasks
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 
@@ -34,6 +38,7 @@ class UpdateCheckWorker(
 ) : CoroutineWorker(context, params),
     KoinComponent {
     private val installedAppsRepository: InstalledAppsRepository by inject()
+    private val updateTasks: UpdateTasks by inject()
     private val syncInstalledAppsUseCase: SyncInstalledAppsUseCase by inject()
     private val tweaksRepository: TweaksRepository by inject()
     private val externalImportRepository: ExternalImportRepository by inject()
@@ -53,7 +58,18 @@ class UpdateCheckWorker(
                 Logger.w { "UpdateCheckWorker: Sync had issues: ${syncResult.exceptionOrNull()?.message}" }
             }
 
-            installedAppsRepository.checkAllForUpdates()
+            val outcome =
+                updateTasks
+                    .checkAll(demand = TaskDemand.NormalProgress, userInitiated = false)
+                    .await()
+            if (shouldRetryUpdateCheck(outcome)) {
+                Logger.w { "UpdateCheckWorker: All checks unreachable with 0 completions; requesting retry" }
+                return if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
+                    Result.retry()
+                } else {
+                    Result.failure()
+                }
+            }
 
             val appsWithUpdates = installedAppsRepository.getAppsWithUpdates().first()
 
@@ -78,9 +94,11 @@ class UpdateCheckWorker(
 
             Logger.i { "UpdateCheckWorker: Periodic update check completed successfully" }
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.e { "UpdateCheckWorker: Update check failed: ${e.message}" }
-            if (runAttemptCount < 3) {
+            if (runAttemptCount < MAX_RETRY_ATTEMPTS) {
                 Result.retry()
             } else {
                 Result.failure()
@@ -207,5 +225,6 @@ class UpdateCheckWorker(
         private const val NOTIFICATION_ID = 1001
         private const val FOREGROUND_NOTIFICATION_ID = 1003
         private const val MAX_DELTA_PACKAGES = 50
+        private const val MAX_RETRY_ATTEMPTS = 3
     }
 }

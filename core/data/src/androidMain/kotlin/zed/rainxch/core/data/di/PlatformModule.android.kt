@@ -12,6 +12,8 @@ import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.compat.DatabaseBootstrap
 import zed.rainxch.core.data.local.db.createDatabaseBootstrap
 import zed.rainxch.core.data.network.AndroidDigestVerifier
+import zed.rainxch.core.data.scheduling.AndroidMonotonicClock
+import zed.rainxch.core.data.scheduling.MonotonicClock
 import zed.rainxch.core.data.services.AndroidApkInspector
 import zed.rainxch.core.data.services.AndroidDownloadProgressNotifier
 import zed.rainxch.core.data.services.AndroidDownloader
@@ -275,5 +277,9 @@ actual val corePlatformModule =
             AndroidUpdateScheduleManager(
                 context = androidContext(),
             )
+        }
+
+        single<MonotonicClock> {
+            AndroidMonotonicClock()
         }
     }

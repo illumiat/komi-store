@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import zed.rainxch.core.data.local.db.dao.ExternalLinkDao
+import zed.rainxch.core.data.network.BackgroundRequest
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.ParkedInstallDisposal
 import zed.rainxch.core.domain.model.installation.PendingInstallResolution
@@ -279,7 +280,7 @@ class PackageEventReceiver() :
                 "verdict=$verdict, updateAvailable=$newIsUpdateAvailable"
         }
 
-        getBackstopScope().launch {
+        getBackstopScope().launch(BackgroundRequest()) {
             try {
                 repo.checkForUpdates(packageName)
                 val refreshed = repo.getAppByPackage(packageName)
@@ -345,7 +346,7 @@ class PackageEventReceiver() :
             "Dropped the binding for $packageName: a same-version install happened " +
                 "after the recorded binding"
         }
-        getBackstopScope().launch {
+        getBackstopScope().launch(BackgroundRequest()) {
             try {
                 repo.checkForUpdates(packageName)
             } catch (e: CancellationException) {
