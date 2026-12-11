@@ -300,6 +300,7 @@ val coreModule =
             DefaultAssetSourceRefetcher(
                 clientProvider = get(),
                 logger = get(),
+                gateway = get(),
             )
         }
 
@@ -315,6 +316,7 @@ val coreModule =
                 appScope = get(),
                 systemInstallSerializer = get(),
                 tokenStore = get(),
+                targetResolver = getOrNull(),
             )
         }
 
