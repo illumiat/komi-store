@@ -6,36 +6,44 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
 
-class DesktopFileLocationsProvider(
+class DesktopFileLocationsProvider internal constructor(
     private val platform: Platform,
+    private val envProvider: (String) -> String? = System::getenv,
+    private val userHomeProvider: () -> String = { System.getProperty("user.home") },
     private val appDownloadsDirOverride: File? = null,
     private val userDownloadsDirOverride: File? = null,
     private val tempCacheDirOverride: File? = null,
 ) : FileLocationsProvider {
+    constructor(platform: Platform) : this(
+        platform = platform,
+        envProvider = System::getenv,
+        userHomeProvider = { System.getProperty("user.home") },
+    )
+
     override fun appDownloadsDir(): String {
         val baseDir =
             appDownloadsDirOverride ?: when (platform) {
                 Platform.WINDOWS -> {
                     val appData =
-                        System.getenv("LOCALAPPDATA")
-                            ?: (System.getProperty("user.home") + "\\AppData\\Local")
+                        envProvider("LOCALAPPDATA")
+                            ?: (userHomeProvider() + "\\AppData\\Local")
                     File(appData, "GithubStore\\Downloads")
                 }
 
                 Platform.MACOS -> {
-                    val home = System.getProperty("user.home")
+                    val home = userHomeProvider()
                     File(home, "Library/Caches/GithubStore/Downloads")
                 }
 
                 Platform.LINUX -> {
                     val cacheHome =
-                        System.getenv("XDG_CACHE_HOME")
-                            ?: (System.getProperty("user.home") + "/.cache")
+                        envProvider("XDG_CACHE_HOME")
+                            ?: (userHomeProvider() + "/.cache")
                     File(cacheHome, "githubstore/downloads")
                 }
 
                 else -> {
-                    File(System.getProperty("user.home"), ".githubstore/downloads")
+                    File(userHomeProvider(), ".githubstore/downloads")
                 }
             }
 
@@ -75,13 +83,13 @@ class DesktopFileLocationsProvider(
             userDownloadsDirOverride ?: when (platform) {
                 Platform.WINDOWS -> {
                     val userProfile =
-                        System.getenv("USERPROFILE")
-                            ?: System.getProperty("user.home")
+                        envProvider("USERPROFILE")
+                            ?: userHomeProvider()
                     File(userProfile, "Downloads").resolve(appSubdirName)
                 }
 
                 Platform.MACOS -> {
-                    val home = System.getProperty("user.home")
+                    val home = userHomeProvider()
                     File(home, "Downloads").resolve(appSubdirName)
                 }
 
@@ -91,14 +99,14 @@ class DesktopFileLocationsProvider(
                         if (xdgDownloads != null) {
                             File(xdgDownloads)
                         } else {
-                            val home = System.getProperty("user.home")
+                            val home = userHomeProvider()
                             File(home, "Downloads")
                         }
                     baseDir.resolve(appSubdirName)
                 }
 
                 else -> {
-                    File(System.getProperty("user.home"), "Downloads").resolve(appSubdirName)
+                    File(userHomeProvider(), "Downloads").resolve(appSubdirName)
                 }
             }
 
@@ -109,66 +117,57 @@ class DesktopFileLocationsProvider(
         return downloadsDir.absolutePath
     }
 
-    // Keep cache clearing strictly isolated from download directories so clearing app cache
-    // never deletes in-flight .part files or completed packages in userDownloadsDir/appDownloadsDir.
-    fun tempCacheDir(): File =
-        tempCacheDirOverride ?: when (platform) {
-            Platform.WINDOWS -> {
-                val appData =
-                    System.getenv("LOCALAPPDATA")
-                        ?: (System.getProperty("user.home") + "\\AppData\\Local")
-                File(appData, "GithubStore\\Cache")
+    override fun cacheDir(): String {
+        val baseDir =
+            tempCacheDirOverride ?: when (platform) {
+                Platform.WINDOWS -> {
+                    val appData =
+                        envProvider("LOCALAPPDATA")
+                            ?: (userHomeProvider() + "\\AppData\\Local")
+                    File(appData, "GithubStore\\Cache")
+                }
+
+                Platform.MACOS -> {
+                    val home = userHomeProvider()
+                    File(home, "Library/Caches/GithubStore/Cache")
+                }
+
+                Platform.LINUX -> {
+                    val cacheHome =
+                        envProvider("XDG_CACHE_HOME")
+                            ?: (userHomeProvider() + "/.cache")
+                    File(cacheHome, "githubstore/cache")
+                }
+
+                else -> {
+                    File(userHomeProvider(), ".githubstore/cache")
+                }
             }
 
-            Platform.MACOS -> {
-                val home = System.getProperty("user.home")
-                File(home, "Library/Caches/GithubStore/TempCache")
-            }
-
-            Platform.LINUX -> {
-                val cacheHome =
-                    System.getenv("XDG_CACHE_HOME")
-                        ?: (System.getProperty("user.home") + "/.cache")
-                File(cacheHome, "githubstore/temp_cache")
-            }
-
-            else -> {
-                File(System.getProperty("user.home"), ".githubstore/temp_cache")
-            }
+        if (!baseDir.exists()) {
+            baseDir.mkdirs()
         }
 
-    override fun getCacheSizeBytes(): Long = calculateDirSize(tempCacheDir())
-
-    override fun clearCacheFiles(): Boolean = deleteDirectoryContents(tempCacheDir())
-
-    private fun calculateDirSize(dir: File): Long {
-        if (!dir.exists()) return 0L
-        var size = 0L
-        dir.listFiles()?.forEach { file ->
-            size += if (file.isDirectory) calculateDirSize(file) else file.length()
-        }
-        return size
+        return baseDir.absolutePath
     }
 
-    private fun deleteDirectoryContents(dir: File): Boolean {
-        if (!dir.exists()) return true
-        var allDeleted = true
-        dir.listFiles()?.forEach { file ->
-            if (file.isDirectory) {
-                if (!deleteDirectoryContents(file)) allDeleted = false
-                if (!file.delete()) allDeleted = false
-            } else {
-                if (!file.delete()) allDeleted = false
-            }
-        }
-        return allDeleted
-    }
+    override fun getCacheSizeBytes(): Long =
+        NonDownloadCacheDirectory.sizeBytes(
+            cacheDir = cacheDir(),
+            protectedDirs = listOf(appDownloadsDir(), userDownloadsDir()),
+        )
+
+    override fun clearCacheFiles(): Boolean =
+        NonDownloadCacheDirectory.clearContents(
+            cacheDir = cacheDir(),
+            protectedDirs = listOf(appDownloadsDir(), userDownloadsDir()),
+        )
 
     private fun getXdgDownloadsDir(): String? {
         return try {
             val userDirsFile =
                 File(
-                    System.getProperty("user.home"),
+                    userHomeProvider(),
                     ".config/user-dirs.dirs",
                 )
 
@@ -180,7 +179,7 @@ class DesktopFileLocationsProvider(
                                 .substringAfter("=")
                                 .trim()
                                 .removeSurrounding("\"")
-                                .replace("\$HOME", System.getProperty("user.home"))
+                                .replace("\$HOME", userHomeProvider())
                         return path
                     }
                 }

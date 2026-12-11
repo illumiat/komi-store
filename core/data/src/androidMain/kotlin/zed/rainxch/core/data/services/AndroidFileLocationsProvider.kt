@@ -62,43 +62,32 @@ class AndroidFileLocationsProvider(
         return appDownloadsDir()
     }
 
+    override fun cacheDir(): String {
+        val dir = File(context.cacheDir, CACHE_DIR_NAME)
+        if (!dir.exists()) {
+            dir.mkdirs()
+        }
+        return dir.absolutePath
+    }
+
     override fun setExecutableIfNeeded(path: String) {
 
     }
 
-    // Keep cache clearing strictly isolated from download directories so clearing app cache
-    // never deletes in-flight .part files or completed packages.
-    private fun tempCacheDir(): File = File(context.cacheDir, TEMP_CACHE_SUBDIR)
+    override fun getCacheSizeBytes(): Long =
+        NonDownloadCacheDirectory.sizeBytes(
+            cacheDir = cacheDir(),
+            protectedDirs = listOf(appDownloadsDir(), userDownloadsDir()),
+        )
 
-    override fun getCacheSizeBytes(): Long = calculateDirSize(tempCacheDir())
-
-    override fun clearCacheFiles(): Boolean = deleteDirectoryContents(tempCacheDir())
-
-    private fun calculateDirSize(dir: File): Long {
-        if (!dir.exists()) return 0L
-        var size = 0L
-        dir.listFiles()?.forEach { file ->
-            size += if (file.isDirectory) calculateDirSize(file) else file.length()
-        }
-        return size
-    }
-
-    private fun deleteDirectoryContents(dir: File): Boolean {
-        if (!dir.exists()) return true
-        var allDeleted = true
-        dir.listFiles()?.forEach { file ->
-            if (file.isDirectory) {
-                if (!deleteDirectoryContents(file)) allDeleted = false
-                if (!file.delete()) allDeleted = false
-            } else {
-                if (!file.delete()) allDeleted = false
-            }
-        }
-        return allDeleted
-    }
+    override fun clearCacheFiles(): Boolean =
+        NonDownloadCacheDirectory.clearContents(
+            cacheDir = cacheDir(),
+            protectedDirs = listOf(appDownloadsDir(), userDownloadsDir()),
+        )
 
     private companion object {
         const val TAG = "AndroidFileLocations"
-        const val TEMP_CACHE_SUBDIR = "komi_temp_cache"
+        const val CACHE_DIR_NAME = "komi-cache"
     }
 }
