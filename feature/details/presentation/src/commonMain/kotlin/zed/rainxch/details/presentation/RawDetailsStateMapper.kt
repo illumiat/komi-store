@@ -105,6 +105,7 @@ internal fun RawDetailsState.toView(): DetailsState {
         isAppManagerEnabled = isAppManagerEnabled,
         installedApp = installedApp,
         installedApps = installedApps.toImmutableList(),
+        updateCheckIncomplete = updateCheckIncomplete,
         isFavourite = isFavourite,
         isStarred = isStarred,
         isTrackingApp = isTrackingApp,

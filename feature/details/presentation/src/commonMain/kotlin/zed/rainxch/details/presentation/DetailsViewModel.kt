@@ -32,6 +32,10 @@ import kotlinx.datetime.format
 import kotlinx.datetime.format.char
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
+import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
+import zed.rainxch.core.domain.diagnostics.UiUpdateIndicator
+import zed.rainxch.core.domain.diagnostics.projectUpdateIndicator
 import zed.rainxch.core.domain.helpers.BrowserHelper
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.logging.KomiStoreLogger
@@ -50,6 +54,7 @@ import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.repository.FavoriteRepo
 import zed.rainxch.core.domain.model.reviews.ReviewTarget
 import zed.rainxch.core.domain.model.system.Platform
+import zed.rainxch.core.domain.model.update.UpdateAvailability
 import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.FavouritesRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
@@ -170,6 +175,7 @@ class DetailsViewModel(
     private val userSessionRepository: UserSessionRepository,
     private val reviewsRepository: ReviewsRepository,
     private val appScope: CoroutineScope,
+    private val diagnosticReporter: DiagnosticReporter = NoOpDiagnosticReporter,
     private val packageNameParam: String? = null,
     private val gatewayStatusObserver: GatewayStatusObserver? = null,
     private val writeSubmissionRunner: WriteSubmissionRunner? = null,
@@ -209,6 +215,7 @@ class DetailsViewModel(
 
     @Volatile
     private var starredTouched = false
+    private var publishedUpdateIndicator: String? = null
     private var aboutTranslationJob: Job? = null
     private var whatsNewTranslationJob: Job? = null
     private var reviewsJob: Job? = null
@@ -222,6 +229,23 @@ class DetailsViewModel(
     // leaves the selection where they put it.
     @Volatile
     private var hasUserPickedRelease = false
+
+    private val selectionWriter =
+        LatestSelectionWriter<DetailsSelection>(
+            scope = viewModelScope,
+            write = { selection ->
+                installedAppsRepository.recordRefreshedRelease(
+                    selection.packageName,
+                    selection.release,
+                    selection.asset,
+                )
+            },
+            onError = { selection, e ->
+                logger.warn(
+                    "recordRefreshedRelease failed for ${selection.packageName}: ${e.message}",
+                )
+            },
+        )
 
     private val _state = MutableStateFlow(RawDetailsState(devicePlatform = platform.toDiscoveryPlatform()))
     val state: StateFlow<DetailsState> =
@@ -546,6 +570,7 @@ class DetailsViewModel(
                 _state.update {
                     it.copy(
                         installedApp = newInstalledApp,
+                        updateCheckIncomplete = false,
                         selectedRelease = release,
                         installableAssets = installable,
                         primaryAsset = primary,
@@ -705,10 +730,8 @@ class DetailsViewModel(
                     state.copy(
                         primaryAsset = action.release,
                         installedApp = newPrimary,
+                        updateCheckIncomplete = false,
                     )
-                }
-                if (newPrimary != null) {
-                    persistPreferredVariantOnPick(action.release)
                 }
             }
 
@@ -936,15 +959,17 @@ class DetailsViewModel(
         onAction(DetailsAction.InstallPrimary)
     }
 
-    private fun persistPreferredVariantOnPick(picked: GithubAsset) {
-        val installedApp = _state.value.installedApp ?: return
+    @Suppress("UnusedPrivateMember")
+    private fun preparePreferredVariantSave(picked: GithubAsset): (suspend () -> Unit)? {
+        val installedApp = _state.value.installedApp
         val installable = _state.value.installableAssets
         val fingerprint =
             AssetVariant.fingerprintFromPickedAsset(
                 pickedAssetName = picked.name,
                 siblingAssetCount = installable.size,
                 releaseTag = _state.value.selectedRelease?.tagName,
-            ) ?: return
+            )
+        if (installedApp == null || fingerprint == null) return null
 
         val serializedTokens = AssetVariant.serializeTokens(fingerprint.tokens)
         val pickedIndex = installable.indexOfFirst { it.id == picked.id }.takeIf { it >= 0 }
@@ -966,46 +991,65 @@ class DetailsViewModel(
                 pickedIndex == installedApp.pickedAssetIndex &&
                 newSiblingCount == installedApp.pickedAssetSiblingCount
 
-        val isFirstPin =
-            currentVariant.isNullOrBlank() &&
-                currentTokens.isNullOrBlank() &&
-                currentGlob.isNullOrBlank()
-
         val shouldSave = !isSameFingerprint || installedApp.preferredVariantStale
-        if (!shouldSave) return
-
-        viewModelScope.launch {
-            try {
-                installedAppsRepository.setPreferredVariant(
-                    packageName = installedApp.packageName,
-                    variant = fingerprint.variant,
-                    tokens = serializedTokens,
-                    glob = fingerprint.glob,
-                    pickedIndex = pickedIndex,
-                    siblingCount = newSiblingCount,
-                )
-                if (isFirstPin) {
-                    val label =
-                        fingerprint.variant
-                            ?: fingerprint.tokens.firstOrNull()
-                            ?: ""
-                    val message =
-                        if (label.isNotEmpty()) {
-                            getString(Res.string.variant_first_pin_toast, label)
-                        } else {
-                            getString(Res.string.variant_first_pin_toast_generic)
-                        }
-                    _events.send(DetailsEvent.OnMessage(message))
+        return if (shouldSave) {
+            {
+                try {
+                    installedAppsRepository.setPreferredVariant(
+                        packageName = installedApp.packageName,
+                        variant = fingerprint.variant,
+                        tokens = serializedTokens,
+                        glob = fingerprint.glob,
+                        pickedIndex = pickedIndex,
+                        siblingCount = newSiblingCount,
+                    )
+                    val firstPinMessage = firstPinVariantMessage(installedApp, fingerprint)
+                    if (firstPinMessage != null) {
+                        _events.send(DetailsEvent.OnMessage(firstPinMessage))
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.error(
+                        "Failed to persist preferred variant for " +
+                            "${installedApp.packageName}: ${e.message}",
+                    )
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.error(
-                    "Failed to persist preferred variant for " +
-                        "${installedApp.packageName}: ${e.message}",
-                )
             }
+        } else {
+            null
         }
+    }
+
+    private suspend fun firstPinVariantMessage(
+        installedApp: InstalledApp,
+        fingerprint: AssetVariant.VariantFingerprint,
+    ): String? {
+        val alreadyPinned =
+            !installedApp.preferredAssetVariant.isNullOrBlank() ||
+                !installedApp.preferredAssetTokens.isNullOrBlank() ||
+                !installedApp.assetGlobPattern.isNullOrBlank()
+        if (alreadyPinned) return null
+        val label = fingerprint.variant ?: fingerprint.tokens.firstOrNull().orEmpty()
+        return if (label.isNotEmpty()) {
+            getString(Res.string.variant_first_pin_toast, label)
+        } else {
+            getString(Res.string.variant_first_pin_toast_generic)
+        }
+    }
+
+    @Suppress("UnusedPrivateMember")
+    private fun recordSelectedPair(
+        packageName: String,
+        release: GithubRelease?,
+        asset: GithubAsset?,
+        beforeWrite: suspend () -> Unit = {},
+    ) {
+        if (release == null || asset == null) return
+        selectionWriter.submit(
+            value = DetailsSelection(packageName, release, asset),
+            beforeWrite = beforeWrite,
+        )
     }
 
     private fun unpinPreferredVariant() {
@@ -1310,6 +1354,7 @@ class DetailsViewModel(
         _state.update {
             it.copy(
                 installedApp = app,
+                updateCheckIncomplete = false,
                 selectedRelease = release,
                 selectedReleaseCategory = resolvedCategory,
                 installableAssets = installable,
@@ -1378,10 +1423,12 @@ class DetailsViewModel(
                             }
 
                         val insights = computeReleaseInsights(_state.value.allReleases, primary)
+                        val outcome = primary?.let { installedAppsRepository.getUpdateCheckResult(it.packageName) }
                         _state.update {
                             it.copy(
                                 installedApp = primary,
                                 installedApps = apps,
+                                updateCheckIncomplete = (outcome?.availability as? UpdateAvailability.Unknown) != null,
                                 mergedChangelog = insights.mergedChangelog,
                                 mergedChangelogBaseTag = insights.mergedChangelogBaseTag,
                                 stalledStableSinceDays = insights.stalledStableSinceDays,
@@ -1389,6 +1436,7 @@ class DetailsViewModel(
                                     insights.latestStableHasInstallableAsset,
                             )
                         }
+                        reportUpdateIndicator(primary, outcome)
                     }
             }
     }
@@ -1396,6 +1444,31 @@ class DetailsViewModel(
     private enum class ExternalHandoffTarget {
         ExternalInstaller,
         AppManager,
+    }
+
+    private fun reportUpdateIndicator(
+        app: InstalledApp?,
+        outcome: zed.rainxch.core.domain.model.update.UpdateCheckResult?,
+    ) {
+        if (app == null) return
+        val indicator =
+            projectUpdateIndicator(
+                isPendingInstall = app.isPendingInstall,
+                updateCheckEnabled = app.updateCheckEnabled,
+                isUpdateAvailable = app.isUpdateAvailable,
+                updateCheckIncomplete = outcome?.availability is UpdateAvailability.Unknown,
+            )
+        if (publishedUpdateIndicator == "${indicator.outcome}|${indicator.checkState}") return
+        publishedUpdateIndicator = "${indicator.outcome}|${indicator.checkState}"
+        diagnosticReporter.report(
+            UiUpdateIndicator(
+                outcome = indicator.outcome,
+                surface = "details",
+                source = "persistedSnapshot",
+                checkState = indicator.checkState,
+                operationId = null,
+            ),
+        )
     }
 
     private fun installViaExternalApp() {
@@ -1665,6 +1738,7 @@ class DetailsViewModel(
         _state.update {
             it.copy(
                 installedApp = newInstalledApp,
+                updateCheckIncomplete = false,
                 selectedReleaseCategory = newCategory,
                 selectedRelease = newSelected,
                 installableAssets = installable,
@@ -3957,7 +4031,7 @@ class DetailsViewModel(
                     releaseDescription = _state.value.selectedRelease?.description,
                 )
             }
-            freshReleases?.takeIf { it.isNotEmpty() }?.let { syncLibraryUpdateState(it) }
+            freshReleases?.takeIf { it.isNotEmpty() }?.let { syncLibraryUpdateState(repo.id, it) }
         }
     }
 
@@ -4046,58 +4120,74 @@ class DetailsViewModel(
     }
 
     // Best-effort: a failed sync must not fail the refresh that read these releases.
-    private suspend fun syncLibraryUpdateState(freshReleases: List<GithubRelease>) {
-        val installed = _state.value.installedApp ?: return
+    private suspend fun syncLibraryUpdateState(
+        repoId: Long,
+        freshReleases: List<GithubRelease>,
+    ) {
+        val pageInstalled = _state.value.installedApp
         try {
-            installedAppsRepository
-                .getAppsByRepoId(installed.repoId)
-                .forEach { app ->
-                    installedAppsRepository.checkForUpdatesWithReleases(
-                        packageName = app.packageName,
-                        releases = freshReleases,
-                    )
-                }
-            // observeInstalledApp already hands the UI the rewritten row. What it does not move is
-            // the selected release, so open the new update target as loadInitial would.
-            val refreshed = installedAppsRepository.getAppByPackage(installed.packageName)
-            val updateStateChanged =
-                refreshed != null &&
-                    (
-                        refreshed.isUpdateAvailable != installed.isUpdateAvailable ||
-                            refreshed.latestVersion != installed.latestVersion ||
-                            refreshed.latestReleaseId != installed.latestReleaseId
-                    )
-            val updateTarget =
-                _state.value.allReleases
-                    .takeIf { updateStateChanged && !hasUserPickedRelease }
-                    ?.updateTargetOf(refreshed)
-                    ?.takeIf { it.id != _state.value.selectedRelease?.id }
-            if (refreshed != null && updateTarget != null) {
-                val anchor = refreshed.installedAssetName ?: refreshed.latestAssetName ?: refreshed.pendingInstallAssetName
-                val (assets, primary) = recomputeAssetsForRelease(updateTarget, refreshed, anchor)
-                val category =
-                    if (updateTarget.isEffectivelyPreRelease()) {
-                        ReleaseCategory.PRE_RELEASE
-                    } else {
-                        ReleaseCategory.STABLE
-                    }
-                whatsNewTranslationJob?.cancel()
-                _state.update { state ->
-                    state.copy(
-                        installedApp = refreshed,
-                        selectedRelease = updateTarget,
-                        selectedReleaseCategory = category,
-                        installableAssets = assets,
-                        primaryAsset = primary,
-                        whatsNewTranslation = TranslationState(),
-                        whatsNewMeasuredHeightPx = null,
-                    )
-                }
-            }
+            checkTrackedPackages(repoId, freshReleases)
+            if (pageInstalled != null) relocateToUpdatedTarget(pageInstalled)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             logger.warn("Refresh: library update sync failed: ${t.message}")
+        }
+    }
+
+    private suspend fun checkTrackedPackages(
+        repoId: Long,
+        freshReleases: List<GithubRelease>,
+    ) {
+        installedAppsRepository
+            .getAppsByRepoId(repoId)
+            .forEach { app ->
+                try {
+                    installedAppsRepository.checkForUpdatesWithReleases(
+                        packageName = app.packageName,
+                        releases = freshReleases,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    logger.warn("Refresh: library update check failed for ${app.packageName}: ${t.message}")
+                }
+            }
+    }
+
+    private suspend fun relocateToUpdatedTarget(pageInstalled: InstalledApp) {
+        // observeInstalledApp already hands the UI the rewritten row. What it does not move is
+        // the selected release, so open the new update target as loadInitial would.
+        val refreshed = installedAppsRepository.getAppByPackage(pageInstalled.packageName) ?: return
+        val updateStateChanged =
+            refreshed.isUpdateAvailable != pageInstalled.isUpdateAvailable ||
+                refreshed.latestVersion != pageInstalled.latestVersion ||
+                refreshed.latestReleaseId != pageInstalled.latestReleaseId
+        val updateTarget =
+            _state.value.allReleases
+                .takeIf { updateStateChanged && !hasUserPickedRelease }
+                ?.updateTargetOf(refreshed)
+                ?.takeIf { it.id != _state.value.selectedRelease?.id }
+                ?: return
+        val anchor = refreshed.installedAssetName ?: refreshed.latestAssetName ?: refreshed.pendingInstallAssetName
+        val (assets, primary) = recomputeAssetsForRelease(updateTarget, refreshed, anchor)
+        val category =
+            if (updateTarget.isEffectivelyPreRelease()) {
+                ReleaseCategory.PRE_RELEASE
+            } else {
+                ReleaseCategory.STABLE
+            }
+        whatsNewTranslationJob?.cancel()
+        _state.update { state ->
+            state.copy(
+                installedApp = refreshed,
+                selectedRelease = updateTarget,
+                selectedReleaseCategory = category,
+                installableAssets = assets,
+                primaryAsset = primary,
+                whatsNewTranslation = TranslationState(),
+                whatsNewMeasuredHeightPx = null,
+            )
         }
     }
 

@@ -57,6 +57,7 @@ val viewModelsModule =
                 systemInstallSerializer = get(),
                 reviewsRepository = get(),
                 appScope = get(),
+                diagnosticReporter = get(),
             )
         }
         viewModelOf(::ExternalImportViewModel)
@@ -93,6 +94,7 @@ val viewModelsModule =
                 reviewsRepository = get(),
                 systemInstallSerializer = get(),
                 appScope = get(),
+                diagnosticReporter = get(),
                 gatewayStatusObserver = get(),
                 writeSubmissionRunner = get(),
             )

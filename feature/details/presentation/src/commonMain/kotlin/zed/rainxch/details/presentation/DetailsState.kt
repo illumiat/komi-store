@@ -69,6 +69,7 @@ data class DetailsState(
     val isAppManagerEnabled: Boolean = false,
     val installedApp: InstalledApp? = null,
     val installedApps: ImmutableList<InstalledApp> = persistentListOf(),
+    val updateCheckIncomplete: Boolean = false,
     val isFavourite: Boolean = false,
     val isStarred: Boolean = false,
     val isTrackingApp: Boolean = false,

@@ -1660,4 +1660,11 @@
     <string name="details_sections_deferred_title">README और रिलीज़ नोट्स</string>
     <string name="details_sections_deferred_body">अभी लोड नहीं हुए। सामग्री लोड करें इन्हें इस रिपॉज़िटरी के लिए लाकर दिखाता है।</string>
     <string name="details_sections_deferred_load">सामग्री लोड करें</string>
+    <!-- Database recovery -->
+    <string name="database_recovery_title">डेटाबेस बहाल हुआ</string>
+    <string name="database_recovery_message">डेटाबेस संस्करण %1$d से बहाल किया गया।</string>
+    <string name="database_recovery_backup_path">बैकअप यहाँ सहेजा गया: %1$s</string>
+    <string name="database_recovery_dropped_tables">हटाई गई तालिकाएँ: %1$s</string>
+    <string name="database_recovery_recreated">डेटाबेस संस्करण %1$d से फिर बनाया गया। कुछ डेटा खो सकता है।</string>
+    <string name="database_recovery_dismiss">समझ गया</string>
 </resources>

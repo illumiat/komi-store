@@ -1666,4 +1666,11 @@
     <string name="details_sections_deferred_title">README и заметки о выпуске</string>
     <string name="details_sections_deferred_body">Ещё не загружены. Загрузить содержимое получит и покажет их для этого репозитория.</string>
     <string name="details_sections_deferred_load">Загрузить содержимое</string>
+    <!-- Database recovery -->
+    <string name="database_recovery_title">База данных восстановлена</string>
+    <string name="database_recovery_message">База данных восстановлена из версии %1$d.</string>
+    <string name="database_recovery_backup_path">Резервная копия сохранена в: %1$s</string>
+    <string name="database_recovery_dropped_tables">Удалённые таблицы: %1$s</string>
+    <string name="database_recovery_recreated">База данных создана заново из версии %1$d. Некоторые данные могли быть потеряны.</string>
+    <string name="database_recovery_dismiss">Понятно</string>
 </resources>

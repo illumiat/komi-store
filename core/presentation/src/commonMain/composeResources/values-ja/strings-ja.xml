@@ -1610,4 +1610,11 @@
     <string name="details_sections_deferred_title">README とリリースノート</string>
     <string name="details_sections_deferred_body">まだ読み込まれていません。コンテンツを読み込むと、このリポジトリの内容を取得して表示します。</string>
     <string name="details_sections_deferred_load">コンテンツを読み込む</string>
+    <!-- Database recovery -->
+    <string name="database_recovery_title">データベースを復元しました</string>
+    <string name="database_recovery_message">データベースはバージョン %1$d から復元されました。</string>
+    <string name="database_recovery_backup_path">バックアップの保存先: %1$s</string>
+    <string name="database_recovery_dropped_tables">破棄されたテーブル: %1$s</string>
+    <string name="database_recovery_recreated">データベースはバージョン %1$d から再作成されました。一部のデータが失われた可能性があります。</string>
+    <string name="database_recovery_dismiss">了解</string>
 </resources>
