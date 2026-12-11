@@ -367,7 +367,7 @@ val networkModule =
             HostTokenRepositoryImpl(
                 ksafe = get(qualifier = named("tokens")),
                 httpClientProvider = { get<DiscoveryAuxClientProvider>().client },
-                gateway = get(),
+                gatewayProvider = { get() },
             )
         }
 

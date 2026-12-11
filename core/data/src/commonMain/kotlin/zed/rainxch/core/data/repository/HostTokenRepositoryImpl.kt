@@ -48,8 +48,18 @@ import kotlin.time.Clock
 class HostTokenRepositoryImpl(
     private val ksafe: KSafe,
     private val httpClientProvider: () -> HttpClient,
-    private val gateway: NetworkGateway? = null,
+    private val gatewayProvider: () -> NetworkGateway? = { null },
 ) : HostTokenRepository {
+    constructor(
+        ksafe: KSafe,
+        httpClientProvider: () -> HttpClient,
+        gateway: NetworkGateway?,
+    ) : this(
+        ksafe = ksafe,
+        httpClientProvider = httpClientProvider,
+        gatewayProvider = { gateway },
+    )
+
     constructor(
         ksafe: KSafe,
         httpClient: HttpClient,
@@ -57,7 +67,7 @@ class HostTokenRepositoryImpl(
     ) : this(
         ksafe = ksafe,
         httpClientProvider = { httpClient },
-        gateway = gateway,
+        gatewayProvider = { gateway },
     )
 
     private val initScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -67,7 +77,9 @@ class HostTokenRepositoryImpl(
     private val deleteGenerations = mutableMapOf<String, Long>()
     private val cache = MutableStateFlow<List<HostToken>>(emptyList())
     private val loadOnce = Mutex()
-    private val gatewayExecutor: GatewayHttpExecutor? = gateway?.let { GatewayHttpExecutor(it) }
+    private val gatewayExecutor: GatewayHttpExecutor? by lazy {
+        gatewayProvider()?.let(::GatewayHttpExecutor)
+    }
 
     @Volatile
     private var loaded = false

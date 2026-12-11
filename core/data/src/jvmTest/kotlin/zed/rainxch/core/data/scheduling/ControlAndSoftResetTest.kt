@@ -16,11 +16,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.koin.core.qualifier.named
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
+import zed.rainxch.core.data.di.coreModule
+import zed.rainxch.core.data.di.networkModule
 import zed.rainxch.core.data.repository.HostTokenRepositoryImpl
 import zed.rainxch.core.data.repository.ProxyRepositoryImpl
+import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
+import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.model.settings.ProxyScope
+import zed.rainxch.core.domain.repository.HostTokenRepository
+import zed.rainxch.core.domain.repository.ProxyRepository
 import zed.rainxch.core.domain.scheduling.FailureCode
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import java.nio.file.Files
@@ -207,6 +216,39 @@ class ControlAndSoftResetTest {
             assertFalse(afterReset.isAnonymousDirectRestricted)
             assertFalse(afterReset.hasResettableSoftState)
         }
+
+    @Test
+    fun koin_scheduling_graph_resolves_gateway_proxy_and_host_tokens_without_cycle() {
+        val tempDir = Files.createTempDirectory("koin-cycle-check")
+        val prefs = KSafe(fileName = "prefs_test", baseDir = tempDir.toFile())
+        val tokens = KSafe(fileName = "tokens_test", baseDir = tempDir.toFile())
+        val app =
+            koinApplication {
+                modules(
+                    module {
+                        single(named("prefs")) { prefs }
+                        single(named("tokens")) { tokens }
+                        single<DataStore<Preferences>> { InMemoryPreferencesDataStore() }
+                        single<MonotonicClock> { FakeMonotonicClock() }
+                        single<DiagnosticReporter> { NoOpDiagnosticReporter }
+                    },
+                    coreModule,
+                    networkModule,
+                )
+            }
+        try {
+            val koin = app.koin
+            val proxyRepo = koin.get<ProxyRepository>()
+            val gateway = koin.get<NetworkGateway>()
+            val hostTokens = koin.get<HostTokenRepository>()
+            assertTrue(proxyRepo is ProxyRepositoryImpl)
+            assertTrue(gateway is DefaultNetworkGateway)
+            assertTrue(hostTokens is HostTokenRepositoryImpl)
+        } finally {
+            app.close()
+            tempDir.toFile().deleteRecursively()
+        }
+    }
 
     private fun newGateway(clock: FakeMonotonicClock): DefaultNetworkGateway {
         val credentials = CredentialGenerationTracker(FakeTokenStore(), FakeHostTokenRepository())
