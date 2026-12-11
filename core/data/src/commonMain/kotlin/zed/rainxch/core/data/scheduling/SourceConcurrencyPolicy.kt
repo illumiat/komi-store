@@ -40,34 +40,114 @@ internal object SourceConcurrencyPolicy {
         }
     }
 
+    @Suppress("LongParameterList")
     fun <T> selectFairCandidate(
         candidates: List<T>,
         demandOf: (T) -> TaskDemand,
         sourceKeyOf: (T) -> String?,
         sequenceOf: (T) -> Long,
         capacity: SourceCapacityLookup,
+        isReady: (T) -> Boolean = { true },
     ): T? {
-        val runnable =
-            candidates
-                .asSequence()
-                .filter { item ->
-                    val key = sourceKeyOf(item)
-                    key == null || (capacity.effectiveCapOf(key) > 0 && capacity.activeCountOf(key) < capacity.effectiveCapOf(key))
-                }.sortedWith(
-                    compareByDescending<T> { demandOf(it).priority }
-                        .thenBy { item -> sourceKeyOf(item)?.let { capacity.activeCountOf(it) } ?: 0 }
-                        .thenBy { sequenceOf(it) },
-                ).firstOrNull()
-        if (runnable != null) return runnable
-
-        return candidates
-            .asSequence()
-            .filter { item ->
-                val key = sourceKeyOf(item)
-                key != null && capacity.effectiveCapOf(key) <= 0
-            }.sortedWith(
-                compareByDescending<T> { demandOf(it).priority }
-                    .thenBy { sequenceOf(it) },
-            ).firstOrNull()
+        val selector = CandidateSelector<T>()
+        for (item in candidates) {
+            if (isReady(item)) {
+                selector.consider(
+                    item = item,
+                    priority = demandOf(item).priority,
+                    seq = sequenceOf(item),
+                    key = sourceKeyOf(item),
+                    capacity = capacity,
+                )
+            }
+        }
+        return selector.result()
     }
+
+    private class CandidateSelector<T> {
+        private var bestRunnable: T? = null
+        private var bestRunnablePriority = Int.MIN_VALUE
+        private var bestRunnableActive = Int.MAX_VALUE
+        private var bestRunnableSeq = Long.MAX_VALUE
+
+        private var bestBlocked: T? = null
+        private var bestBlockedPriority = Int.MIN_VALUE
+        private var bestBlockedSeq = Long.MAX_VALUE
+
+        fun consider(
+            item: T,
+            priority: Int,
+            seq: Long,
+            key: String?,
+            capacity: SourceCapacityLookup,
+        ) {
+            if (key == null) {
+                recordRunnableIfBetter(item, priority, 0, seq)
+                return
+            }
+            val cap = capacity.effectiveCapOf(key)
+            if (cap <= 0) {
+                recordBlockedIfBetter(item, priority, seq)
+                return
+            }
+            val active = capacity.activeCountOf(key)
+            if (active < cap) {
+                recordRunnableIfBetter(item, priority, active, seq)
+            }
+        }
+
+        fun result(): T? = bestRunnable ?: bestBlocked
+
+        private fun recordRunnableIfBetter(
+            item: T,
+            priority: Int,
+            active: Int,
+            seq: Long,
+        ) {
+            if (isBetterRunnable(priority, active, seq, bestRunnablePriority, bestRunnableActive, bestRunnableSeq)) {
+                bestRunnable = item
+                bestRunnablePriority = priority
+                bestRunnableActive = active
+                bestRunnableSeq = seq
+            }
+        }
+
+        private fun recordBlockedIfBetter(
+            item: T,
+            priority: Int,
+            seq: Long,
+        ) {
+            if (bestRunnable == null && isBetterBlocked(priority, seq, bestBlockedPriority, bestBlockedSeq)) {
+                bestBlocked = item
+                bestBlockedPriority = priority
+                bestBlockedSeq = seq
+            }
+        }
+    }
+
+    @Suppress("LongParameterList")
+    private fun isBetterRunnable(
+        priority: Int,
+        active: Int,
+        seq: Long,
+        bestPriority: Int,
+        bestActive: Int,
+        bestSeq: Long,
+    ): Boolean =
+        when {
+            priority != bestPriority -> priority > bestPriority
+            active != bestActive -> active < bestActive
+            else -> seq < bestSeq
+        }
+
+    private fun isBetterBlocked(
+        priority: Int,
+        seq: Long,
+        bestPriority: Int,
+        bestSeq: Long,
+    ): Boolean =
+        when {
+            priority != bestPriority -> priority > bestPriority
+            else -> seq < bestSeq
+        }
 }

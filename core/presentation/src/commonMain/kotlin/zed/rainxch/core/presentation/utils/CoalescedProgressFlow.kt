@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 
-const val DEFAULT_PROGRESS_COALESCE_WINDOW_MS = 120L
+const val DEFAULT_PROGRESS_COALESCE_WINDOW_MS = 100L
 
 sealed interface ProgressSignal<out K, out V> {
     val key: K
@@ -50,7 +50,7 @@ class CoalescedProgressDispatcher<K, V> internal constructor(
     val values: StateFlow<Map<K, V>> = _values.asStateFlow()
 
     private var committed: Map<K, V> = emptyMap()
-    private var pending: Map<K, V> = emptyMap()
+    private val pending = LinkedHashMap<K, V>()
     private var flushGeneration: Long = 0L
     private var flushJob: Job? = null
 
@@ -61,9 +61,9 @@ class CoalescedProgressDispatcher<K, V> internal constructor(
         val jobToStart =
             synchronized(lock) {
                 if (windowMs <= 0L) {
-                    if (committed[key] != value || key in pending) {
+                    val hadPending = pending.remove(key) != null
+                    if (committed[key] != value || hadPending) {
                         committed = committed + (key to value)
-                        pending = pending - key
                         publishLocked(committed)
                     }
                     null
@@ -78,9 +78,9 @@ class CoalescedProgressDispatcher<K, V> internal constructor(
         key: K,
         value: V,
     ): Job? {
-        val unchanged = if (key in pending) pending[key] == value else committed[key] == value
+        val unchanged = if (pending.containsKey(key)) pending[key] == value else committed[key] == value
         if (unchanged) return null
-        pending = pending + (key to value)
+        pending[key] = value
         return if (flushJob?.isActive == true) {
             null
         } else {
@@ -102,14 +102,15 @@ class CoalescedProgressDispatcher<K, V> internal constructor(
         synchronized(lock) {
             val updatedCommitted =
                 if (value == null) {
-                    committed - key
+                    if (committed.containsKey(key)) committed - key else committed
+                } else if (committed[key] == value) {
+                    committed
                 } else {
                     committed + (key to value)
                 }
-            val remainingPending = pending - key
+            pending.remove(key)
             committed = updatedCommitted
-            pending = remainingPending
-            if (remainingPending.isEmpty()) {
+            if (pending.isEmpty()) {
                 flushGeneration++
                 flushJob?.cancel()
                 flushJob = null
@@ -124,10 +125,10 @@ class CoalescedProgressDispatcher<K, V> internal constructor(
             flushJob?.cancel()
             flushJob = null
             if (pending.isEmpty()) return
-            val merged = committed + pending
+            val merged = mergePendingLocked()
             val changed = merged != committed
             committed = merged
-            pending = emptyMap()
+            pending.clear()
             if (changed) {
                 publishLocked(merged)
             }
@@ -140,7 +141,7 @@ class CoalescedProgressDispatcher<K, V> internal constructor(
             flushJob?.cancel()
             flushJob = null
             committed = emptyMap()
-            pending = emptyMap()
+            pending.clear()
             _values.value = emptyMap()
         }
     }
@@ -150,14 +151,21 @@ class CoalescedProgressDispatcher<K, V> internal constructor(
             if (token != flushGeneration) return
             flushJob = null
             if (pending.isEmpty()) return
-            val merged = committed + pending
+            val merged = mergePendingLocked()
             val changed = merged != committed
             committed = merged
-            pending = emptyMap()
+            pending.clear()
             if (changed) {
                 publishLocked(merged)
             }
         }
+    }
+
+    private fun mergePendingLocked(): Map<K, V> {
+        val merged = LinkedHashMap<K, V>(committed.size + pending.size)
+        merged.putAll(committed)
+        merged.putAll(pending)
+        return merged
     }
 
     private fun publishLocked(snapshot: Map<K, V>) {

@@ -31,6 +31,7 @@ import zed.rainxch.core.domain.scheduling.TaskStage
 import zed.rainxch.core.domain.scheduling.UpdateSummary
 import zed.rainxch.core.domain.scheduling.UpdateTaskOutcomeEvent
 import zed.rainxch.core.domain.scheduling.UpdateTaskStopEvent
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -147,7 +148,7 @@ class UpdateTasksTest {
     @Test
     fun background_demand_preserves_background_request_coroutine_context_while_foreground_does_not() =
         withTasks { scope ->
-            val seenBackground = mutableMapOf<String, Boolean>()
+            val seenBackground = Collections.synchronizedMap(mutableMapOf<String, Boolean>())
             val checker =
                 RecordingChecker { req ->
                     seenBackground[req.packageName] = currentCoroutineContext()[BackgroundRequest] != null
@@ -462,7 +463,7 @@ class UpdateTasksTest {
     fun check_all_propagates_parent_operation_id_to_child_windows_and_events() =
         withTasks { scope ->
             val reporter = RecordingDiagnosticReporter()
-            val seenParents = mutableMapOf<String, String?>()
+            val seenParents = Collections.synchronizedMap(mutableMapOf<String, String?>())
             val checker =
                 RecordingChecker { req ->
                     seenParents[req.packageName] = req.parentOperationId

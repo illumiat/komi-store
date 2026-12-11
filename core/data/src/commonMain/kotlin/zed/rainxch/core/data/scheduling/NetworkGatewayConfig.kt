@@ -70,7 +70,7 @@ data class NetworkGatewayConfig(
     companion object {
         const val DEFAULT_CONTROL_POOL_MAX = 2
         const val DEFAULT_GLOBAL_MAX = 12
-        const val DEFAULT_HOST_MAX = 3
+        const val DEFAULT_HOST_MAX = 4
         const val DEFAULT_CREDENTIAL_GROUP_MAX = 4
         const val DEFAULT_TRAFFIC_CLASS_MAX = 12
         const val DEFAULT_SOURCE_MAX = 4

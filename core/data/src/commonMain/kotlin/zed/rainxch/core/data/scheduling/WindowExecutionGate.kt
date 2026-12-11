@@ -113,14 +113,8 @@ internal class WindowExecutionGate<T>(
             if (activeCount >= currentCap || queue.isEmpty()) {
                 null
             } else {
-                val readyEntries =
-                    queue.filter { entry ->
-                        val timeReady = entry.readyAtMonotonicMs == null || nowMonotonicMs >= entry.readyAtMonotonicMs!!
-                        val signalReady = entry.blockedSignalEpoch == null || entry.blockedSignalEpoch!! < currentSignalEpoch
-                        timeReady && signalReady
-                    }
                 SourceConcurrencyPolicy.selectFairCandidate(
-                    candidates = readyEntries,
+                    candidates = queue,
                     demandOf = { it.demandProvider() },
                     sourceKeyOf = { it.sourceKeyProvider() },
                     sequenceOf = { it.sequence },
@@ -129,6 +123,11 @@ internal class WindowExecutionGate<T>(
                             activeCountOf = activeCountForSource,
                             effectiveCapOf = effectiveCapForSource,
                         ),
+                    isReady = { entry ->
+                        val timeReady = entry.readyAtMonotonicMs == null || nowMonotonicMs >= entry.readyAtMonotonicMs!!
+                        val signalReady = entry.blockedSignalEpoch == null || entry.blockedSignalEpoch!! < currentSignalEpoch
+                        timeReady && signalReady
+                    },
                 )
             }
         return chosen

@@ -222,22 +222,38 @@ internal class CheckAllRunner(
         fun hasPendingTargets(): Boolean = pendingBuckets.values.any { it.isNotEmpty() }
 
         fun pollNextBackfillTarget(effectiveCapOf: (String) -> Int): PackageTarget? {
-            pendingBuckets.entries.removeAll { it.value.isEmpty() }
-            val chosenKey =
-                pendingBuckets.keys
-                    .asSequence()
-                    .filter { key ->
-                        val active = activeBySource[key] ?: 0
-                        val cap = effectiveCapOf(key)
-                        cap > 0 && active < cap
-                    }.minByOrNull { key -> activeBySource[key] ?: 0 }
-                    ?: if (activeHandles.isEmpty()) pendingBuckets.keys.firstOrNull() else null
-            val bucket = chosenKey?.let { pendingBuckets[it] }
+            val selectedKey =
+                findLeastActiveEligibleKey(effectiveCapOf)
+                    ?: if (activeHandles.isEmpty()) firstNonEmptyBucketKey() else null
+            val bucket = selectedKey?.let { pendingBuckets[it] }
             val target = bucket?.removeFirstOrNull()
-            if (chosenKey != null && bucket != null && bucket.isEmpty()) {
-                pendingBuckets.remove(chosenKey)
+            if (selectedKey != null && bucket != null && bucket.isEmpty()) {
+                pendingBuckets.remove(selectedKey)
             }
             return target
+        }
+
+        private fun findLeastActiveEligibleKey(effectiveCapOf: (String) -> Int): String? {
+            var chosenKey: String? = null
+            var chosenActive = Int.MAX_VALUE
+            for ((key, bucket) in pendingBuckets) {
+                if (bucket.isNotEmpty()) {
+                    val active = activeBySource[key] ?: 0
+                    val cap = effectiveCapOf(key)
+                    if (cap > 0 && active < cap && active < chosenActive) {
+                        chosenKey = key
+                        chosenActive = active
+                    }
+                }
+            }
+            return chosenKey
+        }
+
+        private fun firstNonEmptyBucketKey(): String? {
+            for ((key, bucket) in pendingBuckets) {
+                if (bucket.isNotEmpty()) return key
+            }
+            return null
         }
 
         fun markActive(

@@ -270,7 +270,12 @@ internal class UpdateTasksImpl(
 
     private fun pumpLocked() {
         val nowMs = monotonicClock.nowMs()
-        val activeForSource: (String) -> Int = { key -> UpdateTasksHelper.resolveSourceActiveCount(key, gateway) }
+        // Track targets launched within this synchronous pump wave so rapid burst dispatches
+        // distribute across idle sources before newly launched coroutines reach gateway.admit().
+        var dispatchedInPump: MutableMap<String, Int>? = null
+        val activeForSource: (String) -> Int = { key ->
+            UpdateTasksHelper.resolveSourceActiveCount(key, gateway) + (dispatchedInPump?.get(key) ?: 0)
+        }
         val capForSource: (String) -> Int = { key -> UpdateTasksHelper.resolveSourceEffectiveCap(key, gateway) }
         var next = gate.pollNextReady(nowMs, signalEpoch, activeForSource, capForSource)
         while (next != null) {
@@ -279,6 +284,11 @@ internal class UpdateTasksImpl(
             } else {
                 val epochAtDispatch = signalEpoch
                 val target = next
+                val sourceKey = target.currentHost ?: target.sourceKey
+                if (sourceKey != null) {
+                    val map = dispatchedInPump ?: HashMap<String, Int>().also { dispatchedInPump = it }
+                    map[sourceKey] = (map[sourceKey] ?: 0) + 1
+                }
                 target.stage.value = TaskStage.Running(completedCount = 0, totalCount = 1)
                 target.runningAttemptJob = scope.launch { executeWindowAttempt(target, epochAtDispatch) }
             }

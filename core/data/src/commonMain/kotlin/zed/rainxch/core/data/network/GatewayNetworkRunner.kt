@@ -336,8 +336,10 @@ class GatewayNetworkRunner(
         context: NetworkAttemptContext,
     ): NetworkGateway.Lease {
         var waitAttempts = 0
+        val epochFlow = activeGateway.availabilityEpoch
         while (true) {
             currentCoroutineContext().ensureActive()
+            val epochBefore = epochFlow?.value
             when (val admission = activeGateway.admit(egress, context)) {
                 is NetworkGateway.Admission.Grant -> {
                     return admission.lease
@@ -353,7 +355,11 @@ class GatewayNetworkRunner(
                     waitAttempts++
                     checkWaitBudget(waitAttempts, FailureCode.ResourceStuck, "waitSignalTimeout:${admission.bucketId}")
                     withTimeoutOrNull(WAIT_POLL_MS) {
-                        activeGateway.availabilitySignals.first()
+                        if (epochFlow != null && epochBefore != null) {
+                            epochFlow.first { it != epochBefore }
+                        } else {
+                            activeGateway.availabilitySignals.first()
+                        }
                     }
                 }
 

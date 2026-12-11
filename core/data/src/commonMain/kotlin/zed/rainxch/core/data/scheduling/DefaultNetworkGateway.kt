@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +47,7 @@ internal class DefaultNetworkGateway(
             extraBufferCapacity = SIGNAL_BUFFER_CAPACITY,
             onBufferOverflow = BufferOverflow.DROP_OLDEST,
         )
+    private val _availabilityEpoch = MutableStateFlow(0L)
 
     private val ledger = GatewayBucketLedger()
     private val channelGate = ChannelGate()
@@ -73,6 +75,7 @@ internal class DefaultNetworkGateway(
 
     override val config: NetworkGatewayConfig get() = configState.value
     override val availabilitySignals: SharedFlow<Unit> = _availabilitySignals.asSharedFlow()
+    override val availabilityEpoch: StateFlow<Long> = _availabilityEpoch.asStateFlow()
     override val statusFlow: StateFlow<GatewayUiStatus> = statusTracker.statusFlow
     override val networkGeneration: Long get() = networkGen
 
@@ -109,7 +112,7 @@ internal class DefaultNetworkGateway(
                 return@withLock false
             }
             configState.value = validated
-            _availabilitySignals.tryEmit(Unit)
+            signalAvailability()
             true
         }
 
@@ -117,7 +120,7 @@ internal class DefaultNetworkGateway(
         mutex.withLock {
             val result = dynamicRegistry.register(profile, reporter)
             if (result is DynamicSourceRegistrationResult.Registered) {
-                _availabilitySignals.tryEmit(Unit)
+                signalAvailability()
             }
             result
         }
@@ -170,20 +173,19 @@ internal class DefaultNetworkGateway(
                 return@withLock decision
             }
             val decision = admitDataPoolLocked(egress, context, currentConfig, nowMs, holderJob)
-            refreshStatusLocked(nowMs)
+            if (decision !is NetworkGateway.Admission.Grant || needsStatusRefreshOnGrantLocked()) {
+                refreshStatusLocked(nowMs)
+            }
             decision
         }
     }
 
-    override suspend fun release(lease: NetworkGateway.Lease) {
+    override suspend fun release(lease: NetworkGateway.Lease) =
         withContext(NonCancellable) {
             mutex.withLock {
-                if (ledger.releaseLease(lease.id, disposeHandle = true) != null) {
-                    _availabilitySignals.tryEmit(Unit)
-                }
+                if (ledger.releaseLease(lease.id, disposeHandle = true) != null) signalAvailability()
             }
         }
-    }
 
     override suspend fun reportSignal(
         egress: NetworkEgress,
@@ -203,7 +205,7 @@ internal class DefaultNetworkGateway(
                         anonymousDirectRestricted = false
                     }
                     probeHost = claimPiggybackProbeLocked(egress.host, nowMs, currentConfig)
-                    _availabilitySignals.tryEmit(Unit)
+                    signalAvailability()
                 }
 
                 is AdapterSignal.SoftGlitch -> {
@@ -229,7 +231,7 @@ internal class DefaultNetworkGateway(
 
                 is AdapterSignal.ZombieChanged -> {
                     channelGate.onZombieChanged(egress.host, signal.delta, signal.crashed, nowMs)
-                    _availabilitySignals.tryEmit(Unit)
+                    signalAvailability()
                 }
             }
             refreshStatusLocked(nowMs)
@@ -265,25 +267,23 @@ internal class DefaultNetworkGateway(
         notifyNetworkChanged("networkChanged")
     }
 
-    override suspend fun notifyNetworkChanged(reason: String) {
+    override suspend fun notifyNetworkChanged(reason: String) =
         mutex.withLock {
             val nowMs = syncClockAndFencesLocked()
             advanceNetworkGenerationLocked()
             refreshStatusLocked(nowMs)
-            _availabilitySignals.tryEmit(Unit)
+            signalAvailability()
         }
-    }
 
-    override suspend fun notifyCredentialsChanged() {
+    override suspend fun notifyCredentialsChanged() =
         mutex.withLock {
             val nowMs = syncClockAndFencesLocked()
             if (!cooldownSource.githubCredentialGroup().endsWith(ANON_SUFFIX)) {
                 anonymousDirectRestricted = false
             }
             refreshStatusLocked(nowMs)
-            _availabilitySignals.tryEmit(Unit)
+            signalAvailability()
         }
-    }
 
     override suspend fun resetSoftState() {
         mutex.withLock {
@@ -300,7 +300,7 @@ internal class DefaultNetworkGateway(
                 stage = "network-gateway",
             )
             refreshStatusLocked(nowMs)
-            _availabilitySignals.tryEmit(Unit)
+            signalAvailability()
         }
     }
 
@@ -314,7 +314,7 @@ internal class DefaultNetworkGateway(
                     mutex.withLock {
                         if (cooldownAndFreeze.releaseFreeze(record.id, ledger.activeControlCount, configState.value)) {
                             refreshStatusLocked(monotonicClock.nowMs())
-                            _availabilitySignals.tryEmit(Unit)
+                            signalAvailability()
                         }
                     }
                 }
@@ -560,11 +560,7 @@ internal class DefaultNetworkGateway(
             }
             return
         }
-        scope?.launch {
-            withContext(NonCancellable) {
-                mutex.withLock { recoverLeakedLeaseLocked(leaseId) }
-            }
-        }
+        scope?.launch { withContext(NonCancellable) { mutex.withLock { recoverLeakedLeaseLocked(leaseId) } } }
     }
 
     private fun recoverLeakedLeaseLocked(leaseId: Long) {
@@ -579,8 +575,20 @@ internal class DefaultNetworkGateway(
             stage = "network-lease",
             extraData = mapOf("leaseId" to leaseId.toString()),
         )
+        signalAvailability()
+    }
+
+    private fun signalAvailability() {
+        _availabilityEpoch.value += 1L
         _availabilitySignals.tryEmit(Unit)
     }
+
+    private fun needsStatusRefreshOnGrantLocked(): Boolean =
+        statusTracker.hasActiveStatusAlerts(networkGen) ||
+            anonymousDirectRestricted ||
+            connectivity.offlineSuspended ||
+            channelGate.hasSuspendedChannels() ||
+            cooldownAndFreeze.hasActiveFreeze()
 
     private fun syncClockAndFencesLocked(): Long {
         val nowMs = monotonicClock.nowMs()
@@ -597,24 +605,23 @@ internal class DefaultNetworkGateway(
                 stage = "monotonic-clock",
                 extraData = mapOf("deltaMs" to deltaMs.toString(), "networkGeneration" to networkGen.toString()),
             )
-            _availabilitySignals.tryEmit(Unit)
+            signalAvailability()
         }
         if (cooldownAndFreeze.expireTimedOutFreezes(nowMs)) {
-            _availabilitySignals.tryEmit(Unit)
+            signalAvailability()
         }
         return nowMs
     }
 
-    private suspend fun releaseFreezeByTimeout(freezeId: Long) {
+    private suspend fun releaseFreezeByTimeout(freezeId: Long) =
         withContext(NonCancellable) {
             mutex.withLock {
                 if (cooldownAndFreeze.releaseFreezeByTimeout(freezeId)) {
                     refreshStatusLocked(monotonicClock.nowMs())
-                    _availabilitySignals.tryEmit(Unit)
+                    signalAvailability()
                 }
             }
         }
-    }
 
     private fun advanceNetworkGenerationLocked() {
         networkGen += 1L
@@ -658,7 +665,7 @@ internal class DefaultNetworkGateway(
                 } else {
                     cooldownAndFreeze.clearExpiryStall()
                     refreshStatusLocked(nowMs)
-                    _availabilitySignals.tryEmit(Unit)
+                    signalAvailability()
                 }
             }
         }
@@ -701,7 +708,7 @@ internal class DefaultNetworkGateway(
                     channelGate.onProbeResult(host = host, succeeded = succeeded, nowMs = nowMs)
                     probeInFlight = false
                     refreshStatusLocked(nowMs)
-                    _availabilitySignals.tryEmit(Unit)
+                    signalAvailability()
                 }
             }
         }
@@ -722,7 +729,7 @@ internal class DefaultNetworkGateway(
                 val nowMs = monotonicClock.nowMs()
                 connectivity.applyVerdict(verdict, hostsInWindow, nowMs, channelGate)
                 refreshStatusLocked(nowMs)
-                _availabilitySignals.tryEmit(Unit)
+                signalAvailability()
             }
         }
     }

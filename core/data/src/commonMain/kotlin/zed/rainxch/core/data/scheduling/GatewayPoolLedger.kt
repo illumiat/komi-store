@@ -26,6 +26,67 @@ internal object GatewayPoolLedger {
         val cap: Int,
     )
 
+    // Precompiled ordinal-indexed pool budgets for allocation-free admission checks.
+    class ResolvedBudgets(
+        val totalDataCap: Int,
+        val minGuaranteed: IntArray,
+        val maxTotal: IntArray,
+        val sharedCapacity: Int,
+    )
+
+    fun compileBudgets(config: NetworkGatewayConfig): ResolvedBudgets {
+        val totalCap = config.globalMaxConcurrent
+        val size = DataPoolKind.entries.size
+        val mins = IntArray(size)
+        val maxs = IntArray(size)
+        var minSum = 0
+        for (kind in DataPoolKind.entries) {
+            val budget = config.poolBudgets[kind] ?: defaultBudgetFor(kind, totalCap)
+            mins[kind.ordinal] = budget.minGuaranteed
+            maxs[kind.ordinal] = budget.maxTotal
+            minSum += budget.minGuaranteed
+        }
+        return ResolvedBudgets(
+            totalDataCap = totalCap,
+            minGuaranteed = mins,
+            maxTotal = maxs,
+            sharedCapacity = (totalCap - minSum).coerceAtLeast(0),
+        )
+    }
+
+    @Suppress("ReturnCount")
+    fun checkPoolAdmissionFast(
+        pool: DataPoolKind,
+        budgets: ResolvedBudgets,
+        poolActiveCounts: IntArray,
+        totalActive: Int,
+        totalZombies: Int,
+    ): PoolBlock? {
+        if (totalActive + totalZombies >= budgets.totalDataCap) {
+            return PoolBlock("global", totalActive + totalZombies, budgets.totalDataCap)
+        }
+        val ord = pool.ordinal
+        val poolActive = poolActiveCounts[ord]
+        val poolMin = budgets.minGuaranteed[ord]
+        if (poolActive < poolMin) {
+            return null
+        }
+        val poolMax = budgets.maxTotal[ord]
+        if (poolActive >= poolMax) {
+            return PoolBlock("pool:${pool.wireName}", poolActive, poolMax)
+        }
+        var sharedUsed = totalZombies
+        for (idx in poolActiveCounts.indices) {
+            val excess = poolActiveCounts[idx] - budgets.minGuaranteed[idx]
+            if (excess > 0) sharedUsed += excess
+        }
+        return if (sharedUsed < budgets.sharedCapacity) {
+            null
+        } else {
+            PoolBlock("global", sharedUsed, budgets.sharedCapacity)
+        }
+    }
+
     fun resolvePool(
         trafficClass: NetworkTrafficClass,
         demand: TaskDemand,

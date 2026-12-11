@@ -10,6 +10,17 @@ internal class GatewayStatusTracker {
     private val _statusFlow = MutableStateFlow(GatewayUiStatus())
     val statusFlow: StateFlow<GatewayUiStatus> = _statusFlow.asStateFlow()
 
+    fun hasActiveStatusAlerts(currentNetworkGeneration: Long): Boolean {
+        val s = _statusFlow.value
+        return s.isAuthFrozen ||
+            s.isAnonymousDirectRestricted ||
+            s.isOfflineSuspended ||
+            s.activeCooldowns > 0 ||
+            s.trippedChannelCount > 0 ||
+            s.hasResettableSoftState ||
+            s.networkGeneration != currentNetworkGeneration
+    }
+
     @Suppress("LongParameterList")
     fun refresh(
         isAuthFrozen: Boolean,

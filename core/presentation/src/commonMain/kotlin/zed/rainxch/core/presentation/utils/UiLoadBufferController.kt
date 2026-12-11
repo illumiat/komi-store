@@ -10,8 +10,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.time.TimeSource
 
-const val DEFAULT_SKELETON_DELAY_MS = 135L
-const val DEFAULT_MIN_SKELETON_DWELL_MS = 275L
+const val DEFAULT_SKELETON_DELAY_MS = 125L
+const val DEFAULT_MIN_SKELETON_DWELL_MS = 250L
 
 enum class UiLoadPhase {
     Idle,
@@ -86,7 +86,7 @@ class UiLoadBufferController(
                 val scheduled =
                     scope.launch(start = CoroutineStart.LAZY) {
                         delayFn(skeletonDelayMs)
-                        showSkeletonFor(token)
+                        synchronized(lock) { showSkeletonLocked(token) }
                     }
                 skeletonDelayJob = scheduled
                 jobToStart = scheduled
@@ -124,6 +124,25 @@ class UiLoadBufferController(
         settleTo(target)
     }
 
+    // Immediate synchronous zero-coroutine publish for memory/Room cache hits.
+    fun completeFromCache(isEmpty: Boolean = false) {
+        synchronized(lock) {
+            cancelTimersLocked()
+            generation++
+            skeletonShownAtMs = null
+            _state.value =
+                UiLoadBufferState(
+                    phase = if (isEmpty) UiLoadPhase.Empty else UiLoadPhase.Content,
+                    showSkeleton = false,
+                    isRefreshingInBackground = false,
+                    hasContent = !isEmpty,
+                    keepStaleContent = false,
+                    errorMessage = null,
+                    showError = false,
+                )
+        }
+    }
+
     fun completeWithError(
         message: String,
         keepExistingContent: Boolean? = null,
@@ -152,12 +171,6 @@ class UiLoadBufferController(
             generation++
             skeletonShownAtMs = null
             _state.value = UiLoadBufferState()
-        }
-    }
-
-    private fun showSkeletonFor(token: Long) {
-        synchronized(lock) {
-            showSkeletonLocked(token)
         }
     }
 

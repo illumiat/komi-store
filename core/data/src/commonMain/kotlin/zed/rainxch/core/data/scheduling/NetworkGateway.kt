@@ -15,6 +15,7 @@ interface NetworkGateway : GatewayStatusObserver {
     val config: NetworkGatewayConfig
     val maxGlobalConcurrent: Int get() = config.globalMaxConcurrent
     val availabilitySignals: SharedFlow<Unit>
+    val availabilityEpoch: StateFlow<Long>? get() = null
     override val statusFlow: StateFlow<GatewayUiStatus>
     val networkGeneration: Long
 

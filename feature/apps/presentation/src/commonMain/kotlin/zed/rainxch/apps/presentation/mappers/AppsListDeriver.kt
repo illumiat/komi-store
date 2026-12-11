@@ -62,11 +62,20 @@ class AppsListDeriver(
         val sortedDevice = computeFilteredDeviceApps(input.deviceApps, input.deviceAppSearchQuery)
         val linkAssets = computeFilteredLinkAssets(input.linkInstallableAssets, input.linkAssetFilter)
 
-        val visibleApps = filteredApps.filterNot { it.installedApp.packageName in input.hiddenRowPackages }
-
-        val pending = visibleApps.filter(::isPendingBucket).toImmutableList()
-        val updates = visibleApps.filter(::isUpdateBucket).toImmutableList()
-        val idle = visibleApps.filter(::isIdleBucket).toImmutableList()
+        val pendingList = ArrayList<AppItem>()
+        val updatesList = ArrayList<AppItem>()
+        val idleList = ArrayList<AppItem>(filteredApps.size)
+        for (item in filteredApps) {
+            if (item.installedApp.packageName in input.hiddenRowPackages) continue
+            when {
+                isPendingBucket(item) -> pendingList.add(item)
+                isUpdateBucket(item) -> updatesList.add(item)
+                else -> idleList.add(item)
+            }
+        }
+        val pending = pendingList.toImmutableList()
+        val updates = updatesList.toImmutableList()
+        val idle = idleList.toImmutableList()
 
         return AppsDerivedOutput(
             filteredApps = filteredApps,
@@ -239,9 +248,13 @@ class AppsListDeriver(
             }
         return searched
             .sortedWith(
-                compareBy<DeviceAppUi> { it.installerCategory.sortPriority }
-                    .thenBy { it.appName.lowercase() }
-                    .thenBy { it.packageName },
+                Comparator { a, b ->
+                    val catCmp = a.installerCategory.sortPriority.compareTo(b.installerCategory.sortPriority)
+                    if (catCmp != 0) return@Comparator catCmp
+                    val nameCmp = a.appName.compareTo(b.appName, ignoreCase = true)
+                    if (nameCmp != 0) return@Comparator nameCmp
+                    a.packageName.compareTo(b.packageName)
+                },
             ).toImmutableList()
     }
 
@@ -267,61 +280,95 @@ class AppsListDeriver(
         }
     }
 
-    private fun appComparator(sortRule: AppSortRule): Comparator<AppItem> {
-        val updatesFirst = compareByDescending<AppItem> { it.installedApp.isUpdateAvailable }
-        return when (sortRule) {
+    private fun appComparator(sortRule: AppSortRule): Comparator<AppItem> =
+        when (sortRule) {
             AppSortRule.UpdatesFirst -> {
-                updatesFirst
-                    .thenByDescending { it.installedApp.latestReleasePublishedAt ?: "" }
-                    .thenBy { it.installedApp.appName.lowercase() }
+                Comparator { a, b ->
+                    val updCmp = b.installedApp.isUpdateAvailable.compareTo(a.installedApp.isUpdateAvailable)
+                    if (updCmp != 0) return@Comparator updCmp
+                    val pubA = a.installedApp.latestReleasePublishedAt ?: ""
+                    val pubB = b.installedApp.latestReleasePublishedAt ?: ""
+                    val pubCmp = pubB.compareTo(pubA)
+                    if (pubCmp != 0) return@Comparator pubCmp
+                    a.installedApp.appName.compareTo(b.installedApp.appName, ignoreCase = true)
+                }
             }
 
             AppSortRule.RecentlyUpdated -> {
-                compareByDescending<AppItem> { it.installedApp.lastUpdatedAt }
-                    .thenByDescending { it.installedApp.isUpdateAvailable }
-                    .thenBy { it.installedApp.appName.lowercase() }
+                Comparator { a, b ->
+                    val tsCmp = b.installedApp.lastUpdatedAt.compareTo(a.installedApp.lastUpdatedAt)
+                    if (tsCmp != 0) return@Comparator tsCmp
+                    val updCmp = b.installedApp.isUpdateAvailable.compareTo(a.installedApp.isUpdateAvailable)
+                    if (updCmp != 0) return@Comparator updCmp
+                    a.installedApp.appName.compareTo(b.installedApp.appName, ignoreCase = true)
+                }
             }
 
             AppSortRule.Name -> {
-                compareBy<AppItem> { it.installedApp.appName.lowercase() }
-                    .thenByDescending { it.installedApp.isUpdateAvailable }
+                Comparator { a, b ->
+                    val nameCmp = a.installedApp.appName.compareTo(b.installedApp.appName, ignoreCase = true)
+                    if (nameCmp != 0) return@Comparator nameCmp
+                    b.installedApp.isUpdateAvailable.compareTo(a.installedApp.isUpdateAvailable)
+                }
             }
         }
-    }
 
     private fun patchItems(
         items: ImmutableList<AppItem>,
         progressByPackage: Map<String, Int>,
     ): ImmutableList<AppItem> {
-        var changed = false
-        val patched =
-            items.map { item ->
-                val targetProgress = progressByPackage[item.installedApp.packageName]
+        var firstChanged = -1
+        for (index in items.indices) {
+            val item = items[index]
+            val targetProgress = progressByPackage[item.installedApp.packageName]
+            if (targetProgress != null && item.downloadProgress != targetProgress) {
+                firstChanged = index
+                break
+            }
+        }
+        if (firstChanged < 0) return items
+        val patched = ArrayList<AppItem>(items.size)
+        for (index in 0 until firstChanged) {
+            patched.add(items[index])
+        }
+        for (index in firstChanged until items.size) {
+            val item = items[index]
+            val targetProgress = progressByPackage[item.installedApp.packageName]
+            patched.add(
                 if (targetProgress != null && item.downloadProgress != targetProgress) {
-                    changed = true
                     item.copy(downloadProgress = targetProgress)
                 } else {
                     item
-                }
-            }
-        return if (changed) patched.toImmutableList() else items
+                },
+            )
+        }
+        return patched.toImmutableList()
     }
 
     private fun patchGroups(
         groups: ImmutableList<AppGroup>,
         progressByPackage: Map<String, Int>,
     ): ImmutableList<AppGroup> {
-        var changed = false
-        val patched =
-            groups.map { group ->
-                val patchedItems = patchItems(group.items, progressByPackage)
-                if (patchedItems !== group.items) {
-                    changed = true
-                    group.copy(items = patchedItems)
-                } else {
-                    group
-                }
+        var patched: ArrayList<AppGroup>? = null
+        for (index in groups.indices) {
+            val group = groups[index]
+            val patchedItems = patchItems(group.items, progressByPackage)
+            if (patchedItems !== group.items) {
+                val out = patched ?: copyPrefix(groups, index).also { patched = it }
+                out.add(group.copy(items = patchedItems))
+            } else {
+                patched?.add(group)
             }
-        return if (changed) patched.toImmutableList() else groups
+        }
+        return patched?.toImmutableList() ?: groups
+    }
+
+    private fun copyPrefix(
+        groups: ImmutableList<AppGroup>,
+        count: Int,
+    ): ArrayList<AppGroup> {
+        val out = ArrayList<AppGroup>(groups.size)
+        for (prev in 0 until count) out.add(groups[prev])
+        return out
     }
 }

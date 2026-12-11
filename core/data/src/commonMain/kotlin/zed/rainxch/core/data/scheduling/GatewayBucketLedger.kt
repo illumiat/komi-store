@@ -5,31 +5,46 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 
 // Owns ControlPool + 4-pool elastic DataPool counters, same-host UI floor counters, per-source
-// counters, credential-group request windows, and active leases with all-or-nothing rollback.
+// counters, credential-group request windows, and active leases with zero-wrapper flat accounting.
 @Suppress("TooManyFunctions")
 internal class GatewayBucketLedger {
     private val activeLeases = mutableMapOf<Long, LeaseRecord>()
-    private val bucketCounts = mutableMapOf<BucketKey, Int>()
-    private val poolCounts = mutableMapOf<DataPoolKind, Int>()
+    private var globalActiveCount = 0
+    private val poolCounts = IntArray(DataPoolKind.entries.size)
+    private val trafficClassCounts = IntArray(NetworkTrafficClass.entries.size)
+    private val sourceEnumCounts = IntArray(NetworkSource.entries.size)
     private val hostUiCounts = mutableMapOf<String, Int>()
     private val hostNonUiCounts = mutableMapOf<String, Int>()
+    private val sourceKeyCounts = mutableMapOf<String, Int>()
+    private val credentialGroupCounts = mutableMapOf<String, Int>()
     private val sourceKeyActiveSnapshot = MutableStateFlow<Map<String, Int>>(emptyMap())
     private val foregroundActiveSnapshot = MutableStateFlow(0)
     private val requestWindows = mutableMapOf<String, ArrayDeque<Long>>()
+    private var cachedConfig: NetworkGatewayConfig? = null
+    private var cachedBudgets: GatewayPoolLedger.ResolvedBudgets? = null
     private var nextLeaseId = 1L
     var activeControlCount: Int = 0
         private set
 
-    fun activeGlobalCount(): Int = bucketCounts[BucketKey.Global] ?: 0
+    fun activeGlobalCount(): Int = globalActiveCount
 
-    fun activePoolCount(pool: DataPoolKind): Int = poolCounts[pool] ?: 0
+    fun activePoolCount(pool: DataPoolKind): Int = poolCounts[pool.ordinal]
 
     fun activeCountForSource(sourceKey: String): Int = sourceKeyActiveSnapshot.value[sourceKey] ?: 0
 
     fun hasActiveForegroundWork(): Boolean = foregroundActiveSnapshot.value > 0
 
     private fun refreshForegroundSnapshot() {
-        foregroundActiveSnapshot.value = activeControlCount + (poolCounts[DataPoolKind.InteractiveUi] ?: 0)
+        foregroundActiveSnapshot.value = activeControlCount + poolCounts[DataPoolKind.InteractiveUi.ordinal]
+    }
+
+    private fun resolvedBudgetsFor(config: NetworkGatewayConfig): GatewayPoolLedger.ResolvedBudgets {
+        val current = cachedBudgets
+        if (current != null && cachedConfig === config) return current
+        val compiled = GatewayPoolLedger.compileBudgets(config)
+        cachedConfig = config
+        cachedBudgets = compiled
+        return compiled
     }
 
     fun reserveControlPool(
@@ -54,7 +69,6 @@ internal class GatewayBucketLedger {
                     context = context,
                     isControlPool = true,
                     pool = null,
-                    bucketKeys = emptyList(),
                     holderJob = holderJob,
                     onLeak = onLeak,
                 ),
@@ -71,13 +85,13 @@ internal class GatewayBucketLedger {
         effectiveSourceCap: Int,
         channelGate: ChannelGate,
     ): BlockedBucket? {
-        val budgets = GatewayPoolLedger.resolveBudgets(config)
+        val budgets = resolvedBudgetsFor(config)
         GatewayPoolLedger
-            .checkPoolAdmission(
+            .checkPoolAdmissionFast(
                 pool = pool,
-                totalDataCap = config.globalMaxConcurrent,
                 budgets = budgets,
-                activeByPool = ::activePoolCount,
+                poolActiveCounts = poolCounts,
+                totalActive = globalActiveCount,
                 totalZombies = channelGate.totalActiveZombies(),
             )?.let { return BlockedBucket(it.bucketId, it.active, it.cap) }
 
@@ -91,13 +105,13 @@ internal class GatewayBucketLedger {
                 hostZombies = channelGate.activeZombiesFor(egress.host),
             )?.let { return BlockedBucket(it.bucketId, it.active, it.cap) }
 
-        val sourceActive = bucketCounts[BucketKey.LogicalSource(egress.sourceKey)] ?: 0
+        val sourceActive = sourceKeyCounts[egress.sourceKey] ?: 0
         if (sourceActive >= effectiveSourceCap) {
             return BlockedBucket("source:${egress.sourceKey}", sourceActive, effectiveSourceCap)
         }
 
         val groupCap = config.credentialGroupCap(egress.credentialGroup)
-        val groupActive = bucketCounts[BucketKey.CredentialGroup(egress.credentialGroup)] ?: 0
+        val groupActive = credentialGroupCounts[egress.credentialGroup] ?: 0
         if (groupActive >= groupCap) {
             return BlockedBucket("group:${egress.credentialGroup}", groupActive, groupCap)
         }
@@ -111,12 +125,12 @@ internal class GatewayBucketLedger {
     ): BlockedBucket? {
         val trafficBlocked =
             config.trafficClassOverrides[egress.trafficClass]?.let { cap ->
-                val active = bucketCounts[BucketKey.TrafficClass(egress.trafficClass)] ?: 0
+                val active = trafficClassCounts[egress.trafficClass.ordinal]
                 if (active >= cap) BlockedBucket("traffic:${egress.trafficClass.name}", active, cap) else null
             }
         val sourceBlocked =
             config.sourceOverrides[egress.source]?.let { cap ->
-                val active = bucketCounts[BucketKey.Source(egress.source)] ?: 0
+                val active = sourceEnumCounts[egress.source.ordinal]
                 if (active >= cap) BlockedBucket("source:${egress.source.name}", active, cap) else null
             }
         return trafficBlocked ?: sourceBlocked
@@ -135,39 +149,21 @@ internal class GatewayBucketLedger {
 
     @Suppress("TooGenericExceptionCaught")
     fun reserveDataBucketsAndWindow(request: DataReserveRequest): DataReservation {
-        val keys =
-            listOf(
-                BucketKey.Global,
-                BucketKey.Host(request.egress.host),
-                BucketKey.LogicalSource(request.egress.sourceKey),
-                BucketKey.CredentialGroup(request.egress.credentialGroup),
-                BucketKey.TrafficClass(request.egress.trafficClass),
-                BucketKey.Source(request.egress.source),
+        val window = requestWindows.getOrPut(request.windowKey) { ArrayDeque() }
+        pruneWindow(window, request.nowMs, request.requestWindowMs)
+        if (window.size >= request.requestsPerWindow) {
+            val earliestExpiryMs = window.first() + request.requestWindowMs
+            return DataReservation(
+                admission =
+                    NetworkGateway.Admission.DeferUntil(
+                        monotonicAtMs = earliestExpiryMs,
+                        reason = "${request.windowKey}:window ${window.size}/${request.requestsPerWindow}",
+                    ),
+                rolledBack = true,
             )
-        val reserved = ArrayList<BucketKey>(keys.size)
-        var poolCounted = false
+        }
+        incrementDataBuckets(request.egress, request.pool)
         try {
-            for (key in keys) {
-                increment(key)
-                reserved.add(key)
-            }
-            incrementPoolAndHost(request.pool, request.egress.host)
-            poolCounted = true
-
-            val window = requestWindows.getOrPut(request.windowKey) { ArrayDeque() }
-            pruneWindow(window, request.nowMs, request.requestWindowMs)
-            if (window.size >= request.requestsPerWindow) {
-                val earliestExpiryMs = window.first() + request.requestWindowMs
-                rollback(reserved, request.pool, request.egress.host, poolCounted)
-                return DataReservation(
-                    admission =
-                        NetworkGateway.Admission.DeferUntil(
-                            monotonicAtMs = earliestExpiryMs,
-                            reason = "${request.windowKey}:window ${window.size}/${request.requestsPerWindow}",
-                        ),
-                    rolledBack = true,
-                )
-            }
             window.addLast(request.nowMs)
             val lease =
                 registerLease(
@@ -176,14 +172,20 @@ internal class GatewayBucketLedger {
                         context = request.context,
                         isControlPool = false,
                         pool = request.pool,
-                        bucketKeys = reserved,
                         holderJob = request.holderJob,
                         onLeak = request.onLeak,
                     ),
                 )
             return DataReservation(admission = NetworkGateway.Admission.Grant(lease), rolledBack = false)
         } catch (error: Exception) {
-            rollback(reserved, request.pool, request.egress.host, poolCounted)
+            decrementDataBuckets(
+                host = request.egress.host,
+                sourceKey = request.egress.sourceKey,
+                credentialGroup = request.egress.credentialGroup,
+                trafficClass = request.egress.trafficClass,
+                source = request.egress.source,
+                pool = request.pool,
+            )
             throw error
         }
     }
@@ -198,41 +200,70 @@ internal class GatewayBucketLedger {
             activeControlCount = maxOf(0, activeControlCount - 1)
             refreshForegroundSnapshot()
         } else {
-            for (key in record.bucketKeys) decrement(key)
-            record.pool?.let { decrementPoolAndHost(it, record.host) }
+            record.pool?.let { pool ->
+                decrementDataBuckets(
+                    host = record.host,
+                    sourceKey = record.sourceKey,
+                    credentialGroup = record.credentialGroup,
+                    trafficClass = record.trafficClass,
+                    source = record.source,
+                    pool = pool,
+                )
+            }
         }
         return record
     }
 
-    private fun rollback(
-        reserved: List<BucketKey>,
+    private fun incrementDataBuckets(
+        egress: NetworkEgress,
         pool: DataPoolKind,
-        host: String,
-        poolCounted: Boolean,
     ) {
-        if (poolCounted) decrementPoolAndHost(pool, host)
-        for (key in reserved) decrement(key)
-    }
-
-    private fun incrementPoolAndHost(
-        pool: DataPoolKind,
-        host: String,
-    ) {
-        poolCounts[pool] = (poolCounts[pool] ?: 0) + 1
+        globalActiveCount += 1
+        trafficClassCounts[egress.trafficClass.ordinal] += 1
+        sourceEnumCounts[egress.source.ordinal] += 1
+        val nextSource = (sourceKeyCounts[egress.sourceKey] ?: 0) + 1
+        sourceKeyCounts[egress.sourceKey] = nextSource
+        sourceKeyActiveSnapshot.value = sourceKeyActiveSnapshot.value + (egress.sourceKey to nextSource)
+        credentialGroupCounts[egress.credentialGroup] = (credentialGroupCounts[egress.credentialGroup] ?: 0) + 1
+        poolCounts[pool.ordinal] += 1
         if (pool == DataPoolKind.InteractiveUi) {
-            hostUiCounts[host] = (hostUiCounts[host] ?: 0) + 1
+            hostUiCounts[egress.host] = (hostUiCounts[egress.host] ?: 0) + 1
             refreshForegroundSnapshot()
         } else {
-            hostNonUiCounts[host] = (hostNonUiCounts[host] ?: 0) + 1
+            hostNonUiCounts[egress.host] = (hostNonUiCounts[egress.host] ?: 0) + 1
         }
     }
 
-    private fun decrementPoolAndHost(
-        pool: DataPoolKind,
+    @Suppress("LongParameterList")
+    private fun decrementDataBuckets(
         host: String,
+        sourceKey: String,
+        credentialGroup: String,
+        trafficClass: NetworkTrafficClass,
+        source: NetworkSource,
+        pool: DataPoolKind,
     ) {
-        val nextPool = (poolCounts[pool] ?: 0) - 1
-        if (nextPool <= 0) poolCounts.remove(pool) else poolCounts[pool] = nextPool
+        globalActiveCount = maxOf(0, globalActiveCount - 1)
+        trafficClassCounts[trafficClass.ordinal] = maxOf(0, trafficClassCounts[trafficClass.ordinal] - 1)
+        sourceEnumCounts[source.ordinal] = maxOf(0, sourceEnumCounts[source.ordinal] - 1)
+
+        val nextSource = (sourceKeyCounts[sourceKey] ?: 0) - 1
+        if (nextSource <= 0) {
+            sourceKeyCounts.remove(sourceKey)
+            sourceKeyActiveSnapshot.value = sourceKeyActiveSnapshot.value - sourceKey
+        } else {
+            sourceKeyCounts[sourceKey] = nextSource
+            sourceKeyActiveSnapshot.value = sourceKeyActiveSnapshot.value + (sourceKey to nextSource)
+        }
+
+        val nextGroup = (credentialGroupCounts[credentialGroup] ?: 0) - 1
+        if (nextGroup <= 0) {
+            credentialGroupCounts.remove(credentialGroup)
+        } else {
+            credentialGroupCounts[credentialGroup] = nextGroup
+        }
+
+        poolCounts[pool.ordinal] = maxOf(0, poolCounts[pool.ordinal] - 1)
         val hostMap = if (pool == DataPoolKind.InteractiveUi) hostUiCounts else hostNonUiCounts
         val nextHost = (hostMap[host] ?: 0) - 1
         if (nextHost <= 0) hostMap.remove(host) else hostMap[host] = nextHost
@@ -247,11 +278,14 @@ internal class GatewayBucketLedger {
             LeaseRecord(
                 id = leaseId,
                 host = spec.egress.host,
+                sourceKey = spec.egress.sourceKey,
+                credentialGroup = spec.egress.credentialGroup,
+                trafficClass = spec.egress.trafficClass,
+                source = spec.egress.source,
                 operationId = spec.context.operationId,
                 parentOperationId = spec.context.parentOperationId,
                 isControlPool = spec.isControlPool,
                 pool = spec.pool,
-                bucketKeys = spec.bucketKeys,
             )
         activeLeases[leaseId] = record
         // Hardware-bind lease cleanup to the holding coroutine Job so forgotten releases never leak slots.
@@ -268,30 +302,6 @@ internal class GatewayBucketLedger {
             val first = window.firstOrNull() ?: return
             if (nowMs - first < windowMs) return
             window.removeFirst()
-        }
-    }
-
-    private fun increment(key: BucketKey) {
-        val next = (bucketCounts[key] ?: 0) + 1
-        bucketCounts[key] = next
-        if (key is BucketKey.LogicalSource) {
-            sourceKeyActiveSnapshot.value = sourceKeyActiveSnapshot.value + (key.sourceKey to next)
-        }
-    }
-
-    private fun decrement(key: BucketKey) {
-        val count = bucketCounts[key] ?: return
-        if (count <= 1) {
-            bucketCounts.remove(key)
-            if (key is BucketKey.LogicalSource) {
-                sourceKeyActiveSnapshot.value = sourceKeyActiveSnapshot.value - key.sourceKey
-            }
-        } else {
-            val next = count - 1
-            bucketCounts[key] = next
-            if (key is BucketKey.LogicalSource) {
-                sourceKeyActiveSnapshot.value = sourceKeyActiveSnapshot.value + (key.sourceKey to next)
-            }
         }
     }
 
@@ -313,7 +323,6 @@ internal class GatewayBucketLedger {
         val context: NetworkAttemptContext,
         val isControlPool: Boolean,
         val pool: DataPoolKind?,
-        val bucketKeys: List<BucketKey>,
         val holderJob: Job?,
         val onLeak: (Long) -> Unit,
     )
@@ -333,49 +342,14 @@ internal class GatewayBucketLedger {
     class LeaseRecord(
         val id: Long,
         val host: String,
+        val sourceKey: String,
+        val credentialGroup: String,
+        val trafficClass: NetworkTrafficClass,
+        val source: NetworkSource,
         val operationId: String,
         val parentOperationId: String?,
         val isControlPool: Boolean,
         val pool: DataPoolKind?,
-        val bucketKeys: List<BucketKey>,
         var completionHandle: DisposableHandle? = null,
     )
-
-    sealed interface BucketKey {
-        val wireName: String
-
-        data object Global : BucketKey {
-            override val wireName: String = "global"
-        }
-
-        data class Host(
-            val host: String,
-        ) : BucketKey {
-            override val wireName: String get() = "host:$host"
-        }
-
-        data class LogicalSource(
-            val sourceKey: String,
-        ) : BucketKey {
-            override val wireName: String get() = "source:$sourceKey"
-        }
-
-        data class CredentialGroup(
-            val group: String,
-        ) : BucketKey {
-            override val wireName: String get() = "group:$group"
-        }
-
-        data class TrafficClass(
-            val value: NetworkTrafficClass,
-        ) : BucketKey {
-            override val wireName: String get() = "traffic:${value.name}"
-        }
-
-        data class Source(
-            val value: NetworkSource,
-        ) : BucketKey {
-            override val wireName: String get() = "source:${value.name}"
-        }
-    }
 }
