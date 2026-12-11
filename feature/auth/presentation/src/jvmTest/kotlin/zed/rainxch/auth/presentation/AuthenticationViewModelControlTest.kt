@@ -142,6 +142,10 @@ class AuthenticationViewModelControlTest {
                 releaseStart.complete(Unit)
                 withTimeout(5_000L) { while (vm.state.value.loginState !is AuthLoginState.DevicePrompt) delay(10L) }
 
+                // Advance virtual clock past DevicePollPolicy's 20s minimum poll interval.
+                val advancedNow = System.currentTimeMillis() + 25_000L
+                vm.nowMs = { advancedNow }
+
                 vm.onAction(AuthenticationAction.PollNow)
                 withTimeout(5_000L) { pollEntered.await() }
                 vm.onAction(AuthenticationAction.PollNow)
