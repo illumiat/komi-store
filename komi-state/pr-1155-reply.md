@@ -1,0 +1,3 @@
+Thanks for the review — agreed on keeping a single Classic layout. I've sent the tablet cap as #1160: 560dp max, centred, phones unchanged, with the FAB following the card's end.
+
+The two issues you saw were part of the optional top-header layout (now dropped): with that option off, the card could still fold on a non-scrollable list and the FAB was centred by the extra width wrapper. The small PR only caps the card, so those behaviours stay as they are on main.

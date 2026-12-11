@@ -1,0 +1,13 @@
+# 调度评审回复 / Scheduling review response
+
+内部留档；实施与验收看[设计索引的五项追溯](2026-12-01-parallel-scheduling-design.md#五项评审追溯)。中英文原评审保留原编号，本回复不替代规范。
+
+Thanks for the review. Here’s how the current design addresses the five points:
+
+1. **Permit ownership.** Register the task once. The coordinator accounts for local execution slots; `NetworkGateway` accounts for network permits and enforces hard limits and cooldowns. If Gateway can’t admit the request, return the local slot instead of waiting with it. Each resource is returned when it’s no longer in use: the network stream can close while the module is still finishing file cleanup.
+2. **Visible work vs. throughput (C30).** Visible wait is an acceptance constraint. Independent work the current page needs can run in parallel when budgets allow. Lower-priority work may borrow reserved capacity only when it can be shown to free it within the visible-wait budget. Hard limits still apply.
+3. **User actions during migration.** Migrate one module at a time, with the execution changes, network integration, cancellation, and tests in the same module change. Keep existing user behavior in registered legacy paths. A click alone doesn’t make a request urgent: work the current page is actually waiting for takes priority, accepted APK downloads make normal progress, and prefetch uses spare capacity.
+4. **Leaving a page.** Layout determines whether the page is visible; navigation determines whether this page instance still exists. Focus is not a scheduling input. Visible, hidden-but-returnable, and parked are three phases; closing is a terminal event. Reversible heavy actions may be coalesced, while visible recovery and close invalidation are immediate. Parking withdraws scene demand without saving the old queue; returning registers only what’s still missing. Shared work and accepted downloads aren’t cancelled just because one page leaves.
+5. **`StopTimedOut`.** Public `cancel` only records stop intent. The coordinator supervises the module’s actual stop and cleanup, while `await()` returns the real `Completed`, `Failed`, or `Cancelled` outcome. `StopTimedOut` is only an internal supervision and diagnostic signal, not a public cancellation result or task outcome. Resources confirmed released are returned; conflicting keys and unconfirmed resources remain isolated while unrelated work continues.
+
+The three correctness issues are [tracked separately](scheduling-pr-tracker.md#评审发现的现存正确性-bug). AutoUpdate’s unvalidated-APK issue has reproduction and fix evidence in #1288 commit `89dda8249e2babdbe9d894ecee51c8ff03ee2392`; the other two remain pending reproduction. This document is for internal iteration, and these design documents have not been pushed.

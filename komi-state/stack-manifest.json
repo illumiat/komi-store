@@ -1,0 +1,394 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-11",
+  "forkRemote": "fork",
+  "forkUrl": "https://github.com/illumiat/komi-store.git",
+  "forbiddenRemotes": [
+    "origin",
+    "cellrishi"
+  ],
+  "docsOrphanBranch": "komi-state-docs",
+  "previewBranch": "testbuild/sched-preview",
+  "sharedRepoRelativePath": "komi-store",
+  "stacks": [
+    {
+      "id": "base-origin-main",
+      "branch": "origin/main",
+      "remote": "fork",
+      "pushAllowed": false,
+      "baseBranch": null,
+      "baseSha": "19eb74474f5f45a63cca45fc1dc9b8f7314687f0",
+      "headSha": "19eb74474f5f45a63cca45fc1dc9b8f7314687f0",
+      "commits": [
+        {
+          "sha": "19eb74474f5f45a63cca45fc1dc9b8f7314687f0",
+          "subject": "feat(reviews): upstream main baseline (#1224)"
+        }
+      ],
+      "worktreeSlot": null,
+      "upstreamPr": null,
+      "children": [
+        "stack-update-evidence-db",
+        "sched-bug-cache-clear",
+        "sched-bug-dl-cap-race"
+      ],
+      "status": "upstream-base",
+      "notes": "Upstream origin/main anchor. Local main (3817100c0) is 57 commits behind; fork/main (737d6f064) is origin/main + 1 fork notice commit."
+    },
+    {
+      "id": "stack-update-evidence-db",
+      "branch": "db/pr",
+      "remote": "fork",
+      "pushAllowed": false,
+      "baseBranch": "origin/main",
+      "baseSha": "19eb74474f5f45a63cca45fc1dc9b8f7314687f0",
+      "headSha": "01ee528a7fa78399395a3f74814887fbfca8976f",
+      "commits": [
+        {
+          "sha": "58dfdb9d55c33bc4b42d5c219d63e588dfcb9ccc",
+          "subject": "fix(db): salvage readable DB26 data when the upgrade cannot open"
+        },
+        {
+          "sha": "01ee528a7fa78399395a3f74814887fbfca8976f",
+          "subject": "Revert \"docs: note that this fork exists only for testing in-progress PRs\""
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-db-pr",
+      "upstreamPr": "#1287",
+      "children": [
+        "stack-update-evidence-main",
+        "sched-obs"
+      ],
+      "status": "upstream-open-pr",
+      "notes": "Upstream #1287 (origin/stack/update-evidence-db) updated fast-forward with revert commit 01ee528a7 so README.md has 0 diff vs origin/main (19eb74474). Historical fork/stack/update-evidence-db (d4c019526) is unused."
+    },
+    {
+      "id": "stack-update-evidence-main",
+      "branch": "fix/sched-bug-au-unvalidated",
+      "remote": "fork",
+      "pushAllowed": false,
+      "baseBranch": "db/pr",
+      "baseSha": "58dfdb9d55c33bc4b42d5c219d63e588dfcb9ccc",
+      "headSha": "89dda8249e2babdbe9d894ecee51c8ff03ee2392",
+      "commits": [
+        {
+          "sha": "fc76ecb6ad2e4e28fdc71574f306e11ea7e83db9",
+          "subject": "test(update): lock the FongMi same-release rebuild boundary"
+        },
+        {
+          "sha": "89dda8249e2babdbe9d894ecee51c8ff03ee2392",
+          "subject": "fix(update): verify auto-update asset digest before install"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-au-fix-1288",
+      "upstreamPr": "#1288",
+      "children": [
+        "sched-gk-pr1",
+        "stack-update-evidence-ui"
+      ],
+      "status": "upstream-open-pr",
+      "notes": "Upstream #1288 (stack/update-evidence-main) verified current head (89dda8249), mirrored on fork as stack/base-1288-update-evidence. Warning: fork/stack/update-evidence-main (fee0a2f77) diverged at d4c019526 and must NOT be used as baseSha."
+    },
+    {
+      "id": "sched-gk-pr1",
+      "branch": "stack/sched-01-gateway-update-tasks",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "fix/sched-bug-au-unvalidated",
+      "baseSha": "89dda8249e2babdbe9d894ecee51c8ff03ee2392",
+      "headSha": "9d2f6437bd4f5996a2883e96dc68da703711381d",
+      "commits": [
+        {
+          "sha": "8d78ce85a6944e0f498edb5d2271202c068f54a4",
+          "subject": "feat(scheduling): add narrow-gate network gateway, channel gate and update tasks core"
+        },
+        {
+          "sha": "b9e6c4aef2479c33b00fedef100952ac776bf139",
+          "subject": "refactor(apps): split InstalledAppsRepositoryImpl and route updates through UpdateTasks"
+        },
+        {
+          "sha": "9d2f6437bd4f5996a2883e96dc68da703711381d",
+          "subject": "feat(apps): wire scheduling module, Library cooldown policy, background checks and docs"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-sched-gk-update-tasks",
+      "upstreamPr": null,
+      "forkPr": "#7",
+      "forkPrUrl": "https://github.com/illumiat/komi-store/pull/7",
+      "children": [
+        "sched-02-clients-auth-js-hooks"
+      ],
+      "status": "fork-pr-open",
+      "notes": "Scheduling Stack [1/5] (SCHED-GK-PR1@v2.1 + SchedulingModule DI extraction + UpdateTasksImpl happens-before race fix). Fork PR #7 (base: stack/base-1288-update-evidence @ 89dda8249). Legacy alias fork/feat/sched-gk-update-tasks also at 9d2f6437b; no upstream PR created."
+    },
+    {
+      "id": "sched-02-clients-auth-js-hooks",
+      "branch": "stack/sched-02-clients-auth-js-hooks",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "stack/sched-01-gateway-update-tasks",
+      "baseSha": "9d2f6437bd4f5996a2883e96dc68da703711381d",
+      "headSha": "d1185162aba40a18bc77cba31a991f2ebdb12f81",
+      "commits": [
+        {
+          "sha": "8139c3c83450330739afa09c595fc0ec2584b5b3",
+          "subject": "feat(scheduling): add pooled elastic ledger, fair backfill, bounded queue and JS dynamic source hooks"
+        },
+        {
+          "sha": "8dbe218161bb7f015d10477f1371c111d0e5876e",
+          "subject": "refactor(network): unify client adapters, isolate SOCKS5 auth and parallelize markdown image probes"
+        },
+        {
+          "sha": "d1185162aba40a18bc77cba31a991f2ebdb12f81",
+          "subject": "feat(auth,tweaks): wire auth freeze fence, proxy soft-reset hooks and deterministic scheduling tests"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-sched-gk-update-tasks",
+      "upstreamPr": null,
+      "forkPr": "#8",
+      "forkPrUrl": "https://github.com/illumiat/komi-store/pull/8",
+      "children": [
+        "sched-03-browse-details-buffering"
+      ],
+      "status": "fork-pr-open",
+      "notes": "Scheduling Stack [2/5]: pooled elastic budgets, lock-free snapshots, production smart overflow, bounded queue, per-client SOCKS5 IPv4/IPv6 auth isolation, 407 guard, HostToken LAZY race fix, parallel Markdown image probes, auth freeze fence, proxy soft-reset hooks, and JS step timeout. Fork PR #8; 4-stage fresh --rerun-tasks (442/442 tests, FROM-CACHE=0) and R1..R8 independent review all passed."
+    },
+    {
+      "id": "sched-03-browse-details-buffering",
+      "branch": "stack/sched-03-browse-details-buffering",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "stack/sched-02-clients-auth-js-hooks",
+      "baseSha": "d1185162aba40a18bc77cba31a991f2ebdb12f81",
+      "headSha": "12df4823295fa9e6c895786f2640397ee4050663",
+      "commits": [
+        {
+          "sha": "7718863e52523de4beacdf949a44c45274fc9347",
+          "subject": "feat(scheduling): route browse, details and auxiliary repositories through NetworkGateway pools"
+        },
+        {
+          "sha": "bbf859a71ddc76760d36b877047b989135839e7b",
+          "subject": "feat(ui): enforce Replace cancel vs Join single-flight and surface AuthRequired/Cooldown notices"
+        },
+        {
+          "sha": "12df4823295fa9e6c895786f2640397ee4050663",
+          "subject": "feat(apps,ui): add UI arrival buffering, offload AppsViewModel derivation and add deterministic tests"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-sched-gk-update-tasks",
+      "upstreamPr": null,
+      "forkPr": "#9",
+      "forkPrUrl": "https://github.com/illumiat/komi-store/pull/9",
+      "children": [
+        "sched-04-scene-lifecycle-media"
+      ],
+      "status": "fork-pr-open",
+      "notes": "Scheduling Stack [3/5]: 15 repositories wired to Gateway pools with 6-signal accuracy, Replace cancel vs Join single-flight, AuthRequired/Cooldown notices across 14 locales, synchronized UiLoadBufferController & CoalescedProgressFlow, off-main AppsListDeriver via mapLatest. Fork PR #9; 4-stage fresh --rerun-tasks (869/869 tests, FROM-CACHE=0) and S3-1..S3-7 independent review all passed."
+    },
+    {
+      "id": "sched-04-scene-lifecycle-media",
+      "branch": "stack/sched-04-scene-lifecycle-media",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "stack/sched-03-browse-details-buffering",
+      "baseSha": "12df4823295fa9e6c895786f2640397ee4050663",
+      "headSha": "fbcd76129d673203e5319cdc350cb92768a2defe",
+      "commits": [
+        {
+          "sha": "6ac9af08be99b3bfb0d4fbd490d5e944c9826c8d",
+          "subject": "feat(scheduling): add SceneRegistry lifecycle tickets, dual-pane teardown and background tab dirty deferral"
+        },
+        {
+          "sha": "eb32dfd71aee42682a137052221ab405ba293bce",
+          "subject": "feat(media,ui): separate dialog probe vs write cancellation, offload Android icon decoding LRU and route Coil via MediaProbePool"
+        },
+        {
+          "sha": "fbcd76129d673203e5319cdc350cb92768a2defe",
+          "subject": "test(konsist,scheduling): lock NetworkClientRulesTest boundary and add Stack 4 deterministic tests"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-sched-gk-update-tasks",
+      "upstreamPr": null,
+      "forkPr": "#10",
+      "forkPrUrl": "https://github.com/illumiat/komi-store/pull/10",
+      "children": [
+        "sched-05-download-host-autoupdate"
+      ],
+      "status": "fork-pr-open",
+      "notes": "Scheduling Stack [4/5]: SceneRegistry 4-stage lifecycle tickets, AdaptiveDetailPane teardown + packageName saver fix, background tab dirty deferral, probe-cancel vs WriteSubmissionRunner (15s/0-retry/keep-draft), off-main Android icon LRU, Coil MediaProbePool routing + 3-way decode throttle, and Konsist NetworkClientRulesTest boundary. Fork PR #10; 4-stage fresh --rerun-tasks (886/886 tests, FROM-CACHE=0) and S4-1..S4-5 independent review all passed."
+    },
+    {
+      "id": "stack-update-evidence-ui",
+      "branch": "stack/update-evidence-ui",
+      "remote": "fork",
+      "pushAllowed": false,
+      "baseBranch": "stack/update-evidence-main",
+      "baseSha": "fc76ecb6ad2e4e28fdc71574f306e11ea7e83db9",
+      "headSha": "89ea79003ebd3413f3e70d4163c44a5a021643dd",
+      "commits": [
+        {
+          "sha": "89ea79003ebd3413f3e70d4163c44a5a021643dd",
+          "subject": "i18n: localize database recovery in every shipped locale"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-diag-ui",
+      "upstreamPr": "#1295",
+      "children": [],
+      "status": "parallel-open-pr",
+      "notes": "Parallel upstream #1295 UI stack sharing ancestor fc76ecb6a with #1288."
+    },
+    {
+      "id": "sched-obs",
+      "branch": "feat/diagnostics-management",
+      "remote": "fork",
+      "pushAllowed": false,
+      "baseBranch": "db/pr",
+      "baseSha": "cfbf89841f756ff76a663cbef1a85539937b9ec8",
+      "headSha": "e01038711caad4449f22bf0f61ff6f7a0e7e1e27",
+      "commits": [
+        {
+          "sha": "e01038711caad4449f22bf0f61ff6f7a0e7e1e27",
+          "subject": "PR #1305 four-level diagnostics manager (SCHED-OBS)"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-diag-management",
+      "upstreamPr": "#1305",
+      "children": [],
+      "status": "parallel-open-pr",
+      "notes": "Parallel open PR #1305 implementing four-level diagnostics storage; forked from early db/pr ancestor cfbf89841 (db/pr has since advanced to 58dfdb9d5)."
+    },
+    {
+      "id": "sched-05-download-host-autoupdate",
+      "branch": "stack/sched-05-download-host-autoupdate",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "stack/sched-04-scene-lifecycle-media",
+      "baseSha": "fbcd76129d673203e5319cdc350cb92768a2defe",
+      "headSha": "f05423fd7552354b8d160e9492bc01abc746500e",
+      "commits": [
+        {
+          "sha": "8056b974857b56bcfe21f63b129ddb6a86667464",
+          "subject": "feat(download): unify download host, BulkTransfer gateway with 302 CDN isolation, stall watchdog and zombie file lock"
+        },
+        {
+          "sha": "5479a80a63094edf4fdc387ffeae9d40d22e16e8",
+          "subject": "feat(storage): add DownloadTargetResolver snapshots, 4-platform space preflight and Windows lock rename backoff"
+        },
+        {
+          "sha": "f05423fd7552354b8d160e9492bc01abc746500e",
+          "subject": "feat(autoupdate): wire AutoUpdateWorker into gateway with foreground yield and add deterministic Stack 5 tests"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-sched-gk-update-tasks",
+      "upstreamPr": null,
+      "forkPr": "#12",
+      "forkPrUrl": "https://github.com/illumiat/komi-store/pull/12",
+      "children": [
+        "sched-06-details-1308-complete"
+      ],
+      "status": "fork-pr-open",
+      "notes": "Scheduling Stack [5/5]: unified app-scoped download host (including external installer & AppManager), BulkTransfer gateway with 302/307 CDN re-bucketing, 3-tier stall watchdog (10s/1.5s/0s), zombie L1/L2 file lock, Desktop <=500ms shutdown flush, #881 DownloadTargetResolver targetDirSnapshot, 4-platform remaining-bytes space preflight, Windows 100/300/800ms lock rename backoff, and AutoUpdateWorker foreground yield with #1288 digest safety. Fork PR #12; 4-stage fresh --rerun-tasks (895/895 tests + 457/457 final re-gate, 0 new Lint issues, FROM-CACHE=0) and S5-1..S5-6 independent review all passed."
+    },
+    {
+      "id": "sched-06-details-1308-complete",
+      "branch": "stack/sched-06-details-1308-complete",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "stack/sched-05-download-host-autoupdate",
+      "baseSha": "f05423fd7552354b8d160e9492bc01abc746500e",
+      "headSha": "9c4027c3a28264d8bc2fc46359512105e8581cdd",
+      "commits": [
+        {
+          "sha": "2d7b2211e232e485658b0c0ea3f29b25f3c41e05",
+          "subject": "feat(details): route /releases/latest short endpoint through NetworkGateway with SoftGlitch fallback and wire tests"
+        },
+        {
+          "sha": "16d8f32096286c4f870c9d6c70b1339bf98b83f3",
+          "subject": "feat(details,tweaks): integrate deferred sections toggle, independent header/latest-release first paint and fixed CTA slot"
+        },
+        {
+          "sha": "9c4027c3a28264d8bc2fc46359512105e8581cdd",
+          "subject": "feat(details): converge release window gate with SceneRegistry, enable per-field readiness and add full lifecycle tests"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-sched-gk-update-tasks",
+      "upstreamPr": null,
+      "forkPr": "#13",
+      "forkPrUrl": "https://github.com/illumiat/komi-store/pull/13",
+      "children": [],
+      "status": "fork-pr-open",
+      "notes": "Scheduling Stack [6/6] (Post-scheduling completion of upstream #1308 + #1218): /releases/latest short endpoint through NetworkGateway(InteractiveUi) with SoftGlitch fallback & real MockEngine wire tests, deferred sections toggle across 14 locales, independent Header/latest-release first paint with 56.dp CTA slot, single synchronized ReleaseWindowGate converged with SceneRegistry, and per-field readiness. Fork PR #13; 4-stage fresh --rerun-tasks (473/473 tests, 0 new Lint, 16/16 stability, FROM-CACHE=0) and P0-1..P0-5 FINAL PASS."
+    },
+    {
+      "id": "sched-bug-cache-clear",
+      "branch": "fix/sched-cache-clear-preserve-downloads",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "origin/main",
+      "baseSha": "19eb74474f5f45a63cca45fc1dc9b8f7314687f0",
+      "headSha": "4d1e02f81dd959555247404e84b8fa11ac7fd319",
+      "commits": [
+        {
+          "sha": "4d1e02f81dd959555247404e84b8fa11ac7fd319",
+          "subject": "fix(cache): preserve active and completed downloads when clearing app cache"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-fix-sched-cache-clear",
+      "upstreamPr": null,
+      "forkPr": "#6",
+      "forkPrUrl": "https://github.com/illumiat/komi-store/pull/6",
+      "children": [],
+      "status": "fork-pr-open",
+      "notes": "Flat-1 independent bugfix directly on origin/main (zero overlap with upstream 11 PRs or Scheduling Stack): preserves active .part/.meta and completed installers when clearing app cache; Fork PR #6."
+    },
+    {
+      "id": "sched-bug-dl-cap-race",
+      "branch": "fix/sched-bug-dl-cap-race",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "origin/main",
+      "baseSha": "19eb74474f5f45a63cca45fc1dc9b8f7314687f0",
+      "headSha": "8fa54d9fa8de2e9e79255bb53a53871fd05a4228",
+      "commits": [
+        {
+          "sha": "8fa54d9fa8de2e9e79255bb53a53871fd05a4228",
+          "subject": "fix(downloads): guard download concurrency slots atomically with a semaphore"
+        }
+      ],
+      "worktreeSlot": "worktrees/komi-fix-dl-cap-race",
+      "upstreamPr": null,
+      "forkPr": "#11",
+      "forkPrUrl": "https://github.com/illumiat/komi-store/pull/11",
+      "children": [],
+      "status": "fork-pr-open",
+      "notes": "Flat-2 independent bugfix directly on origin/main (19eb74474, zero overlap with Scheduling Stack [1/5]..[4/5]): atomic Semaphore(3) slot gate covering download/verify only (releasing permit before runInstall/parkForUser), LAZY activeJobs registration and onlyId guard. Fork PR #11; 4-stage fresh --rerun-tasks (163/163 tests, FROM-CACHE=0) and F2-1..F2-4 independent review all passed."
+    },
+    {
+      "id": "sched-preview",
+      "branch": "testbuild/sched-preview",
+      "remote": "fork",
+      "pushAllowed": true,
+      "baseBranch": "fix/sched-bug-au-unvalidated",
+      "baseSha": "89dda8249e2babdbe9d894ecee51c8ff03ee2392",
+      "headSha": "72a7f75438cd43415d9fc173afe8db5bd10570cf",
+      "commits": [
+        {
+          "sha": "72a7f75438cd43415d9fc173afe8db5bd10570cf",
+          "subject": "chore(preview): merge stack/sched-05-download-host-autoupdate into testbuild/sched-preview"
+        }
+      ],
+      "worktreeSlot": null,
+      "upstreamPr": null,
+      "children": [],
+      "status": "preview-integration",
+      "includeBranches": [
+        "stack/sched-01-gateway-update-tasks",
+        "stack/sched-02-clients-auth-js-hooks",
+        "stack/sched-03-browse-details-buffering",
+        "stack/sched-04-scene-lifecycle-media",
+        "stack/sched-05-download-host-autoupdate"
+      ],
+      "notes": "Disposable integration preview branch built from baseSha plus all 5 active scheduling stack branches; never merged back into PR branches."
+    }
+  ]
+}
