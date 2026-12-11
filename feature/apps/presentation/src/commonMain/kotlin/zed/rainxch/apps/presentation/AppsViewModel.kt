@@ -56,6 +56,9 @@ import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.repository.ReviewsRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
+import zed.rainxch.core.domain.scheduling.TaskDemand
+import zed.rainxch.core.domain.scheduling.TaskOutcome
+import zed.rainxch.core.domain.scheduling.UpdateTasks
 import zed.rainxch.core.domain.system.DownloadOrchestrator
 import zed.rainxch.core.domain.system.DownloadSpec
 import zed.rainxch.core.domain.system.DownloadStagePhase
@@ -76,11 +79,13 @@ import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import zed.rainxch.core.domain.system.DownloadStage as OrchestratorStage
 
+@Suppress("LongParameterList")
 class AppsViewModel(
     private val appsRepository: AppsRepository,
     private val installer: Installer,
     private val downloader: Downloader,
     private val installedAppsRepository: InstalledAppsRepository,
+    private val updateTasks: UpdateTasks,
     private val syncInstalledAppsUseCase: SyncInstalledAppsUseCase,
     private val logger: KomiStoreLogger,
     private val shareManager: ShareManager,
@@ -93,7 +98,6 @@ class AppsViewModel(
 ) : ViewModel() {
     companion object {
         private const val BANNER_THRESHOLD = 1
-        private const val UPDATE_CHECK_COOLDOWN_MS = 30 * 60 * 1000L
         private const val RATINGS_RETRY_MS = 5 * 60 * 1000L
     }
 
@@ -101,7 +105,7 @@ class AppsViewModel(
     private val activeUpdates = mutableMapOf<String, Job>()
     private val storedMatchFailures = mutableSetOf<String>()
     private var updateAllJob: Job? = null
-    private var lastAutoCheckTimestamp: Long = 0L
+    private var updateCheckCooldownState = AppsUpdateCheckPolicy.CooldownState()
 
     @Volatile
     private var localBannerDismissedAtCount: Int = 0
@@ -317,12 +321,11 @@ class AppsViewModel(
 
     private fun autoCheckForUpdatesIfNeeded() {
         val now = System.currentTimeMillis()
-        val lastCheck = maxOf(lastAutoCheckTimestamp, oldestTrackedCheck())
-        if (now - lastCheck < UPDATE_CHECK_COOLDOWN_MS) {
-            logger.debug("Skipping auto-check: last check was ${(now - lastCheck) / 1000}s ago")
+        if (!AppsUpdateCheckPolicy.shouldAutoCheck(now, oldestTrackedCheck(), updateCheckCooldownState)) {
+            logger.debug("Skipping auto-check: cooldown or failure backoff still active")
             return
         }
-        checkAllForUpdates()
+        checkAllForUpdates(userInitiated = false)
     }
 
     private fun oldestTrackedCheck(): Long =
@@ -331,15 +334,36 @@ class AppsViewModel(
             .filter { it.updateCheckEnabled }
             .minOfOrNull { it.lastCheckedAt } ?: 0L
 
-    private fun checkAllForUpdates() {
+    private fun checkAllForUpdates(userInitiated: Boolean) {
         viewModelScope.launch {
-            lastAutoCheckTimestamp = System.currentTimeMillis()
             _state.update { it.copy(isCheckingForUpdates = true) }
             try {
                 syncInstalledAppsUseCase()
-                installedAppsRepository.checkAllForUpdates()
-                _state.update {
-                    it.copy(lastCheckedTimestamp = System.currentTimeMillis())
+                val demand =
+                    if (userInitiated) TaskDemand.ForegroundNeeded else TaskDemand.NormalProgress
+                val outcome = updateTasks.checkAll(demand = demand, userInitiated = userInitiated).await()
+                val completedAt = System.currentTimeMillis()
+                val settlement = AppsUpdateCheckPolicy.settleOutcome(outcome, completedAt, updateCheckCooldownState)
+                updateCheckCooldownState = settlement.cooldownState
+                when (outcome) {
+                    is TaskOutcome.Completed -> {
+                        val summary = outcome.value
+                        logger.info(
+                            "Library update check: ${summary.total} checked, ${summary.updated} updates, " +
+                                "${summary.failed} failed, ${summary.cancelled} cancelled",
+                        )
+                    }
+
+                    is TaskOutcome.Failed -> {
+                        logger.warn("Library update check failed: ${outcome.error.reasonCode}")
+                    }
+
+                    TaskOutcome.Cancelled -> {
+                        logger.info("Library update check cancelled")
+                    }
+                }
+                settlement.updatedLastCheckedTimestamp?.let { ts ->
+                    _state.update { it.copy(lastCheckedTimestamp = ts) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -356,10 +380,33 @@ class AppsViewModel(
             _state.update { it.copy(isRefreshing = true) }
             try {
                 syncInstalledAppsUseCase()
-                installedAppsRepository.checkAllForUpdates()
-                val now = System.currentTimeMillis()
-                lastAutoCheckTimestamp = now
-                _state.update { it.copy(lastCheckedTimestamp = now) }
+                val outcome =
+                    updateTasks
+                        .checkAll(demand = TaskDemand.ForegroundNeeded, userInitiated = true)
+                        .await()
+                val completedAt = System.currentTimeMillis()
+                val settlement = AppsUpdateCheckPolicy.settleOutcome(outcome, completedAt, updateCheckCooldownState)
+                updateCheckCooldownState = settlement.cooldownState
+                when (outcome) {
+                    is TaskOutcome.Completed -> {
+                        val summary = outcome.value
+                        logger.info(
+                            "Library refresh: ${summary.total} checked, ${summary.updated} updates, " +
+                                "${summary.failed} failed, ${summary.cancelled} cancelled",
+                        )
+                    }
+
+                    is TaskOutcome.Failed -> {
+                        logger.warn("Refresh failed: ${outcome.error.reasonCode}")
+                    }
+
+                    TaskOutcome.Cancelled -> {
+                        logger.info("Refresh cancelled")
+                    }
+                }
+                settlement.updatedLastCheckedTimestamp?.let { ts ->
+                    _state.update { it.copy(lastCheckedTimestamp = ts) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -468,7 +515,7 @@ class AppsViewModel(
             }
 
             AppsAction.OnCheckAllForUpdates -> {
-                checkAllForUpdates()
+                checkAllForUpdates(userInitiated = true)
             }
 
             AppsAction.OnRefresh -> {

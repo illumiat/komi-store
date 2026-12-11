@@ -54,6 +54,7 @@ The full rule set, with examples, is `docs/code-style.md`. These apply to almost
 ## Read when relevant
 
 - `docs/agents/architecture.md`: layers, navigation, DI, core repositories, adding a feature
+- `docs/agents/scheduling.md`: named operations, TaskHandle, Join and demand, network admission and cancellation; read before changing the update-check path or touching network budgets
 - `docs/agents/checks.md`: CI checks, baselines, warnings as errors, the stability analyzer
 - `DB-NAMING.md`: mandatory database contract: naming, schema lifecycle, compatibility, exception registry, change workflow, and rename rules
 - `docs/agents/sign-in.md`: OAuth handoff, device flow, personal access tokens, the `X-GitHub-Token` header

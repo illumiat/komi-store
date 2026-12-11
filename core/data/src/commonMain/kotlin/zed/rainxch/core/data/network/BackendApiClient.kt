@@ -413,16 +413,18 @@ class BackendApiClient(
         }
 
     private suspend fun buildRateLimited(response: io.ktor.client.statement.HttpResponse): RateLimitedException {
-        BackendRateLimitTracker.record(response)
         val headerRetryAfter = response.headers["Retry-After"]?.toLongOrNull()
         val resetEpoch = response.headers["X-RateLimit-Reset"]?.toLongOrNull()
         val limit = response.headers["X-RateLimit-Limit"]?.toIntOrNull()
+        val httpDate = response.headers["Date"]
         val bodyRetryAfter = parseRateLimitBody(response)
         val effectiveRetryAfter = bodyRetryAfter ?: headerRetryAfter
+        BackendRateLimitTracker.record(response, bodyRetryAfterSeconds = effectiveRetryAfter)
         return RateLimitedException(
             retryAfterSeconds = effectiveRetryAfter,
             resetEpochSeconds = resetEpoch,
             limit = limit,
+            httpDateHeader = httpDate,
         )
     }
 
@@ -464,6 +466,7 @@ class BackendApiClient(
                     retryAfterSeconds = retryAfter,
                     resetEpochSeconds = response.headers["X-RateLimit-Reset"]?.toLongOrNull(),
                     limit = response.headers["X-RateLimit-Limit"]?.toIntOrNull(),
+                    httpDateHeader = response.headers["Date"],
                 )
             }
         }
