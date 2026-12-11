@@ -630,11 +630,8 @@ class AuthenticationViewModel(
         deviceCode: String,
         generation: Long,
     ) {
-        if (generation != pollGeneration ||
-            pollInFlightGeneration != null ||
-            pollOnceJob?.isActive == true ||
-            !pollPolicy.tryStartPoll()
-        ) {
+        val isPollBusy = pollInFlightGeneration != null || pollOnceJob?.isActive == true
+        if (generation != pollGeneration || isPollBusy || !pollPolicy.tryStartPoll()) {
             return
         }
 

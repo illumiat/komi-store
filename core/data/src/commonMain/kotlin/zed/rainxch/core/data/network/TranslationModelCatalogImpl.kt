@@ -92,7 +92,7 @@ class TranslationModelCatalogImpl(
                 host = host,
                 credentialGroup = "translation:openai_compatible",
                 trafficClass = NetworkTrafficClass.InteractiveUi,
-                source = NetworkSource.Tweaks,
+                source = NetworkSource.Details,
                 sourceKey = "translation:openai_compatible",
             )
         val context =
@@ -103,10 +103,17 @@ class TranslationModelCatalogImpl(
                 userInitiated = true,
             )
         return when (val exec = executor.execute(egress, context, block = block)) {
-            is GatewayHttpExecutor.Execution.Completed -> exec.value
-            is GatewayHttpExecutor.Execution.Failed -> throw exec.error
-            is GatewayHttpExecutor.Execution.Refused ->
+            is GatewayHttpExecutor.Execution.Completed -> {
+                exec.value
+            }
+
+            is GatewayHttpExecutor.Execution.Failed -> {
+                throw exec.error
+            }
+
+            is GatewayHttpExecutor.Execution.Refused -> {
                 throw TranslationModelCatalogException("Model list blocked by gateway: ${exec.admission}")
+            }
         }
     }
 

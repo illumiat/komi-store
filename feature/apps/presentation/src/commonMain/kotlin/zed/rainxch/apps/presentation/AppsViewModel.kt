@@ -842,6 +842,7 @@ class AppsViewModel(
         }
         publishedIndicators.keys.retainAll(apps.mapTo(mutableSetOf()) { it.installedApp.packageName })
     }
+
     private fun togglePreReleases(
         packageName: String,
         enabled: Boolean,

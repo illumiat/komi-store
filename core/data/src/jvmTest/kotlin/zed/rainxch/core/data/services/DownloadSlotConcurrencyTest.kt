@@ -25,6 +25,10 @@ import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.ParkedInstallDisposal
 import zed.rainxch.core.domain.model.smart_detect.MatchingPreview
 import zed.rainxch.core.domain.model.system.SystemArchitecture
+import zed.rainxch.core.domain.model.update.RefreshedReleaseResult
+import zed.rainxch.core.domain.model.update.UpdateAvailability
+import zed.rainxch.core.domain.model.update.UpdateCheckResult
+import zed.rainxch.core.domain.model.update.UpdateReason
 import zed.rainxch.core.domain.network.AssetIdentity
 import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.network.Downloader
@@ -666,6 +670,25 @@ class DownloadSlotConcurrencyTest {
             releases: List<GithubRelease>,
         ): Boolean = false
 
+        override suspend fun checkForUpdatesResult(packageName: String): UpdateCheckResult =
+            UpdateCheckResult(UpdateAvailability.UpToDate, UpdateReason.UP_TO_DATE)
+
+        override suspend fun checkForUpdatesWithReleasesResult(
+            packageName: String,
+            releases: List<GithubRelease>,
+        ): UpdateCheckResult = UpdateCheckResult(UpdateAvailability.UpToDate, UpdateReason.UP_TO_DATE)
+
+        override suspend fun recordRefreshedRelease(
+            packageName: String,
+            release: GithubRelease,
+            asset: GithubAsset,
+        ): RefreshedReleaseResult = RefreshedReleaseResult.NotTracked
+
+        override suspend fun setDetectAssetRebuildsInRelease(
+            packageName: String,
+            enabled: Boolean,
+        ) = Unit
+
         override suspend fun resolveTrackedRelease(packageName: String): ResolvedRelease? = null
 
         override suspend fun setPendingInstallFilePath(
@@ -675,7 +698,7 @@ class DownloadSlotConcurrencyTest {
             assetName: String?,
         ) = Unit
 
-        override suspend fun markAwaitingInstall(
+        override suspend fun stageInstall(
             packageName: String,
             path: String,
             version: String?,
@@ -684,6 +707,7 @@ class DownloadSlotConcurrencyTest {
             assetId: Long?,
             releasePublishedAt: String?,
             assetDigest: String?,
+            versionCode: Long?,
         ) = Unit
 
         override suspend fun discardParkedInstall(

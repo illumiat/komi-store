@@ -100,8 +100,8 @@ class AuthenticationViewModelControlTest {
         }
 
     @Test
-    fun test_g_auth_vm_single_flight_start_and_poll_release_freeze_on_success() {
-        runBlocking {
+    fun test_g_auth_vm_single_flight_start_and_poll_release_freeze_on_success(): Unit =
+        runBlocking<Unit> {
             val startCalls = AtomicInteger(0)
             val startEntered = CompletableDeferred<Unit>()
             val releaseStart = CompletableDeferred<Unit>()
@@ -138,20 +138,16 @@ class AuthenticationViewModelControlTest {
                 delay(30L)
                 assertEquals(1, startCalls.get())
                 assertEquals(1, freezeController.activeCount.get())
-
                 releaseStart.complete(Unit)
                 withTimeout(5_000L) { while (vm.state.value.loginState !is AuthLoginState.DevicePrompt) delay(10L) }
-
-                // Advance virtual clock past DevicePollPolicy's 20s minimum poll interval.
-                val advancedNow = System.currentTimeMillis() + 25_000L
+                // Advance virtual clock past DevicePollPolicy's poll interval (intervalSec = 60).
+                val advancedNow = System.currentTimeMillis() + 65_000L
                 vm.nowMs = { advancedNow }
-
                 vm.onAction(AuthenticationAction.PollNow)
                 withTimeout(5_000L) { pollEntered.await() }
                 vm.onAction(AuthenticationAction.PollNow)
                 delay(30L)
                 assertEquals(1, pollCalls.get())
-
                 releasePoll.complete(Unit)
                 withTimeout(5_000L) {
                     while (freezeController.activeCount.get() != 0 || vm.state.value.loginState !is AuthLoginState.LoggedIn) {
@@ -165,7 +161,6 @@ class AuthenticationViewModelControlTest {
                 store.clear()
             }
         }
-    }
 
     @Test
     fun test_g_auth_vm_cancel_auth_releases_freeze_immediately() {

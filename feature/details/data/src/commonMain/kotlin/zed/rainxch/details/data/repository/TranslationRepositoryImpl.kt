@@ -286,18 +286,6 @@ class TranslationRepositoryImpl(
             }
         }
 
-    private fun extractHost(
-        rawUrl: String,
-        fallback: String,
-    ): String =
-        rawUrl
-            .trim()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .substringBefore('/')
-            .substringBefore(':')
-            .ifBlank { fallback }
-
     @Suppress("LongMethod")
     private suspend fun resolveTranslator(provider: TranslationProvider): Translator =
         when (provider) {
@@ -338,6 +326,7 @@ class TranslationRepositoryImpl(
                     appSecret = appSecret,
                 )
             }
+
             TranslationProvider.GOOGLE -> {
                 googleTranslator
             }
@@ -386,73 +375,6 @@ class TranslationRepositoryImpl(
             }
         }
 
-    private fun chunkText(
-        text: String,
-        maxChunkSize: Int,
-    ): List<Pair<String, String>> {
-        val paragraphs = text.split("\n\n")
-        val chunks = mutableListOf<Pair<String, String>>()
-        val currentChunk = StringBuilder()
-
-        for (paragraph in paragraphs) {
-            if (paragraph.length > maxChunkSize) {
-                if (currentChunk.isNotEmpty()) {
-                    chunks.add(Pair(currentChunk.toString(), "\n\n"))
-                    currentChunk.clear()
-                }
-                chunkLargeParagraph(paragraph, chunks, maxChunkSize)
-            } else if (currentChunk.length + paragraph.length + 2 > maxChunkSize) {
-                chunks.add(Pair(currentChunk.toString(), "\n\n"))
-                currentChunk.clear()
-                currentChunk.append(paragraph)
-            } else {
-                if (currentChunk.isNotEmpty()) currentChunk.append("\n\n")
-                currentChunk.append(paragraph)
-            }
-        }
-
-        if (currentChunk.isNotEmpty()) {
-            chunks.add(Pair(currentChunk.toString(), "\n\n"))
-        }
-
-        return chunks
-    }
-
-    private fun chunkLargeParagraph(
-        paragraph: String,
-        chunks: MutableList<Pair<String, String>>,
-        maxChunkSize: Int,
-    ) {
-        val lines = paragraph.split("\n")
-        val currentChunk = StringBuilder()
-
-        for (line in lines) {
-            if (line.length > maxChunkSize) {
-                if (currentChunk.isNotEmpty()) {
-                    chunks.add(Pair(currentChunk.toString(), "\n"))
-                    currentChunk.clear()
-                }
-                var start = 0
-                while (start < line.length) {
-                    val end = minOf(start + maxChunkSize, line.length)
-                    chunks.add(Pair(line.substring(start, end), ""))
-                    start = end
-                }
-            } else if (currentChunk.length + line.length + 1 > maxChunkSize) {
-                chunks.add(Pair(currentChunk.toString(), "\n"))
-                currentChunk.clear()
-                currentChunk.append(line)
-            } else {
-                if (currentChunk.isNotEmpty()) currentChunk.append("\n")
-                currentChunk.append(line)
-            }
-        }
-
-        if (currentChunk.isNotEmpty()) {
-            chunks.add(Pair(currentChunk.toString(), "\n"))
-        }
-    }
-
     companion object {
         private const val MAX_CACHE_SIZE = 50
         private const val CACHE_TTL_MS = 30 * 60 * 1000L
@@ -475,4 +397,83 @@ class TranslationRepositoryImpl(
         val targetLanguage: String,
         val sourceLanguage: String,
     )
+}
+
+private fun extractHost(
+    rawUrl: String,
+    fallback: String,
+): String =
+    rawUrl
+        .trim()
+        .removePrefix("https://")
+        .removePrefix("http://")
+        .substringBefore('/')
+        .substringBefore(':')
+        .ifBlank { fallback }
+
+private fun chunkText(
+    text: String,
+    maxChunkSize: Int,
+): List<Pair<String, String>> {
+    val paragraphs = text.split("\n\n")
+    val chunks = mutableListOf<Pair<String, String>>()
+    val currentChunk = StringBuilder()
+
+    for (paragraph in paragraphs) {
+        if (paragraph.length > maxChunkSize) {
+            if (currentChunk.isNotEmpty()) {
+                chunks.add(Pair(currentChunk.toString(), "\n\n"))
+                currentChunk.clear()
+            }
+            chunkLargeParagraph(paragraph, chunks, maxChunkSize)
+        } else if (currentChunk.length + paragraph.length + 2 > maxChunkSize) {
+            chunks.add(Pair(currentChunk.toString(), "\n\n"))
+            currentChunk.clear()
+            currentChunk.append(paragraph)
+        } else {
+            if (currentChunk.isNotEmpty()) currentChunk.append("\n\n")
+            currentChunk.append(paragraph)
+        }
+    }
+
+    if (currentChunk.isNotEmpty()) {
+        chunks.add(Pair(currentChunk.toString(), "\n\n"))
+    }
+
+    return chunks
+}
+
+private fun chunkLargeParagraph(
+    paragraph: String,
+    chunks: MutableList<Pair<String, String>>,
+    maxChunkSize: Int,
+) {
+    val lines = paragraph.split("\n")
+    val currentChunk = StringBuilder()
+
+    for (line in lines) {
+        if (line.length > maxChunkSize) {
+            if (currentChunk.isNotEmpty()) {
+                chunks.add(Pair(currentChunk.toString(), "\n"))
+                currentChunk.clear()
+            }
+            var start = 0
+            while (start < line.length) {
+                val end = minOf(start + maxChunkSize, line.length)
+                chunks.add(Pair(line.substring(start, end), ""))
+                start = end
+            }
+        } else if (currentChunk.length + line.length + 1 > maxChunkSize) {
+            chunks.add(Pair(currentChunk.toString(), "\n"))
+            currentChunk.clear()
+            currentChunk.append(line)
+        } else {
+            if (currentChunk.isNotEmpty()) currentChunk.append("\n")
+            currentChunk.append(line)
+        }
+    }
+
+    if (currentChunk.isNotEmpty()) {
+        chunks.add(Pair(currentChunk.toString(), "\n"))
+    }
 }
