@@ -131,6 +131,7 @@ import zed.rainxch.githubstore.core.presentation.res.variant_first_pin_toast_gen
 import zed.rainxch.githubstore.core.presentation.res.variant_unpinned_toast
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock.System
 import kotlin.time.ExperimentalTime
@@ -187,20 +188,39 @@ class DetailsViewModel(
         }
 
     private var currentAssetName: String? = null
+    private val releaseWindowGate = ReleaseWindowGate()
     private var initialLoadJob: Job? = null
+
+    @Volatile
     private var initialLoadCompleted = false
+    private var installedAppSyncJob: Job? = null
+    private var observeInstalledAppJob: Job? = null
+    private var latestPreviewJob: Job? = null
+    private var deferredSectionsJob: Job? = null
+    private var secondaryFieldsJob: Job? = null
     private var refreshJob: Job? = null
     private var retryReleasesJob: Job? = null
     private var revalidateReleasesJob: Job? = null
     private var autoTranslateJob: Job? = null
     private val starTogglePending = AtomicBoolean(false)
+
+    @Volatile
+    private var favouriteTouched = false
+
+    @Volatile
+    private var starredTouched = false
     private var aboutTranslationJob: Job? = null
     private var whatsNewTranslationJob: Job? = null
     private var reviewsJob: Job? = null
     private var apkInspectJob: Job? = null
 
+    // Fixed on the first load so the page cannot start fetching after a later setting change.
+    @Volatile
+    private var autoLoadSections: Boolean? = null
+
     // Set once the user picks a release, asset, channel or installed app; an update check then
     // leaves the selection where they put it.
+    @Volatile
     private var hasUserPickedRelease = false
 
     private val _state = MutableStateFlow(RawDetailsState(devicePlatform = platform.toDiscoveryPlatform()))
@@ -346,8 +366,18 @@ class DetailsViewModel(
                 retryReleases()
             }
 
+            DetailsAction.LoadDeferredSections -> {
+                loadDeferredSections()
+            }
+
             DetailsAction.Refresh -> {
-                refresh()
+                val sections = _state.value.sectionsLoad
+                when {
+                    sections.phase == SectionsLoadPhase.Deferred ||
+                        sections.phase == SectionsLoadPhase.Failed -> loadDeferredSections()
+
+                    else -> refresh()
+                }
             }
 
             DetailsAction.OnDismissDowngradeWarning -> {
@@ -1049,11 +1079,41 @@ class DetailsViewModel(
         }
     }
 
+    private data class RetryReleaseChoice(
+        val selected: GithubRelease?,
+        val category: ReleaseCategory,
+        val deviceBuildIds: ImmutableSet<Long>,
+    )
+
+    private fun chooseRetryRelease(
+        releases: List<GithubRelease>,
+        previousCategory: ReleaseCategory,
+    ): RetryReleaseChoice {
+        val deviceBuildIds = deviceBuildReleaseIds(releases)
+        val byPrevCategory =
+            releases.filter { it.id in deviceBuildIds }.firstInCategory(previousCategory)
+                ?: releases.firstInCategory(previousCategory)
+        val selected =
+            byPrevCategory
+                ?: releases.firstOrNull { !it.isEffectivelyPreRelease() }
+                ?: releases.firstOrNull()
+        val category =
+            when {
+                byPrevCategory != null -> previousCategory
+                selected?.isEffectivelyPreRelease() == true -> ReleaseCategory.PRE_RELEASE
+                else -> ReleaseCategory.STABLE
+            }
+        return RetryReleaseChoice(selected, category, deviceBuildIds)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
     private fun retryReleases() {
-        val repo = _state.value.repository ?: return
-        if (_state.value.isRetryingReleases) return
+        val repo = _state.value.repository
+        if (_state.value.isRetryingReleases || repo == null) return
+        val lease = releaseWindowGate.tryAcquire(ReleaseWindowOwner.Retry) ?: return
+        revalidateReleasesJob?.cancel()
         retryReleasesJob?.cancel()
-        retryReleasesJob =
+        val job =
             viewModelScope.launch {
                 val prevCategory = _state.value.selectedReleaseCategory
                 _state.update { it.copy(isRetryingReleases = true, releasesLoadFailed = false) }
@@ -1065,77 +1125,66 @@ class DetailsViewModel(
                             defaultBranch = repo.defaultBranch,
                             sourceHost = sourceHostParam,
                         )
-
-                    val deviceBuildIds = deviceBuildReleaseIds(releases)
-                    val byPrevCategory =
-                        releases.filter { it.id in deviceBuildIds }.firstInCategory(prevCategory)
-                            ?: releases.firstInCategory(prevCategory)
-                    val selected =
-                        byPrevCategory
-                            ?: releases.firstOrNull { !it.isEffectivelyPreRelease() }
-                            ?: releases.firstOrNull()
-
-                    val resolvedCategory =
-                        when {
-                            byPrevCategory != null -> prevCategory
-                            selected?.isEffectivelyPreRelease() == true -> ReleaseCategory.PRE_RELEASE
-                            else -> ReleaseCategory.STABLE
-                        }
-                    val (installable, primary) =
-                        recomputeAssetsForRelease(selected, _state.value.installedApp)
-                    val newInstalledApp =
-                        pickPrimaryInstalledApp(
-                            _state.value.installedApps,
-                            primary?.name,
-                            installable,
-                            releases,
-                            selected?.tagName,
-                        )
-                    val insights = computeReleaseInsights(releases, newInstalledApp)
-                    _state.update {
-                        it.copy(
-                            installedApp = newInstalledApp,
-                            allReleases = releases,
-                            releasePlatforms = platformsByRelease(releases),
-                            deviceBuildReleaseIds = deviceBuildIds,
-                            releaseLines = releaseLines(releases),
-                            releasesLoadFailed = false,
-                            isRetryingReleases = false,
-                            selectedRelease = selected,
-                            selectedReleaseCategory = resolvedCategory,
-                            installableAssets = installable,
-                            primaryAsset = primary,
-                            stalledStableSinceDays = insights.stalledStableSinceDays,
-                            mergedChangelog = insights.mergedChangelog,
-                            mergedChangelogBaseTag = insights.mergedChangelogBaseTag,
-                            latestStableHasInstallableAsset =
-                                insights.latestStableHasInstallableAsset,
-                        )
-                    }
-
-                    maybeAutoTranslate(readmeBody = null, releaseDescription = selected?.description)
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    releaseWindowGate.release(lease)
+                    applyRetryReleasesResult(releases, prevCategory)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: RateLimitException) {
-                    _state.update {
-                        it.copy(isRetryingReleases = false, releasesLoadFailed = true)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    releaseWindowGate.release(lease)
+                    _state.update { it.copy(isRetryingReleases = false, releasesLoadFailed = true) }
                 } catch (t: Throwable) {
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    releaseWindowGate.release(lease)
                     logger.warn("Retry failed to load releases: ${t.message}")
                     viewModelScope.launch {
-                        _events.send(
-                            DetailsEvent.OnMessage(
-                                getString(Res.string.releases_unavailable_temporarily),
-                            ),
-                        )
+                        _events.send(DetailsEvent.OnMessage(getString(Res.string.releases_unavailable_temporarily)))
                     }
-                    _state.update {
-                        it.copy(isRetryingReleases = false, releasesLoadFailed = true)
-                    }
+                    _state.update { it.copy(isRetryingReleases = false, releasesLoadFailed = true) }
+                } finally {
+                    releaseWindowGate.release(lease)
                 }
             }
+        retryReleasesJob = job
+        job.invokeOnCompletion { releaseWindowGate.release(lease) }
+    }
+
+    private fun applyRetryReleasesResult(
+        releases: List<GithubRelease>,
+        prevCategory: ReleaseCategory,
+    ) {
+        val choice = chooseRetryRelease(releases, prevCategory)
+        val (installable, primary) = recomputeAssetsForRelease(choice.selected, _state.value.installedApp)
+        val newInstalledApp =
+            pickPrimaryInstalledApp(
+                _state.value.installedApps,
+                primary?.name,
+                installable,
+                releases,
+                choice.selected?.tagName,
+            )
+        val insights = computeReleaseInsights(releases, newInstalledApp)
+        _state.update {
+            it.copy(
+                installedApp = newInstalledApp,
+                allReleases = releases,
+                releasePlatforms = platformsByRelease(releases),
+                deviceBuildReleaseIds = choice.deviceBuildIds,
+                releaseLines = releaseLines(releases),
+                releasesLoadFailed = false,
+                isRetryingReleases = false,
+                selectedRelease = choice.selected,
+                selectedReleaseCategory = choice.category,
+                installableAssets = installable,
+                primaryAsset = primary,
+                stalledStableSinceDays = insights.stalledStableSinceDays,
+                mergedChangelog = insights.mergedChangelog,
+                mergedChangelogBaseTag = insights.mergedChangelogBaseTag,
+                latestStableHasInstallableAsset = insights.latestStableHasInstallableAsset,
+            )
+        }
+        maybeAutoTranslate(readmeBody = null, releaseDescription = choice.selected?.description)
     }
 
     private fun List<GithubRelease>.firstInCategory(category: ReleaseCategory): GithubRelease? =
@@ -1305,41 +1354,43 @@ class DetailsViewModel(
     }
 
     private fun observeInstalledApp(repoId: Long) {
-        viewModelScope.launch {
-            installedAppsRepository
-                .getAppsByRepoIdAsFlow(repoId)
-                .distinctUntilChanged()
-                .collect { apps ->
+        observeInstalledAppJob?.cancel()
+        observeInstalledAppJob =
+            viewModelScope.launch {
+                installedAppsRepository
+                    .getAppsByRepoIdAsFlow(repoId)
+                    .distinctUntilChanged()
+                    .collect { apps ->
 
-                    val primaryAssetName = _state.value.primaryAsset?.name
-                    val releaseAssets = _state.value.installableAssets
-                    val primary =
-                        if (primaryAssetName == null && !packageNameParam.isNullOrBlank()) {
-                            apps.firstOrNull { it.packageName == packageNameParam }
-                                ?: pickPrimaryInstalledApp(apps, null, releaseAssets)
-                        } else {
-                            pickPrimaryInstalledApp(
-                                apps,
-                                primaryAssetName,
-                                releaseAssets,
-                                releaseTag = _state.value.selectedRelease?.tagName,
+                        val primaryAssetName = _state.value.primaryAsset?.name
+                        val releaseAssets = _state.value.installableAssets
+                        val primary =
+                            if (primaryAssetName == null && !packageNameParam.isNullOrBlank()) {
+                                apps.firstOrNull { it.packageName == packageNameParam }
+                                    ?: pickPrimaryInstalledApp(apps, null, releaseAssets)
+                            } else {
+                                pickPrimaryInstalledApp(
+                                    apps,
+                                    primaryAssetName,
+                                    releaseAssets,
+                                    releaseTag = _state.value.selectedRelease?.tagName,
+                                )
+                            }
+
+                        val insights = computeReleaseInsights(_state.value.allReleases, primary)
+                        _state.update {
+                            it.copy(
+                                installedApp = primary,
+                                installedApps = apps,
+                                mergedChangelog = insights.mergedChangelog,
+                                mergedChangelogBaseTag = insights.mergedChangelogBaseTag,
+                                stalledStableSinceDays = insights.stalledStableSinceDays,
+                                latestStableHasInstallableAsset =
+                                    insights.latestStableHasInstallableAsset,
                             )
                         }
-
-                    val insights = computeReleaseInsights(_state.value.allReleases, primary)
-                    _state.update {
-                        it.copy(
-                            installedApp = primary,
-                            installedApps = apps,
-                            mergedChangelog = insights.mergedChangelog,
-                            mergedChangelogBaseTag = insights.mergedChangelogBaseTag,
-                            stalledStableSinceDays = insights.stalledStableSinceDays,
-                            latestStableHasInstallableAsset =
-                                insights.latestStableHasInstallableAsset,
-                        )
                     }
-                }
-        }
+            }
     }
 
     private enum class ExternalHandoffTarget {
@@ -1748,9 +1799,10 @@ class DetailsViewModel(
     }
 
     private fun toggleFavourite() {
+        val repo = _state.value.repository ?: return
+        favouriteTouched = true
         viewModelScope.launch {
             try {
-                val repo = _state.value.repository ?: return@launch
                 val selectedRelease = _state.value.selectedRelease
 
                 val favoriteRepo =
@@ -1807,6 +1859,7 @@ class DetailsViewModel(
                 }
                 val previousStarred = _state.value.isStarred
                 val target = !previousStarred
+                starredTouched = true
                 _state.update { it.copy(isStarred = target) }
                 submitStarWrite(repo, opKey, target, previousStarred)
             } finally {
@@ -2859,6 +2912,10 @@ class DetailsViewModel(
     override fun onCleared() {
         super.onCleared()
 
+        releaseWindowGate.advancePageGeneration()
+        cancelAllReadJobs()
+        observeInstalledAppJob?.cancel()
+        observeInstalledAppJob = null
         currentDownloadJob?.cancel()
 
         val packageKey = orchestratorKey()
@@ -2873,377 +2930,805 @@ class DetailsViewModel(
         }
     }
 
-    @OptIn(ExperimentalTime::class)
-    private fun loadInitial() {
-        initialLoadJob?.cancel()
-        initialLoadCompleted = false
-        initialLoadJob =
+    private data class ReleasesRead(
+        val releases: List<GithubRelease> = emptyList(),
+        val failed: Boolean = false,
+        val fromCache: Boolean = false,
+    )
+
+    private sealed interface ReadmeRead {
+        val markdown: String? get() = null
+        val language: String? get() = null
+
+        data object Empty : ReadmeRead
+
+        data object Failed : ReadmeRead
+
+        data class Loaded(
+            override val markdown: String,
+            override val language: String?,
+        ) : ReadmeRead
+    }
+
+    private data class ResolvedReleaseSections(
+        val installedApp: InstalledApp?,
+        val selectedRelease: GithubRelease?,
+        val selectedReleaseCategory: ReleaseCategory,
+        val deviceBuildReleaseIds: ImmutableSet<Long>,
+        val installableAssets: List<GithubAsset>,
+        val primaryAsset: GithubAsset?,
+        val insights: ReleaseInsights,
+    )
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun shouldAutoLoadSections(): Boolean {
+        autoLoadSections?.let { return it }
+        val enabled =
+            try {
+                tweaksRepository.getDetailAutoLoadSections().first()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                true
+            }
+        autoLoadSections = enabled
+        return enabled
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun fetchRepositorySummary(): GithubRepoSummary =
+        when {
+            sourceHostParam != null -> {
+                if (ownerParam.isBlank() || repoParam.isBlank()) {
+                    error("Foreign-source Details opened without owner/repo for host=$sourceHostParam")
+                }
+                detailsRepository.getRepositoryByOwnerAndName(
+                    owner = ownerParam,
+                    name = repoParam,
+                    sourceHost = sourceHostParam,
+                )
+            }
+
+            ownerParam.isNotEmpty() && repoParam.isNotEmpty() -> {
+                detailsRepository.getRepositoryByOwnerAndName(
+                    owner = ownerParam,
+                    name = repoParam,
+                    sourceHost = null,
+                )
+            }
+
+            else -> {
+                detailsRepository.getRepositoryById(repositoryId)
+            }
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readReleases(repo: GithubRepoSummary): ReleasesRead {
+        val owner = repo.owner.login
+        val name = repo.name
+        val cachedReleases =
+            detailsRepository.getCachedReleases(
+                owner = owner,
+                repo = name,
+                sourceHost = sourceHostParam,
+            )
+        if (cachedReleases != null) {
+            return ReleasesRead(releases = cachedReleases.releases, failed = false, fromCache = true)
+        }
+        return try {
+            ReleasesRead(
+                releases =
+                    detailsRepository.getAllReleases(
+                        owner = owner,
+                        repo = name,
+                        defaultBranch = repo.defaultBranch,
+                        sourceHost = sourceHostParam,
+                    ),
+                failed = false,
+                fromCache = false,
+            )
+        } catch (_: RateLimitException) {
+            rateLimited.set(true)
+            ReleasesRead(releases = emptyList(), failed = true, fromCache = false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.warn("Failed to load releases: ${t.message}")
+            ReleasesRead(releases = emptyList(), failed = true, fromCache = false)
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readReadme(repo: GithubRepoSummary): ReadmeRead =
+        try {
+            val result =
+                detailsRepository.getReadme(
+                    owner = repo.owner.login,
+                    repo = repo.name,
+                    defaultBranch = repo.defaultBranch,
+                    sourceHost = sourceHostParam,
+                )
+            if (result != null) ReadmeRead.Loaded(result.first, result.second) else ReadmeRead.Empty
+        } catch (_: RateLimitException) {
+            rateLimited.set(true)
+            ReadmeRead.Failed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.warn("Failed to load readme: ${t.message}")
+            ReadmeRead.Failed
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readInstalledAppsForRepo(repoId: Long): List<InstalledApp> =
+        try {
+            val dbApps = installedAppsRepository.getAppsByRepoId(repoId)
+            dbApps.map { dbApp ->
+                if (dbApp.isPendingInstall && packageMonitor.isPackageInstalled(dbApp.packageName)) {
+                    installedAppsRepository.updatePendingStatus(dbApp.packageName, false)
+                    installedAppsRepository.getAppByPackage(dbApp.packageName) ?: dbApp
+                } else {
+                    dbApp
+                }
+            }
+        } catch (_: RateLimitException) {
+            rateLimited.set(true)
+            emptyList()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.error("Failed to load installed apps: ${t.message}")
+            emptyList()
+        }
+
+    private fun resolveReleaseSections(
+        allReleases: List<GithubRelease>,
+        allInstalledApps: List<InstalledApp>,
+        installedApp: InstalledApp?,
+    ): ResolvedReleaseSections {
+        val installedAssetName =
+            installedApp?.let {
+                it.installedAssetName ?: it.latestAssetName ?: it.pendingInstallAssetName
+            }
+        val installedVersionTag = installedApp?.installedVersion
+        val installedRelease =
+            allReleases.firstOrNull {
+                VersionMath.isExactSameVersion(it.tagName, installedVersionTag)
+            } ?: allReleases.firstOrNull {
+                VersionMath.isSameVersion(it.tagName, installedVersionTag)
+            }
+        val installedChannel =
+            if (installedRelease?.isEffectivelyPreRelease() == true) {
+                ReleaseCategory.PRE_RELEASE
+            } else {
+                ReleaseCategory.STABLE
+            }
+        val deviceBuildIds = deviceBuildReleaseIds(allReleases)
+        val selectedRelease =
+            allReleases.updateTargetOf(installedApp)
+                ?: installedApp?.let { app ->
+                    allReleases.firstOwnedBy(
+                        app = app,
+                        category = installedChannel,
+                        repoApps = allInstalledApps,
+                        anchorAssetName = installedAssetName,
+                    )
+                }
+                ?: allReleases.filter { it.id in deviceBuildIds }.firstInCategory(installedChannel)
+                ?: allReleases.firstInCategory(installedChannel)
+                ?: allReleases.firstInCategory(ReleaseCategory.ALL)
+        val resolvedCategory =
+            if (selectedRelease?.isEffectivelyPreRelease() == true) {
+                ReleaseCategory.PRE_RELEASE
+            } else {
+                ReleaseCategory.STABLE
+            }
+        val (installable, primary) =
+            recomputeAssetsForRelease(selectedRelease, installedApp, installedAssetName)
+        val insights = computeReleaseInsights(allReleases, installedApp)
+        return ResolvedReleaseSections(
+            installedApp = installedApp,
+            selectedRelease = selectedRelease,
+            selectedReleaseCategory = resolvedCategory,
+            deviceBuildReleaseIds = deviceBuildIds,
+            installableAssets = installable,
+            primaryAsset = primary,
+            insights = insights,
+        )
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun launchLatestReleasePreview(
+        repo: GithubRepoSummary,
+        pageGen: Long,
+        windowToken: Long,
+    ) {
+        latestPreviewJob?.cancel()
+        latestPreviewJob =
+            viewModelScope.launch {
+                val preview =
+                    try {
+                        detailsRepository.getLatestPublishedRelease(
+                            owner = repo.owner.login,
+                            repo = repo.name,
+                            defaultBranch = repo.defaultBranch,
+                            sourceHost = sourceHostParam,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (t: Throwable) {
+                        logger.debug("Latest release preview skipped for ${repo.name}: ${t.message}")
+                        null
+                    } ?: return@launch
+                if (!releaseWindowGate.isWindowCurrent(pageGen, windowToken)) return@launch
+                applyLatestReleasePreview(repo.id, preview)
+            }
+    }
+
+    private fun applyLatestReleasePreview(
+        repoId: Long,
+        preview: GithubRelease,
+    ) {
+        val current = _state.value
+        if (current.repository?.id != repoId || current.allReleases.isNotEmpty() || hasUserPickedRelease) return
+        val previewList = listOf(preview)
+        val deviceBuildIds = deviceBuildReleaseIds(previewList)
+        val (installable, primary) = recomputeAssetsForRelease(preview, current.installedApp)
+        _state.update { state ->
+            if (state.repository?.id != repoId || state.allReleases.isNotEmpty() || hasUserPickedRelease) {
+                state
+            } else {
+                state.copy(
+                    selectedRelease = preview,
+                    selectedReleaseCategory =
+                        if (preview.isEffectivelyPreRelease()) ReleaseCategory.PRE_RELEASE else ReleaseCategory.STABLE,
+                    releasePlatforms = platformsByRelease(previewList),
+                    deviceBuildReleaseIds = deviceBuildIds,
+                    installableAssets = installable,
+                    primaryAsset = primary,
+                )
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private fun launchBackgroundInstalledAppSync() {
+        installedAppSyncJob?.cancel()
+        installedAppSyncJob =
             viewModelScope.launch {
                 try {
-                    rateLimited.set(false)
-
-                    _state.value = _state.value.copy(isLoading = true, errorMessage = null, accessNotice = null)
-
                     val syncResult = syncInstalledAppsUseCase()
                     if (syncResult.isFailure) {
                         logger.warn("Sync had issues but continuing: ${syncResult.exceptionOrNull()?.message}")
                     }
-
-                    val repo =
-                        when {
-                            sourceHostParam != null -> {
-                                if (ownerParam.isBlank() || repoParam.isBlank()) {
-                                    error("Foreign-source Details opened without owner/repo for host=$sourceHostParam")
-                                }
-                                detailsRepository.getRepositoryByOwnerAndName(
-                                    owner = ownerParam,
-                                    name = repoParam,
-                                    sourceHost = sourceHostParam,
-                                )
-                            }
-
-                            ownerParam.isNotEmpty() && repoParam.isNotEmpty() -> {
-                                detailsRepository.getRepositoryByOwnerAndName(
-                                    owner = ownerParam,
-                                    name = repoParam,
-                                    sourceHost = null,
-                                )
-                            }
-
-                            else -> {
-                                detailsRepository.getRepositoryById(repositoryId)
-                            }
-                        }
-                    launch { seenReposRepository.markAsSeen(repo) }
-
-                    val isFavoriteDeferred =
-                        async {
-                            try {
-                                favouritesRepository.isFavoriteSync(repo.id)
-                            } catch (_: RateLimitException) {
-                                rateLimited.set(true)
-                                null
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (t: Throwable) {
-                                logger.error("Failed to load if repo is favourite: ${t.localizedMessage}")
-                                false
-                            }
-                        }
-                    val isStarredDeferred =
-                        async {
-                            try {
-                                starredRepository.isStarred(repo.id)
-                            } catch (_: RateLimitException) {
-                                rateLimited.set(true)
-                                null
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (t: Throwable) {
-                                logger.error("Failed to load if repo is starred: ${t.localizedMessage}")
-                                false
-                            }
-                        }
-                    val isFavorite = isFavoriteDeferred.await()
-                    val isStarred = isStarredDeferred.await()
-
-                    val owner = repo.owner.login
-                    val name = repo.name
-
-                    _state.value =
-                        _state.value.copy(
-                            repository = repo,
-                            isFavourite = isFavorite == true,
-                            isStarred = isStarred == true,
-                        )
-
-                    val allReleasesDeferred =
-                        async {
-                            val cachedReleases =
-                                detailsRepository.getCachedReleases(
-                                    owner = owner,
-                                    repo = name,
-                                    sourceHost = sourceHostParam,
-                                )
-                            if (cachedReleases != null) {
-                                return@async Triple(cachedReleases.releases, false, true)
-                            }
-                            try {
-                                Triple(
-                                    detailsRepository.getAllReleases(
-                                        owner = owner,
-                                        repo = name,
-                                        defaultBranch = repo.defaultBranch,
-                                        sourceHost = sourceHostParam,
-                                    ),
-                                    false,
-                                    false,
-                                )
-                            } catch (_: RateLimitException) {
-                                rateLimited.set(true)
-                                Triple(emptyList<GithubRelease>(), true, false)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (t: Throwable) {
-                                logger.warn("Failed to load releases: ${t.message}")
-                                Triple(emptyList<GithubRelease>(), true, false)
-                            }
-                        }
-
-                    val statsDeferred =
-                        async {
-                            try {
-                                detailsRepository.getRepoStats(
-                                    owner = owner,
-                                    repo = name,
-                                    sourceHost = sourceHostParam,
-                                )
-                            } catch (_: RateLimitException) {
-                                rateLimited.set(true)
-                                null
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Throwable) {
-                                null
-                            }
-                        }
-
-                    val readmeDeferred =
-                        async {
-                            try {
-                                detailsRepository.getReadme(
-                                    owner = owner,
-                                    repo = name,
-                                    defaultBranch = repo.defaultBranch,
-                                    sourceHost = sourceHostParam,
-                                )
-                            } catch (_: RateLimitException) {
-                                rateLimited.set(true)
-                                null
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Throwable) {
-                                null
-                            }
-                        }
-
-                    val userProfileDeferred =
-                        async {
-                            if (sourceHostParam != null) return@async null
-                            try {
-                                detailsRepository.getUserProfile(owner)
-                            } catch (_: RateLimitException) {
-                                rateLimited.set(true)
-                                null
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (t: Throwable) {
-                                logger.warn("Failed to load user profile: ${t.message}")
-                                null
-                            }
-                        }
-
-                    val installedAppsDeferred =
-                        async {
-                            try {
-                                val dbApps = installedAppsRepository.getAppsByRepoId(repo.id)
-
-                                dbApps.map { dbApp ->
-                                    if (dbApp.isPendingInstall &&
-                                        packageMonitor.isPackageInstalled(dbApp.packageName)
-                                    ) {
-                                        installedAppsRepository.updatePendingStatus(
-                                            dbApp.packageName,
-                                            false,
-                                        )
-                                        installedAppsRepository.getAppByPackage(dbApp.packageName)
-                                            ?: dbApp
-                                    } else {
-                                        dbApp
-                                    }
-                                }
-                            } catch (_: RateLimitException) {
-                                rateLimited.set(true)
-                                emptyList()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (t: Throwable) {
-                                logger.error("Failed to load installed apps: ${t.message}")
-                                emptyList()
-                            }
-                        }
-
-                    val isObtainiumEnabled = platform == Platform.ANDROID
-                    val isAppManagerEnabled = platform == Platform.ANDROID
-
-                    val (allReleases, releasesFailed, releasesFromCache) = allReleasesDeferred.await()
-                    val stats = statsDeferred.await()
-                    val readme = readmeDeferred.await()
-                    val userProfile = userProfileDeferred.await()
-                    val allInstalledApps = installedAppsDeferred.await()
-                    val installedApp =
-                        packageNameParam
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { pkg -> allInstalledApps.firstOrNull { it.packageName == pkg } }
-                            ?: pickPrimaryInstalledApp(allInstalledApps, null, emptyList())
-
-                    if (rateLimited.get()) {
-                        _state.value =
-                            _state.value.copy(
-                                isLoading = false,
-                                errorMessage = null,
-                                releasesLoadFailed = true,
-                            )
-                        initialLoadCompleted = true
-                        return@launch
-                    }
-
-                    val installedAssetName =
-                        installedApp?.let {
-                            it.installedAssetName ?: it.latestAssetName ?: it.pendingInstallAssetName
-                        }
-                    val installedVersionTag = installedApp?.installedVersion
-                    val installedRelease =
-                        allReleases.firstOrNull {
-                            VersionMath.isExactSameVersion(it.tagName, installedVersionTag)
-                        } ?: allReleases.firstOrNull {
-                            VersionMath.isSameVersion(it.tagName, installedVersionTag)
-                        }
-                    val installedIsPreRelease = installedRelease?.isEffectivelyPreRelease() == true
-                    val installedChannel =
-                        if (installedIsPreRelease) {
-                            ReleaseCategory.PRE_RELEASE
-                        } else {
-                            ReleaseCategory.STABLE
-                        }
-                    val deviceBuildIds = deviceBuildReleaseIds(allReleases)
-                    val selectedRelease =
-                        allReleases.updateTargetOf(installedApp)
-                            ?: installedApp?.let { app ->
-                                allReleases.firstOwnedBy(
-                                    app = app,
-                                    category = installedChannel,
-                                    repoApps = allInstalledApps,
-                                    anchorAssetName = installedAssetName,
-                                )
-                            }
-                            ?: allReleases.filter { it.id in deviceBuildIds }.firstInCategory(installedChannel)
-                            ?: allReleases.firstInCategory(installedChannel)
-                            ?: allReleases.firstInCategory(ReleaseCategory.ALL)
-                    val resolvedCategory =
-                        if (selectedRelease?.isEffectivelyPreRelease() == true) {
-                            ReleaseCategory.PRE_RELEASE
-                        } else {
-                            ReleaseCategory.STABLE
-                        }
-
-                    val (installable, primary) =
-                        recomputeAssetsForRelease(
-                            selectedRelease,
-                            installedApp,
-                            installedAssetName,
-                        )
-
-                    val isObtainiumAvailable = installer.isObtainiumInstalled()
-                    val isAppManagerAvailable = installer.isAppManagerInstalled()
-
-                    logger.debug("Loaded repo: ${repo.name}, installedApp: ${installedApp?.packageName}")
-
-                    val insights = computeReleaseInsights(allReleases, installedApp)
-
-                    _state.value =
-                        _state.value.copy(
-                            isLoading = false,
-                            errorMessage = null,
-                            repository = repo,
-                            allReleases = allReleases,
-                            releasePlatforms = platformsByRelease(allReleases),
-                            deviceBuildReleaseIds = deviceBuildIds,
-                            releaseLines = releaseLines(allReleases),
-                            releasesLoadFailed = releasesFailed,
-                            isRetryingReleases = false,
-                            selectedRelease = selectedRelease,
-                            selectedReleaseCategory = resolvedCategory,
-                            stats = stats,
-                            readmeMarkdown = readme?.first,
-                            readmeLanguage = readme?.second,
-                            installableAssets = installable,
-                            primaryAsset = primary,
-                            userProfile = userProfile,
-                            systemArchitecture = installer.detectSystemArchitecture(),
-                            isObtainiumAvailable = isObtainiumAvailable,
-                            isObtainiumEnabled = isObtainiumEnabled,
-                            isAppManagerAvailable = isAppManagerAvailable,
-                            isAppManagerEnabled = isAppManagerEnabled,
-                            installedApp = installedApp,
-                            deviceLanguageCode = translationRepository.getDeviceLanguageCode(),
-                            isComingFromUpdate = isComingFromUpdate,
-                            stalledStableSinceDays = insights.stalledStableSinceDays,
-                            mergedChangelog = insights.mergedChangelog,
-                            mergedChangelogBaseTag = insights.mergedChangelogBaseTag,
-                            latestStableHasInstallableAsset =
-                                insights.latestStableHasInstallableAsset,
-                        )
-                    initialLoadCompleted = true
-
-                    if (releasesFromCache) {
-                        revalidateReleases()
-                    }
-
-                    observeInstalledApp(repo.id)
-                    loadReviewsPreview(repo)
-
-                    maybeAutoTranslate(
-                        readmeBody = readme?.first,
-                        releaseDescription = selectedRelease?.description,
-                    )
-                } catch (e: GatewayAccessDeniedException) {
-                    logger.warn("Details blocked by gateway: ${e.failureCode.wireName}")
-                    _state.value =
-                        _state.value.copy(
-                            isLoading = false,
-                            errorMessage = null,
-                            accessNotice = e.notice,
-                        )
-                } catch (e: RateLimitException) {
-                    logger.error("Rate limited: ${e.message}")
-                    val seconds = e.rateLimitInfo.timeUntilReset().inWholeSeconds
-                    val signedIn = userSessionRepository.isCurrentlyUserLoggedIn()
-                    val base =
-                        if (seconds > 0L) {
-                            getString(Res.string.rate_limit_exceeded_retry_in, seconds.toInt())
-                        } else {
-                            getString(Res.string.rate_limit_exceeded)
-                        }
-                    val message =
-                        if (!signedIn) {
-                            base + " " + getString(Res.string.rate_limit_exceeded_signin_hint)
-                        } else {
-                            base
-                        }
-                    _state.value =
-                        _state.value.copy(
-                            isLoading = false,
-                            errorMessage = message,
-                        )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (t: Throwable) {
-                    logger.error("Details load failed: ${t.message}")
-                    _state.value =
-                        _state.value.copy(
-                            isLoading = false,
-                            errorMessage = getString(Res.string.failed_to_load_details),
-                        )
+                    logger.warn("Background installed-app sync failed: ${t.message}")
                 }
             }
     }
 
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readIsFavourite(repoId: Long): Boolean? =
+        try {
+            favouritesRepository.isFavoriteSync(repoId)
+        } catch (_: RateLimitException) {
+            rateLimited.set(true)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.error("Failed to load if repo is favourite: ${t.localizedMessage}")
+            false
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readIsStarred(repoId: Long): Boolean? =
+        try {
+            starredRepository.isStarred(repoId)
+        } catch (_: RateLimitException) {
+            rateLimited.set(true)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.error("Failed to load if repo is starred: ${t.localizedMessage}")
+            false
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readStats(
+        owner: String,
+        name: String,
+    ): zed.rainxch.details.domain.model.RepoStats? =
+        try {
+            detailsRepository.getRepoStats(owner = owner, repo = name, sourceHost = sourceHostParam)
+        } catch (_: RateLimitException) {
+            rateLimited.set(true)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readUserProfile(owner: String): zed.rainxch.core.domain.model.account.github.GithubUserProfile? {
+        if (sourceHostParam != null) return null
+        return try {
+            detailsRepository.getUserProfile(owner)
+        } catch (_: RateLimitException) {
+            rateLimited.set(true)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.warn("Failed to load user profile: ${t.message}")
+            null
+        }
+    }
+
+    private suspend fun formatRateLimitMessage(e: RateLimitException): String {
+        val seconds = e.rateLimitInfo.timeUntilReset().inWholeSeconds
+        val signedIn = userSessionRepository.isCurrentlyUserLoggedIn()
+        val base =
+            if (seconds > 0L) {
+                getString(Res.string.rate_limit_exceeded_retry_in, seconds.toInt())
+            } else {
+                getString(Res.string.rate_limit_exceeded)
+            }
+        return if (!signedIn) {
+            base + " " + getString(Res.string.rate_limit_exceeded_signin_hint)
+        } else {
+            base
+        }
+    }
+
+    private fun resolveInitialInstalledApp(allInstalledApps: List<InstalledApp>): InstalledApp? =
+        packageNameParam
+            ?.takeIf { it.isNotBlank() }
+            ?.let { pkg -> allInstalledApps.firstOrNull { it.packageName == pkg } }
+            ?: pickPrimaryInstalledApp(allInstalledApps, null, emptyList())
+
+    private fun publishInitialReleaseSnapshot(
+        repo: GithubRepoSummary,
+        autoLoad: Boolean,
+        releasesRead: ReleasesRead,
+        allInstalledApps: List<InstalledApp>,
+        sections: ResolvedReleaseSections,
+    ) {
+        val isAndroid = platform == Platform.ANDROID
+        val nextSectionsLoad =
+            if (autoLoad) {
+                SectionsLoad().finish(releasesFailed = releasesRead.failed, readmeFailed = false)
+            } else {
+                SectionsLoad()
+            }
+        _state.update {
+            it.copy(
+                isLoading = false,
+                areSectionsPending = false,
+                errorMessage = null,
+                repository = repo,
+                allReleases = releasesRead.releases,
+                releasePlatforms = platformsByRelease(releasesRead.releases),
+                deviceBuildReleaseIds = sections.deviceBuildReleaseIds,
+                releaseLines = releaseLines(releasesRead.releases),
+                releasesLoadFailed = releasesRead.failed,
+                isRetryingReleases = false,
+                selectedRelease = sections.selectedRelease,
+                selectedReleaseCategory = sections.selectedReleaseCategory,
+                installableAssets = sections.installableAssets,
+                primaryAsset = sections.primaryAsset,
+                sectionsLoad = nextSectionsLoad,
+                systemArchitecture = installer.detectSystemArchitecture(),
+                isObtainiumAvailable = installer.isObtainiumInstalled(),
+                isObtainiumEnabled = isAndroid,
+                isAppManagerAvailable = installer.isAppManagerInstalled(),
+                isAppManagerEnabled = isAndroid,
+                installedApp = sections.installedApp,
+                installedApps = allInstalledApps,
+                deviceLanguageCode = translationRepository.getDeviceLanguageCode(),
+                isComingFromUpdate = isComingFromUpdate,
+                stalledStableSinceDays = sections.insights.stalledStableSinceDays,
+                mergedChangelog = sections.insights.mergedChangelog,
+                mergedChangelogBaseTag = sections.insights.mergedChangelogBaseTag,
+                latestStableHasInstallableAsset = sections.insights.latestStableHasInstallableAsset,
+            )
+        }
+    }
+
+    private suspend fun executeInitialLoad(lease: ReleaseWindowLease) {
+        rateLimited.set(false)
+        val autoLoad = shouldAutoLoadSections()
+        if (!releaseWindowGate.isActive(lease)) return
+        _state.update {
+            it.copy(
+                isLoading = true,
+                areSectionsPending = autoLoad,
+                errorMessage = null,
+                accessNotice = null,
+                sectionsLoad = if (autoLoad) SectionsLoad().begin() else SectionsLoad(),
+            )
+        }
+
+        val repo = fetchRepositorySummary()
+        if (!releaseWindowGate.isActive(lease)) return
+        viewModelScope.launch { seenReposRepository.markAsSeen(repo) }
+        launchBackgroundInstalledAppSync()
+
+        // Paint header immediately once repository metadata arrives; slow sections fill in behind it.
+        _state.update {
+            it.copy(
+                repository = repo,
+                isLoading = true,
+                areSectionsPending = autoLoad,
+                errorMessage = null,
+                accessNotice = null,
+            )
+        }
+
+        loadSectionsAfterHeader(repo = repo, autoLoad = autoLoad, lease = lease)
+    }
+
+    private suspend fun loadSectionsAfterHeader(
+        repo: GithubRepoSummary,
+        autoLoad: Boolean,
+        lease: ReleaseWindowLease,
+    ) {
+        val owner = repo.owner.login
+        val name = repo.name
+        val pageGen = lease.pageGeneration
+        val readmeToken = releaseWindowGate.nextReadmeToken()
+        launchSecondaryFieldCollectors(
+            repo = repo,
+            autoLoad = autoLoad,
+            pageGen = pageGen,
+            readmeToken = readmeToken,
+        )
+
+        kotlinx.coroutines.coroutineScope {
+            val installedAppsDeferred = async { readInstalledAppsForRepo(repo.id) }
+            val cachedReleases =
+                if (autoLoad) {
+                    detailsRepository.getCachedReleases(owner = owner, repo = name, sourceHost = sourceHostParam)
+                } else {
+                    null
+                }
+            if (autoLoad && cachedReleases == null) {
+                launchLatestReleasePreview(repo = repo, pageGen = pageGen, windowToken = lease.windowToken)
+            }
+
+            val allReleasesDeferred =
+                async {
+                    when {
+                        !autoLoad -> {
+                            ReleasesRead()
+                        }
+
+                        cachedReleases != null -> {
+                            ReleasesRead(releases = cachedReleases.releases, failed = false, fromCache = true)
+                        }
+
+                        else -> {
+                            readReleases(repo)
+                        }
+                    }
+                }
+
+            val allInstalledApps = installedAppsDeferred.await()
+            val releasesRead = allReleasesDeferred.await()
+            if (!releaseWindowGate.isActive(lease)) return@coroutineScope
+            latestPreviewJob?.cancel()
+            val installedApp = resolveInitialInstalledApp(allInstalledApps)
+            val sections = resolveReleaseSections(releasesRead.releases, allInstalledApps, installedApp)
+
+            logger.debug("Loaded repo: ${repo.name}, installedApp: ${sections.installedApp?.packageName}")
+            initialLoadCompleted = true
+            releaseWindowGate.release(lease)
+            publishInitialReleaseSnapshot(repo, autoLoad, releasesRead, allInstalledApps, sections)
+
+            if (releasesRead.fromCache) {
+                revalidateReleases(expectedPageGen = pageGen, expectedWindowToken = lease.windowToken)
+            }
+            observeInstalledApp(repo.id)
+            if (autoLoad && !sections.selectedRelease?.description.isNullOrBlank()) {
+                maybeAutoTranslate(readmeBody = null, releaseDescription = sections.selectedRelease.description)
+            }
+        }
+    }
+
+    private fun launchSecondaryFieldCollectors(
+        repo: GithubRepoSummary,
+        autoLoad: Boolean,
+        pageGen: Long,
+        readmeToken: Long,
+    ) {
+        secondaryFieldsJob?.cancel()
+        secondaryFieldsJob =
+            viewModelScope.launch {
+                val owner = repo.owner.login
+                val name = repo.name
+                launch {
+                    val isFavorite = readIsFavourite(repo.id)
+                    if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
+                    _state.update {
+                        it.copy(isFavourite = if (favouriteTouched) it.isFavourite else isFavorite ?: it.isFavourite)
+                    }
+                }
+                launch {
+                    val isStarred = readIsStarred(repo.id)
+                    if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
+                    _state.update {
+                        it.copy(isStarred = if (starredTouched) it.isStarred else isStarred ?: it.isStarred)
+                    }
+                }
+                launch {
+                    val stats = readStats(owner, name)
+                    if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
+                    _state.update { it.copy(stats = stats) }
+                }
+                launch {
+                    val userProfile = readUserProfile(owner)
+                    if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
+                    _state.update { it.copy(userProfile = userProfile) }
+                }
+                launch {
+                    loadReviewsPreview(repo)
+                }
+                if (autoLoad) {
+                    launch {
+                        val readme = readReadme(repo)
+                        if (!releaseWindowGate.isReadmeCurrent(pageGen, readmeToken)) return@launch
+                        applyInitialReadme(readme)
+                    }
+                }
+            }
+    }
+
+    private fun applyInitialReadme(readme: ReadmeRead) {
+        _state.update { current ->
+            val updatedLoad =
+                if (readme is ReadmeRead.Failed) {
+                    current.sectionsLoad.copy(readmeFailed = true)
+                } else {
+                    current.sectionsLoad
+                }
+            current.copy(
+                readmeMarkdown = readme.markdown ?: current.readmeMarkdown,
+                readmeLanguage = readme.language ?: current.readmeLanguage,
+                sectionsLoad = updatedLoad,
+            )
+        }
+        if (readme is ReadmeRead.Loaded) {
+            maybeAutoTranslate(
+                readmeBody = readme.markdown,
+                releaseDescription = _state.value.selectedRelease?.description,
+            )
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
     @OptIn(ExperimentalTime::class)
-    private fun revalidateReleases() {
+    private fun loadInitial() {
+        cancelAllReadJobs()
+        releaseWindowGate.advancePageGeneration()
+        favouriteTouched = false
+        starredTouched = false
+        initialLoadCompleted = false
+        val lease = releaseWindowGate.tryAcquire(ReleaseWindowOwner.Initial) ?: return
+        val job =
+            viewModelScope.launch {
+                try {
+                    executeInitialLoad(lease)
+                } catch (e: GatewayAccessDeniedException) {
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    logger.warn("Details blocked by gateway: ${e.failureCode.wireName}")
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            areSectionsPending = false,
+                            errorMessage = null,
+                            accessNotice = e.notice,
+                        )
+                    }
+                } catch (e: RateLimitException) {
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    logger.error("Rate limited: ${e.message}")
+                    val message = formatRateLimitMessage(e)
+                    _state.update {
+                        it.copy(isLoading = false, areSectionsPending = false, errorMessage = message)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    logger.error("Details load failed: ${t.message}")
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            areSectionsPending = false,
+                            errorMessage = getString(Res.string.failed_to_load_details),
+                        )
+                    }
+                }
+            }
+        initialLoadJob = job
+        job.invokeOnCompletion { releaseWindowGate.release(lease) }
+    }
+
+    private fun loadDeferredSections() {
+        val repo = _state.value.repository ?: return
+        val lease =
+            if (_state.value.sectionsLoad.canStart) {
+                releaseWindowGate.tryAcquire(ReleaseWindowOwner.Deferred)
+            } else {
+                null
+            } ?: return
+        revalidateReleasesJob?.cancel()
+        deferredSectionsJob?.cancel()
+        val readmeToken = releaseWindowGate.nextReadmeToken()
+        _state.update {
+            it.copy(
+                areSectionsPending = true,
+                sectionsLoad = it.sectionsLoad.begin(),
+            )
+        }
+        val job =
+            viewModelScope.launch {
+                executeDeferredSectionsLoad(repo = repo, lease = lease, readmeToken = readmeToken)
+            }
+        deferredSectionsJob = job
+        job.invokeOnCompletion { onDeferredSectionsComplete(lease) }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun executeDeferredSectionsLoad(
+        repo: GithubRepoSummary,
+        lease: ReleaseWindowLease,
+        readmeToken: Long,
+    ) {
+        try {
+            rateLimited.set(false)
+            kotlinx.coroutines.coroutineScope {
+                val releasesDeferred = async { readReleases(repo) }
+                val readmeDeferred = async { readReadme(repo) }
+                val releasesRead = releasesDeferred.await()
+                val readme = readmeDeferred.await()
+                if (!releaseWindowGate.isActive(lease) ||
+                    !releaseWindowGate.isReadmeCurrent(lease.pageGeneration, readmeToken)
+                ) {
+                    return@coroutineScope
+                }
+                publishDeferredSectionsResult(lease, releasesRead, readme)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            if (!releaseWindowGate.isActive(lease)) return
+            releaseWindowGate.release(lease)
+            logger.warn("Deferred sections load failed: ${t.message}")
+            _state.update {
+                it.copy(
+                    areSectionsPending = false,
+                    releasesLoadFailed = true,
+                    sectionsLoad = it.sectionsLoad.copy(phase = SectionsLoadPhase.Failed),
+                )
+            }
+        } finally {
+            releaseWindowGate.release(lease)
+        }
+    }
+
+    private fun publishDeferredSectionsResult(
+        lease: ReleaseWindowLease,
+        releasesRead: ReleasesRead,
+        readme: ReadmeRead,
+    ) {
+        val sections =
+            if (releasesRead.failed) {
+                null
+            } else {
+                resolveReleaseSections(
+                    allReleases = releasesRead.releases,
+                    allInstalledApps = _state.value.installedApps,
+                    installedApp = _state.value.installedApp,
+                )
+            }
+        val finishedLoad =
+            SectionsLoad().finish(
+                releasesFailed = releasesRead.failed,
+                readmeFailed = readme is ReadmeRead.Failed,
+            )
+        releaseWindowGate.release(lease)
+        _state.update { current ->
+            current.withDeferredSections(releasesRead, sections, readme, finishedLoad)
+        }
+        if (releasesRead.fromCache) {
+            revalidateReleases(
+                expectedPageGen = lease.pageGeneration,
+                expectedWindowToken = lease.windowToken,
+            )
+        }
+        if (sections != null) {
+            maybeAutoTranslate(
+                readmeBody = readme.markdown,
+                releaseDescription = sections.selectedRelease?.description,
+            )
+        }
+    }
+
+    private fun onDeferredSectionsComplete(lease: ReleaseWindowLease) {
+        releaseWindowGate.release(lease)
+        if (releaseWindowGate.isWindowCurrent(lease.pageGeneration, lease.windowToken) &&
+            _state.value.sectionsLoad.phase == SectionsLoadPhase.Loading
+        ) {
+            _state.update {
+                it.copy(
+                    areSectionsPending = false,
+                    sectionsLoad = it.sectionsLoad.copy(phase = SectionsLoadPhase.Failed),
+                )
+            }
+        }
+    }
+
+    private fun RawDetailsState.withDeferredSections(
+        releasesRead: ReleasesRead,
+        sections: ResolvedReleaseSections?,
+        readme: ReadmeRead,
+        finishedLoad: SectionsLoad,
+    ): RawDetailsState {
+        val withReleases =
+            if (sections != null) {
+                applyResolvedReleaseSections(releasesRead.releases, sections)
+            } else {
+                this
+            }
+        return withReleases
+            .copy(
+                areSectionsPending = false,
+                sectionsLoad = finishedLoad,
+                releasesLoadFailed = releasesRead.failed,
+            ).applyLoadedReadme(readme)
+    }
+
+    private fun RawDetailsState.applyResolvedReleaseSections(
+        releases: List<GithubRelease>,
+        sections: ResolvedReleaseSections,
+    ): RawDetailsState =
+        copy(
+            allReleases = releases,
+            releasePlatforms = platformsByRelease(releases),
+            deviceBuildReleaseIds = sections.deviceBuildReleaseIds,
+            releaseLines = releaseLines(releases),
+            selectedRelease = sections.selectedRelease,
+            selectedReleaseCategory = sections.selectedReleaseCategory,
+            installableAssets = sections.installableAssets,
+            primaryAsset = sections.primaryAsset,
+            installedApp = sections.installedApp,
+            stalledStableSinceDays = sections.insights.stalledStableSinceDays,
+            mergedChangelog = sections.insights.mergedChangelog,
+            mergedChangelogBaseTag = sections.insights.mergedChangelogBaseTag,
+            latestStableHasInstallableAsset = sections.insights.latestStableHasInstallableAsset,
+        )
+
+    private fun RawDetailsState.applyLoadedReadme(readme: ReadmeRead): RawDetailsState =
+        if (readme is ReadmeRead.Loaded) {
+            copy(readmeMarkdown = readme.markdown, readmeLanguage = readme.language)
+        } else {
+            this
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    @OptIn(ExperimentalTime::class)
+    private fun revalidateReleases(
+        expectedPageGen: Long = releaseWindowGate.currentPageGeneration,
+        expectedWindowToken: Long = releaseWindowGate.currentWindowToken,
+    ) {
         val repo = _state.value.repository ?: return
         revalidateReleasesJob?.cancel()
-        revalidateReleasesJob =
+        val job =
             viewModelScope.launch {
                 try {
                     val cached =
@@ -3264,6 +3749,7 @@ class DetailsViewModel(
                             bypassCache = true,
                         )
                     if (freshReleases.isEmpty()) return@launch
+                    if (!releaseWindowGate.isWindowCurrent(expectedPageGen, expectedWindowToken)) return@launch
 
                     val previousSelectedId = _state.value.selectedRelease?.id
                     _state.update { it.withFreshReleases(freshReleases) }
@@ -3280,6 +3766,10 @@ class DetailsViewModel(
                     logger.debug("Release re-read failed for ${repo.name}: ${t.message}")
                 }
             }
+        revalidateReleasesJob = job
+        job.invokeOnCompletion {
+            if (revalidateReleasesJob === job) revalidateReleasesJob = null
+        }
     }
 
     private fun RawDetailsState.withFreshReleases(freshReleases: List<GithubRelease>): RawDetailsState {
@@ -3320,164 +3810,210 @@ class DetailsViewModel(
         )
     }
 
-    @OptIn(ExperimentalTime::class)
-    private fun refresh() {
-        if (_state.value.isRefreshing) return
-        val repo = _state.value.repository ?: return
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun fetchRefreshedRepository(
+        repo: GithubRepoSummary,
+        cooledDown: Boolean,
+        nowMs: Long,
+    ): GithubRepoSummary {
         val owner = repo.owner.login
         val name = repo.name
+        return when {
+            sourceHostParam != null -> {
+                detailsRepository.getRepositoryByOwnerAndName(
+                    owner = owner,
+                    name = name,
+                    sourceHost = sourceHostParam,
+                )
+            }
 
-        val nowMs = System.now().toEpochMilliseconds()
-        val cooledDown =
-            _state.value.refreshCooldownUntilEpochMs?.let { it > nowMs } == true
+            cooledDown -> {
+                repo
+            }
 
-        _state.update { it.copy(isRefreshing = true) }
-        refreshJob?.cancel()
-        refreshJob =
-            viewModelScope.launch {
+            else -> {
                 try {
-                    val refreshed =
-                        if (sourceHostParam != null) {
-                            detailsRepository.getRepositoryByOwnerAndName(
-                                owner = owner,
-                                name = name,
-                                sourceHost = sourceHostParam,
-                            )
-                        } else if (cooledDown) {
-                            repo
-                        } else {
-                            try {
-                                detailsRepository.refreshRepository(owner, name)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: RefreshException) {
-                                logger.warn("Refresh: repository re-poll failed (${e.kind}): ${e.message}")
-                                val cooldownUntil =
-                                    e.retryAfterSeconds?.let { sec ->
-                                        nowMs + sec * 1000L
-                                    }
-                                _state.update {
-                                    it.copy(
-                                        refreshCooldownUntilEpochMs =
-                                            if (e.kind == RefreshError.COOLDOWN ||
-                                                e.kind == RefreshError.BUDGET_EXHAUSTED
-                                            ) {
-                                                cooldownUntil ?: it.refreshCooldownUntilEpochMs
-                                            } else {
-                                                it.refreshCooldownUntilEpochMs
-                                            },
-                                    )
-                                }
-                                repo
-                            }
-                        }
-                    val releasesDeferred =
-                        async {
-                            try {
-                                detailsRepository.getAllReleases(
-                                    owner = owner,
-                                    repo = name,
-                                    defaultBranch = refreshed.defaultBranch,
-                                    sourceHost = sourceHostParam,
-                                    bypassCache = true,
-                                    allowStale = false,
-                                    preferDirectSource = true,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (t: Throwable) {
-                                logger.warn("Refresh: getAllReleases failed: ${t.message}")
-                                null
-                            }
-                        }
-                    val statsDeferred =
-                        async {
-                            try {
-                                detailsRepository.getRepoStats(
-                                    owner = owner,
-                                    repo = name,
-                                    sourceHost = sourceHostParam,
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (t: Throwable) {
-                                logger.warn("Refresh: getRepoStats failed: ${t.message}")
-                                null
-                            }
-                        }
-                    val freshReleases = releasesDeferred.await()
-                    val freshStats = statsDeferred.await()
-
-                    if (freshReleases == null) {
-                        _events.send(DetailsEvent.OnRefreshError(kind = RefreshError.UPSTREAM))
-                    }
-
-                    val previousSelectedId = _state.value.selectedRelease?.id
-                    _state.update { current ->
-                        (freshReleases?.let { current.withFreshReleases(it) } ?: current).copy(
-                            isRefreshing = false,
-                            repository = refreshed,
-                            releasesLoadFailed = freshReleases == null && current.releasesLoadFailed,
-                            stats = freshStats ?: current.stats,
-                        )
-                    }
-                    loadReviewsPreview(refreshed)
-                    if (_state.value.selectedRelease?.id != previousSelectedId) {
-                        whatsNewTranslationJob?.cancel()
-                        maybeAutoTranslate(
-                            readmeBody = null,
-                            releaseDescription = _state.value.selectedRelease?.description,
-                        )
-                    }
-
-                    freshReleases
-                        ?.takeIf { it.isNotEmpty() }
-                        ?.let { syncLibraryUpdateState(it) }
-                } catch (e: GatewayAccessDeniedException) {
-                    logger.warn("Refresh blocked by gateway: ${e.failureCode.wireName}")
-                    _state.update {
-                        it.copy(
-                            isRefreshing = false,
-                            accessNotice = e.notice,
-                        )
-                    }
+                    detailsRepository.refreshRepository(owner, name)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: RefreshException) {
-                    logger.warn("Refresh failed (${e.kind}): ${e.message}")
-                    val cooldownUntil =
-                        e.retryAfterSeconds?.let { sec ->
-                            System.now().toEpochMilliseconds() + sec * 1000L
-                        }
-                    _state.update {
-                        it.copy(
-                            isRefreshing = false,
-                            refreshCooldownUntilEpochMs =
-                                if (e.kind == RefreshError.COOLDOWN ||
-                                    e.kind == RefreshError.BUDGET_EXHAUSTED
-                                ) {
-                                    cooldownUntil ?: it.refreshCooldownUntilEpochMs
-                                } else {
-                                    it.refreshCooldownUntilEpochMs
-                                },
-                        )
-                    }
-                    _events.send(
-                        DetailsEvent.OnRefreshError(
-                            kind = e.kind,
-                            retryAfterSeconds = e.retryAfterSeconds,
-                        ),
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (t: Throwable) {
-                    logger.error("Refresh failed: ${t.message}")
-                    _state.update { it.copy(isRefreshing = false) }
-                    _events.send(
-                        DetailsEvent.OnRefreshError(kind = RefreshError.GENERIC),
-                    )
+                    logger.warn("Refresh: repository re-poll failed (${e.kind}): ${e.message}")
+                    recordRefreshCooldown(e, nowMs)
+                    repo
                 }
             }
+        }
+    }
+
+    private fun recordRefreshCooldown(
+        e: RefreshException,
+        nowMs: Long,
+    ) {
+        if (e.kind != RefreshError.COOLDOWN && e.kind != RefreshError.BUDGET_EXHAUSTED) return
+        val cooldownUntil = e.retryAfterSeconds?.let { sec -> nowMs + sec * 1000L } ?: return
+        _state.update { it.copy(refreshCooldownUntilEpochMs = cooldownUntil) }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    @OptIn(ExperimentalTime::class)
+    private fun refresh() {
+        val repo = _state.value.repository
+        if (_state.value.isRefreshing || repo == null) return
+        val lease = releaseWindowGate.tryAcquireOrPreemptInitial(ReleaseWindowOwner.Refresh) ?: return
+        initialLoadJob?.cancel()
+        latestPreviewJob?.cancel()
+        revalidateReleasesJob?.cancel()
+        refreshJob?.cancel()
+
+        val nowMs = System.now().toEpochMilliseconds()
+        val cooledDown = _state.value.refreshCooldownUntilEpochMs?.let { it > nowMs } == true
+        val needsReadme = autoLoadSections != false && _state.value.readmeMarkdown == null
+        val readmeToken = if (needsReadme) releaseWindowGate.nextReadmeToken() else null
+
+        _state.update { it.copy(isRefreshing = true) }
+        val job =
+            viewModelScope.launch {
+                try {
+                    executeRefresh(
+                        repo = repo,
+                        cooledDown = cooledDown,
+                        nowMs = nowMs,
+                        needsReadme = needsReadme,
+                        readmeToken = readmeToken,
+                        lease = lease,
+                    )
+                } catch (e: GatewayAccessDeniedException) {
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    releaseWindowGate.release(lease)
+                    logger.warn("Refresh blocked by gateway: ${e.failureCode.wireName}")
+                    _state.update { it.copy(isRefreshing = false, accessNotice = e.notice) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RefreshException) {
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    releaseWindowGate.release(lease)
+                    logger.warn("Refresh failed (${e.kind}): ${e.message}")
+                    recordRefreshCooldown(e, System.now().toEpochMilliseconds())
+                    _state.update { it.copy(isRefreshing = false) }
+                    _events.send(DetailsEvent.OnRefreshError(kind = e.kind, retryAfterSeconds = e.retryAfterSeconds))
+                } catch (t: Throwable) {
+                    if (!releaseWindowGate.isActive(lease)) return@launch
+                    releaseWindowGate.release(lease)
+                    logger.error("Refresh failed: ${t.message}")
+                    _state.update { it.copy(isRefreshing = false) }
+                    _events.send(DetailsEvent.OnRefreshError(kind = RefreshError.GENERIC))
+                } finally {
+                    releaseWindowGate.release(lease)
+                }
+            }
+        refreshJob = job
+        job.invokeOnCompletion { releaseWindowGate.release(lease) }
+    }
+
+    @Suppress("TooGenericExceptionCaught", "LongParameterList")
+    private suspend fun executeRefresh(
+        repo: GithubRepoSummary,
+        cooledDown: Boolean,
+        nowMs: Long,
+        needsReadme: Boolean,
+        readmeToken: Long?,
+        lease: ReleaseWindowLease,
+    ) {
+        val refreshed = fetchRefreshedRepository(repo, cooledDown, nowMs)
+        if (!releaseWindowGate.isActive(lease)) return
+        val owner = repo.owner.login
+        val name = repo.name
+        kotlinx.coroutines.coroutineScope {
+            val releasesDeferred = async { readFreshReleasesForRefresh(owner, name, refreshed.defaultBranch) }
+            val statsDeferred = async { readStats(owner, name) }
+            val readmeDeferred = async { if (needsReadme) readReadme(refreshed) else null }
+            val freshReleases = releasesDeferred.await()
+            val freshStats = statsDeferred.await()
+            val freshReadme = readmeDeferred.await()
+            if (!releaseWindowGate.isActive(lease)) return@coroutineScope
+
+            if (freshReleases == null) {
+                _events.send(DetailsEvent.OnRefreshError(kind = RefreshError.UPSTREAM))
+            }
+            val applyReadme =
+                freshReadme != null &&
+                    readmeToken != null &&
+                    releaseWindowGate.isReadmeCurrent(lease.pageGeneration, readmeToken)
+            val previousSelectedId = _state.value.selectedRelease?.id
+            initialLoadCompleted = true
+            releaseWindowGate.release(lease)
+            applyRefreshState(
+                refreshed = refreshed,
+                freshReleases = freshReleases,
+                freshStats = freshStats,
+                freshReadme = if (applyReadme) freshReadme else null,
+            )
+            observeInstalledApp(refreshed.id)
+            loadReviewsPreview(refreshed)
+            if (_state.value.selectedRelease?.id != previousSelectedId) {
+                whatsNewTranslationJob?.cancel()
+                maybeAutoTranslate(
+                    readmeBody = null,
+                    releaseDescription = _state.value.selectedRelease?.description,
+                )
+            }
+            freshReleases?.takeIf { it.isNotEmpty() }?.let { syncLibraryUpdateState(it) }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun readFreshReleasesForRefresh(
+        owner: String,
+        name: String,
+        defaultBranch: String,
+    ): List<GithubRelease>? =
+        try {
+            detailsRepository.getAllReleases(
+                owner = owner,
+                repo = name,
+                defaultBranch = defaultBranch,
+                sourceHost = sourceHostParam,
+                bypassCache = true,
+                allowStale = false,
+                preferDirectSource = true,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.warn("Refresh: getAllReleases failed: ${t.message}")
+            null
+        }
+
+    private fun applyRefreshState(
+        refreshed: GithubRepoSummary,
+        freshReleases: List<GithubRelease>?,
+        freshStats: zed.rainxch.details.domain.model.RepoStats?,
+        freshReadme: ReadmeRead?,
+    ) {
+        _state.update { current ->
+            val base = freshReleases?.let { current.withFreshReleases(it) } ?: current
+            val releasesFailed = freshReleases == null && current.releasesLoadFailed
+            val nextSectionsLoad =
+                if (freshReleases != null) {
+                    SectionsLoad().finish(
+                        releasesFailed = false,
+                        readmeFailed = freshReadme is ReadmeRead.Failed || current.sectionsLoad.readmeFailed,
+                    )
+                } else {
+                    current.sectionsLoad
+                }
+            val updated =
+                base.copy(
+                    isLoading = false,
+                    areSectionsPending = false,
+                    isRefreshing = false,
+                    repository = refreshed,
+                    releasesLoadFailed = releasesFailed,
+                    stats = freshStats ?: current.stats,
+                    sectionsLoad = nextSectionsLoad,
+                )
+            if (freshReadme != null) updated.applyLoadedReadme(freshReadme) else updated
+        }
     }
 
     private fun observeGatewayStatus() {
@@ -3709,9 +4245,17 @@ class DetailsViewModel(
         }
     }
 
-    fun cancelExclusiveReads() {
+    private fun cancelAllReadJobs() {
         initialLoadJob?.cancel()
         initialLoadJob = null
+        installedAppSyncJob?.cancel()
+        installedAppSyncJob = null
+        latestPreviewJob?.cancel()
+        latestPreviewJob = null
+        deferredSectionsJob?.cancel()
+        deferredSectionsJob = null
+        secondaryFieldsJob?.cancel()
+        secondaryFieldsJob = null
         refreshJob?.cancel()
         refreshJob = null
         retryReleasesJob?.cancel()
@@ -3728,12 +4272,25 @@ class DetailsViewModel(
         reviewsJob = null
         apkInspectJob?.cancel()
         apkInspectJob = null
+    }
+
+    fun cancelExclusiveReads() {
+        releaseWindowGate.advancePageGeneration()
+        cancelAllReadJobs()
         _state.update { current ->
+            val resetLoad =
+                if (current.sectionsLoad.phase == SectionsLoadPhase.Loading) {
+                    SectionsLoad()
+                } else {
+                    current.sectionsLoad
+                }
             current.copy(
                 isLoading = false,
+                areSectionsPending = false,
                 isRefreshing = false,
                 isRetryingReleases = false,
                 isApkInspectLoading = false,
+                sectionsLoad = resetLoad,
                 aboutTranslation = current.aboutTranslation.copy(isTranslating = false),
                 whatsNewTranslation = current.whatsNewTranslation.copy(isTranslating = false),
             )
