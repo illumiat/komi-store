@@ -2,6 +2,7 @@ package zed.rainxch.core.data.di
 
 import kotlinx.coroutines.flow.first
 import org.koin.core.module.Module
+import zed.rainxch.core.data.download.DownloadFileKeyLock
 import zed.rainxch.core.data.local.db.dao.InstalledAppDao
 import zed.rainxch.core.data.network.CoilHttpClientProvider
 import zed.rainxch.core.data.network.DiscoveryAuxClientProvider
@@ -107,6 +108,12 @@ private fun Module.registerSceneAndMediaPolicies() {
     single {
         WriteSubmissionRunner(
             scope = get(),
+        )
+    }
+
+    single {
+        DownloadFileKeyLock(
+            reporter = get(),
         )
     }
 }

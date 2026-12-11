@@ -70,6 +70,10 @@ actual val corePlatformModule =
                 files = get(),
                 tokenStore = get(),
                 digestVerifier = get(),
+                gateway = get(),
+                monotonicClock = get(),
+                diagnosticReporter = get(),
+                fileKeyLock = get(),
             )
         }
 

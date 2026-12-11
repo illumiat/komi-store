@@ -300,6 +300,7 @@ val coreModule =
             DefaultAssetSourceRefetcher(
                 clientProvider = get(),
                 logger = get(),
+                gateway = get(),
             )
         }
 
