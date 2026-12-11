@@ -6,6 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 import zed.rainxch.core.data.diagnostics.AndroidDiagnosticSink
+import zed.rainxch.core.data.download.AndroidDownloadStoragePreflight
+import zed.rainxch.core.data.download.DefaultDownloadTargetResolver
+import zed.rainxch.core.data.download.DownloadStoragePreflight
 import zed.rainxch.core.data.local.data_store.createAnnouncementsDataStore
 import zed.rainxch.core.data.local.data_store.createDataStore
 import zed.rainxch.core.data.local.db.AppDatabase
@@ -49,6 +52,7 @@ import zed.rainxch.core.domain.helpers.BrowserHelper
 import zed.rainxch.core.domain.helpers.ClipboardHelper
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.network.DigestVerifier
+import zed.rainxch.core.domain.network.DownloadTargetResolver
 import zed.rainxch.core.domain.network.Downloader
 import zed.rainxch.core.domain.repository.ExternalInstallerRepository
 import zed.rainxch.core.domain.system.ApkInspector
@@ -65,11 +69,32 @@ import zed.rainxch.core.domain.system.UpdateScheduleManager
 actual val corePlatformModule =
     module {
 
+        single<DownloadTargetResolver> {
+            val files = get<FileLocationsProvider>()
+            DefaultDownloadTargetResolver(
+                defaultDirProvider = { files.appDownloadsDir() },
+            )
+        }
+
+        single<DownloadStoragePreflight> {
+            AndroidDownloadStoragePreflight(
+                context = androidContext(),
+                reporter = get(),
+            )
+        }
+
         single<Downloader> {
             AndroidDownloader(
                 files = get(),
                 tokenStore = get(),
                 digestVerifier = get(),
+                gateway = get(),
+                monotonicClock = get(),
+                diagnosticReporter = get(),
+                fileKeyLock = get(),
+                targetResolver = get(),
+                storagePreflight = get(),
+                atomicFileFinalizer = get(),
             )
         }
 
