@@ -5,17 +5,24 @@ import kotlinx.coroutines.flow.StateFlow
 import zed.rainxch.core.domain.scheduling.DynamicSourceProfile
 import zed.rainxch.core.domain.scheduling.DynamicSourceRegistrationResult
 import zed.rainxch.core.domain.scheduling.FailureCode
+import zed.rainxch.core.domain.scheduling.GatewayStatusObserver
 import zed.rainxch.core.domain.scheduling.GatewayUiStatus
 
 // Narrow Gate 2 admission boundary. Every attempt gets an immediate 1-to-5 mechanical verdict
 // without blocking on capacity; callers release local slots and wake via availabilitySignals.
 @Suppress("TooManyFunctions")
-interface NetworkGateway {
+interface NetworkGateway : GatewayStatusObserver {
     val config: NetworkGatewayConfig
     val maxGlobalConcurrent: Int get() = config.globalMaxConcurrent
     val availabilitySignals: SharedFlow<Unit>
-    val statusFlow: StateFlow<GatewayUiStatus>
+    override val statusFlow: StateFlow<GatewayUiStatus>
     val networkGeneration: Long
+
+    fun currentMonotonicMs(): Long = 0L
+
+    fun githubCredentialGroup(): String = "github-core:anon"
+
+    fun forgejoCredentialGroup(host: String): String = "forgejo:${host.trim().lowercase()}:anon"
 
     suspend fun admit(
         egress: NetworkEgress,
@@ -40,6 +47,8 @@ interface NetworkGateway {
     suspend fun notifyNetworkChanged(reason: String) {
         onNetworkGenerationChanged()
     }
+
+    suspend fun notifyCredentialsChanged() {}
 
     suspend fun resetSoftState()
 

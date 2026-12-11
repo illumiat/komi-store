@@ -24,6 +24,7 @@ import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.scheduling.AuthFreezeController
+import zed.rainxch.core.domain.scheduling.GatewayStatusObserver
 import zed.rainxch.core.domain.scheduling.UpdateTasks
 
 internal fun Module.registerSchedulingGateway() {
@@ -58,6 +59,10 @@ internal fun Module.registerSchedulingGateway() {
             reporter = get(),
             scope = get(),
         )
+    }
+
+    single<GatewayStatusObserver> {
+        get<NetworkGateway>()
     }
 
     single<AuthFreezeController> {
@@ -103,6 +108,7 @@ internal fun Module.registerScheduling() {
             windowFetcher = get(),
             updateStore = get(),
             diagnosticReporter = get(),
+            gateway = get(),
         )
     }
 
