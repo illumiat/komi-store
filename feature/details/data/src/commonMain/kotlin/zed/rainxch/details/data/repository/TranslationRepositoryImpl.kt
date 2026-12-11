@@ -129,7 +129,8 @@ class TranslationRepositoryImpl(
                         .ifBlank { OpenAiCompatibleDefaults.BASE_URL }
                 val model = tweaksRepository.getOpenAiModel().first()
                 val prompt = tweaksRepository.getOpenAiPrompt().first()
-                "$baseUrl|$model|${prompt.hashCode()}"
+                val allowInsecureHttp = tweaksRepository.getAllowInsecureHttp().first()
+                "$baseUrl|$model|${prompt.hashCode()}|$allowInsecureHttp"
             }
 
             else -> {
@@ -313,6 +314,7 @@ class TranslationRepositoryImpl(
                     model = tweaksRepository.getOpenAiModel().first(),
                     apiKey = tweaksRepository.getOpenAiApiKey().first().takeIf { it.isNotBlank() },
                     promptTemplate = tweaksRepository.getOpenAiPrompt().first(),
+                    allowInsecureHttp = tweaksRepository.getAllowInsecureHttp().first(),
                 )
             }
 
