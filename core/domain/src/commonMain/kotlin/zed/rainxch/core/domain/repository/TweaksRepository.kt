@@ -250,7 +250,15 @@ interface TweaksRepository {
     suspend fun addCustomForgeHost(host: String)
 
     suspend fun removeCustomForgeHost(host: String)
+
+    fun getMaxConcurrentRequests(): Flow<Int>
+
+    suspend fun setMaxConcurrentRequests(count: Int)
 }
 
 // Matches WindowManager.LayoutParams.preferredDisplayModeId: 0 leaves the system in charge.
 const val SYSTEM_DEFAULT_DISPLAY_MODE_ID = 0
+
+const val MIN_MAX_CONCURRENT_REQUESTS = 1
+const val DEFAULT_MAX_CONCURRENT_REQUESTS = 12
+const val MAX_MAX_CONCURRENT_REQUESTS = 32

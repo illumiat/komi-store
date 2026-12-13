@@ -224,12 +224,60 @@ class TweaksAndMirrorControlTest {
         return store
     }
 
+    @Test
+    fun tweaks_max_concurrent_requests_action_clamps_and_persists_to_repository() {
+        runBlocking {
+            val flow = MutableStateFlow(12)
+            val savedValues = mutableListOf<Int>()
+            val baseTweaks = lenientStub(TweaksRepository::class.java)
+            val fakeTweaks =
+                object : TweaksRepository by baseTweaks {
+                    override fun getMaxConcurrentRequests(): Flow<Int> = flow
+
+                    override suspend fun setMaxConcurrentRequests(count: Int) {
+                        savedValues += count
+                        flow.value = count
+                    }
+                }
+            val vm =
+                createTweaksViewModel(
+                    proxyTester = lenientStub(ProxyTester::class.java),
+                    updateTasks = lenientStub(UpdateTasks::class.java),
+                    tweaksRepository = fakeTweaks,
+                )
+            val store = attachToStore(vm)
+            val collector = launch { vm.state.collect {} }
+            try {
+                withTimeout(3_000L) {
+                    while (vm.state.value.maxConcurrentRequests != 12) delay(10L)
+                }
+                vm.onAction(TweaksAction.OnMaxConcurrentRequestsChanged(24))
+                withTimeout(3_000L) {
+                    while (savedValues.size < 1 || vm.state.value.maxConcurrentRequests != 24) delay(10L)
+                }
+                assertEquals(24, vm.state.value.maxConcurrentRequests)
+
+                vm.onAction(TweaksAction.OnMaxConcurrentRequestsChanged(0))
+                vm.onAction(TweaksAction.OnMaxConcurrentRequestsChanged(64))
+                withTimeout(3_000L) {
+                    while (savedValues.size < 3 || vm.state.value.maxConcurrentRequests != 32) delay(10L)
+                }
+                assertEquals(listOf(24, 1, 32), savedValues)
+                assertEquals(32, vm.state.value.maxConcurrentRequests)
+            } finally {
+                collector.cancel()
+                store.clear()
+            }
+        }
+    }
+
     private fun createTweaksViewModel(
         proxyTester: ProxyTester,
         updateTasks: UpdateTasks,
+        tweaksRepository: TweaksRepository = lenientStub(TweaksRepository::class.java),
     ): TweaksViewModel =
         TweaksViewModel(
-            tweaksRepository = lenientStub(TweaksRepository::class.java),
+            tweaksRepository = tweaksRepository,
             translationModelCatalog = lenientStub(TranslationModelCatalog::class.java),
             externalInstallerRepository = lenientStub(ExternalInstallerRepository::class.java),
             appVersionInfo = lenientStub(AppVersionInfo::class.java),

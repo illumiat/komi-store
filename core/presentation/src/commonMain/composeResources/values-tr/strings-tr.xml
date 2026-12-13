@@ -1653,6 +1653,9 @@
     <!-- Details content deferred until asked -->
     <string name="tweaks_detail_auto_load_sections_title">README ve sürüm notları</string>
     <string name="tweaks_detail_auto_load_sections_description">Ayrıntı sayfası açıldığında otomatik yüklenir. Kapalıyken yalnızca İçeriği yükle düğmesine basınca getirilip ayrıştırılır.</string>
+    <string name="tweaks_connection_max_channels_title">Maks. eşzamanlı ağ kanalı</string>
+    <string name="tweaks_connection_max_channels_description">Uygulama genelinde aynı anda izin verilen en fazla ağ isteği sayısı (1-32). Yüksek değerler paralel yüklemeyi hızlandırır; düşük değerler hız sınırını hafifletir.</string>
+    <string name="tweaks_connection_max_channels_value">%1$d kanal</string>
     <string name="details_sections_deferred_title">README ve sürüm notları</string>
     <string name="details_sections_deferred_body">Henüz yüklenmedi. İçeriği yükle, bu depo için bunları getirip gösterir.</string>
     <string name="details_sections_deferred_load">İçeriği yükle</string>

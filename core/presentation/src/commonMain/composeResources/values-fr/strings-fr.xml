@@ -1622,6 +1622,9 @@
     <!-- Details content deferred until asked -->
     <string name="tweaks_detail_auto_load_sections_title">README et notes de version</string>
     <string name="tweaks_detail_auto_load_sections_description">Chargés automatiquement à l’ouverture d’une page de détails. Désactivé, ils sont récupérés et analysés seulement après Charger le contenu.</string>
+    <string name="tweaks_connection_max_channels_title">Canaux réseau simultanés max</string>
+    <string name="tweaks_connection_max_channels_description">Nombre maximal de requêtes réseau simultanées dans l’application (1-32). Plus élevé accélère les chargements parallèles ; plus bas réduit la limitation.</string>
+    <string name="tweaks_connection_max_channels_value">%1$d canaux</string>
     <string name="details_sections_deferred_title">README et notes de version</string>
     <string name="details_sections_deferred_body">Pas encore chargés. Charger le contenu les récupère et les affiche pour ce dépôt.</string>
     <string name="details_sections_deferred_load">Charger le contenu</string>

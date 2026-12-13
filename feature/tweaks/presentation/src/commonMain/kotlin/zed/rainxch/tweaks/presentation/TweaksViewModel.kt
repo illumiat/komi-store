@@ -126,6 +126,7 @@ class TweaksViewModel(
                     loadHideSeenEnabled()
                     loadScrollbarEnabled()
                     loadDetailAutoLoadSections()
+                    loadMaxConcurrentRequests()
                     loadContentWidth()
                     loadDisplayModeId()
                     loadTranslationSettings()
@@ -502,6 +503,16 @@ class TweaksViewModel(
         }
     }
 
+    private fun loadMaxConcurrentRequests() {
+        viewModelScope.launch {
+            tweaksRepository.getMaxConcurrentRequests().collect { count ->
+                _state.update {
+                    it.copy(maxConcurrentRequests = count)
+                }
+            }
+        }
+    }
+
     private fun loadContentWidth() {
         viewModelScope.launch {
             tweaksRepository.getContentWidth().collect { width ->
@@ -726,6 +737,18 @@ class TweaksViewModel(
             is TweaksAction.OnDetailAutoLoadSectionsToggled -> {
                 viewModelScope.launch {
                     tweaksRepository.setDetailAutoLoadSections(action.enabled)
+                }
+            }
+
+            is TweaksAction.OnMaxConcurrentRequestsChanged -> {
+                val clamped =
+                    action.count.coerceIn(
+                        zed.rainxch.core.domain.repository.MIN_MAX_CONCURRENT_REQUESTS,
+                        zed.rainxch.core.domain.repository.MAX_MAX_CONCURRENT_REQUESTS,
+                    )
+                _state.update { it.copy(maxConcurrentRequests = clamped) }
+                viewModelScope.launch {
+                    tweaksRepository.setMaxConcurrentRequests(clamped)
                 }
             }
 

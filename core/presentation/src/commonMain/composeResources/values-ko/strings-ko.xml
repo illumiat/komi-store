@@ -1639,6 +1639,9 @@
     <!-- Details content deferred until asked -->
     <string name="tweaks_detail_auto_load_sections_title">README와 릴리스 노트</string>
     <string name="tweaks_detail_auto_load_sections_description">세부 정보 페이지를 열면 자동으로 불러옵니다. 끄면 콘텐츠 불러오기를 누른 뒤에만 가져와 분석합니다.</string>
+    <string name="tweaks_connection_max_channels_title">최대 동시 네트워크 채널</string>
+    <string name="tweaks_connection_max_channels_description">앱 전체에서 동시에 허용되는 최대 네트워크 요청 수(1-32). 높일수록 병렬 로드가 빨라지고, 낮출수록 속도 제한 부담이 줄어듭니다.</string>
+    <string name="tweaks_connection_max_channels_value">%1$d 채널</string>
     <string name="details_sections_deferred_title">README와 릴리스 노트</string>
     <string name="details_sections_deferred_body">아직 불러오지 않았습니다. 콘텐츠 불러오기를 누르면 이 저장소의 내용을 가져와 보여 줍니다.</string>
     <string name="details_sections_deferred_load">콘텐츠 불러오기</string>

@@ -39,6 +39,9 @@ import zed.rainxch.core.domain.model.settings.AppLanguages
 import zed.rainxch.core.domain.model.settings.OpenAiCompatibleDefaults
 import zed.rainxch.core.domain.model.settings.OpenAiTranslationPrompt
 import zed.rainxch.core.domain.model.settings.TranslationProvider
+import zed.rainxch.core.domain.repository.DEFAULT_MAX_CONCURRENT_REQUESTS
+import zed.rainxch.core.domain.repository.MAX_MAX_CONCURRENT_REQUESTS
+import zed.rainxch.core.domain.repository.MIN_MAX_CONCURRENT_REQUESTS
 import zed.rainxch.core.domain.repository.SYSTEM_DEFAULT_DISPLAY_MODE_ID
 import zed.rainxch.core.domain.repository.TweaksRepository
 
@@ -669,6 +672,19 @@ class TweaksRepositoryImpl(
         }
     }
 
+    override fun getMaxConcurrentRequests(): Flow<Int> =
+        gatedGetFlow(K_MAX_CONCURRENT_REQUESTS, DEFAULT_MAX_CONCURRENT_REQUESTS).map { count ->
+            count.coerceIn(MIN_MAX_CONCURRENT_REQUESTS, MAX_MAX_CONCURRENT_REQUESTS)
+        }
+
+    override suspend fun setMaxConcurrentRequests(count: Int) {
+        migrationDeferred.await()
+        ksafe.safePut(
+            K_MAX_CONCURRENT_REQUESTS,
+            count.coerceIn(MIN_MAX_CONCURRENT_REQUESTS, MAX_MAX_CONCURRENT_REQUESTS),
+        )
+    }
+
     companion object {
         private const val DEFAULT_UPDATE_CHECK_INTERVAL_HOURS = 12L
         private const val MIGRATION_MARKER = "__migrated_from_datastore_v1__"
@@ -735,5 +751,6 @@ class TweaksRepositoryImpl(
         private const val K_FAVOURITES_SORT_RULE = "favourites_sort_rule"
         private const val K_CONTENT_WIDTH = "content_width"
         private const val K_CUSTOM_FORGE_HOSTS = "custom_forge_hosts"
+        private const val K_MAX_CONCURRENT_REQUESTS = "max_concurrent_requests"
     }
 }

@@ -1703,6 +1703,9 @@
     <!-- Details content deferred until asked -->
     <string name="tweaks_detail_auto_load_sections_title">README وملاحظات الإصدار</string>
     <string name="tweaks_detail_auto_load_sections_description">تُحمَّل تلقائيًا عند فتح صفحة التفاصيل. عند الإيقاف تُجلب وتُحلَّل فقط بعد النقر على تحميل المحتوى.</string>
+    <string name="tweaks_connection_max_channels_title">الحد الأقصى لقنوات الشبكة المتزامنة</string>
+    <string name="tweaks_connection_max_channels_description">الحد الأقصى لطلبات الشبكة المتزامنة عبر التطبيق (1-32). القيم الأعلى تسرّع التحميل المتوازي، والأقل تخفف حدود المعدل.</string>
+    <string name="tweaks_connection_max_channels_value">%1$d قنوات</string>
     <string name="details_sections_deferred_title">README وملاحظات الإصدار</string>
     <string name="details_sections_deferred_body">لم يتم تحميلها بعد. تحميل المحتوى يجلبها ويعرضها لهذا المستودع.</string>
     <string name="details_sections_deferred_load">تحميل المحتوى</string>

@@ -25,6 +25,7 @@ import zed.rainxch.core.domain.model.settings.OpenAiTranslationPrompt
 import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.core.domain.model.settings.TranslationProvider
+import zed.rainxch.core.domain.repository.DEFAULT_MAX_CONCURRENT_REQUESTS
 import zed.rainxch.core.domain.repository.SYSTEM_DEFAULT_DISPLAY_MODE_ID
 import zed.rainxch.tweaks.presentation.components.desktop.DesktopSection
 import zed.rainxch.tweaks.presentation.model.LanguagePickerOption
@@ -63,6 +64,7 @@ data class TweaksState(
     val isHideSeenEnabled: Boolean = false,
     val isScrollbarEnabled: Boolean = false,
     val isDetailAutoLoadSectionsEnabled: Boolean = true,
+    val maxConcurrentRequests: Int = DEFAULT_MAX_CONCURRENT_REQUESTS,
     val contentWidth: ContentWidth = ContentWidth.COMPACT,
     val displayModeId: Int = SYSTEM_DEFAULT_DISPLAY_MODE_ID,
     val translationProvider: TranslationProvider = TranslationProvider.Default,

@@ -1656,6 +1656,9 @@
     <!-- Details content deferred until asked -->
     <string name="tweaks_detail_auto_load_sections_title">README e note di aggiornamento</string>
     <string name="tweaks_detail_auto_load_sections_description">Caricati automaticamente quando si apre una pagina dei dettagli. Se disattivato, vengono scaricati e analizzati solo dopo Carica contenuti.</string>
+    <string name="tweaks_connection_max_channels_title">Canali di rete simultanei massimi</string>
+    <string name="tweaks_connection_max_channels_description">Numero massimo di richieste di rete simultanee nell’app (1-32). Valori più alti velocizzano i caricamenti paralleli; valori più bassi riducono i limiti.</string>
+    <string name="tweaks_connection_max_channels_value">%1$d canali</string>
     <string name="details_sections_deferred_title">README e note di aggiornamento</string>
     <string name="details_sections_deferred_body">Non ancora caricati. Carica contenuti li scarica e li mostra per questo repository.</string>
     <string name="details_sections_deferred_load">Carica contenuti</string>

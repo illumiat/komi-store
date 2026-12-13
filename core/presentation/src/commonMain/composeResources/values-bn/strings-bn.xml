@@ -1642,6 +1642,9 @@
     <!-- Details content deferred until asked -->
     <string name="tweaks_detail_auto_load_sections_title">README ও রিলিজ নোট</string>
     <string name="tweaks_detail_auto_load_sections_description">বিস্তারিত পৃষ্ঠা খোলার সময় স্বয়ংক্রিয়ভাবে লোড হয়। বন্ধ থাকলে কনটেন্ট লোড করুন চাপার পরেই এগুলো আনা ও বিশ্লেষণ করা হয়।</string>
+    <string name="tweaks_connection_max_channels_title">সর্বোচ্চ সমকালীন নেটওয়ার্ক চ্যানেল</string>
+    <string name="tweaks_connection_max_channels_description">অ্যাপজুড়ে একসাথে সর্বোচ্চ নেটওয়ার্ক অনুরোধের সংখ্যা (1-32)। বেশি হলে সমান্তরাল লোড দ্রুত হয়; কম হলে রেট লিমিট চাপ কমে।</string>
+    <string name="tweaks_connection_max_channels_value">%1$d চ্যানেল</string>
     <string name="details_sections_deferred_title">README ও রিলিজ নোট</string>
     <string name="details_sections_deferred_body">এখনও লোড হয়নি। কনটেন্ট লোড করুন এই রিপোজিটরির জন্য এনে দেখাবে।</string>
     <string name="details_sections_deferred_load">কনটেন্ট লোড করুন</string>

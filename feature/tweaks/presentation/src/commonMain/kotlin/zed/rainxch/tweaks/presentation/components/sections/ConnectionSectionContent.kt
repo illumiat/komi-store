@@ -1,27 +1,37 @@
 package zed.rainxch.tweaks.presentation.components.sections
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.settings.ProxyScope
+import zed.rainxch.core.domain.repository.MAX_MAX_CONCURRENT_REQUESTS
+import zed.rainxch.core.domain.repository.MIN_MAX_CONCURRENT_REQUESTS
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiSegmented
 import zed.rainxch.core.presentation.components.buttons.KomiSegmentedItem
+import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.inputs.KomiSwitch
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
+import zed.rainxch.core.presentation.components.text.KomiText
+import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.proxy_host
 import zed.rainxch.githubstore.core.presentation.res.proxy_password
@@ -30,6 +40,9 @@ import zed.rainxch.githubstore.core.presentation.res.proxy_save
 import zed.rainxch.githubstore.core.presentation.res.proxy_username
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_custom
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_main_section
+import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_max_channels_description
+import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_max_channels_title
+import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_max_channels_value
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_mode_http
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_mode_no_proxy
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_mode_socks
@@ -64,13 +77,16 @@ fun connectionSectionContent(
         SettingsRow(
             title = stringResource(Res.string.tweaks_detail_auto_load_sections_title),
             subtitle = stringResource(Res.string.tweaks_detail_auto_load_sections_description),
-            last = true,
             trailing = {
                 KomiSwitch(
                     checked = state.isDetailAutoLoadSectionsEnabled,
                     onCheckedChange = { onAction(TweaksAction.OnDetailAutoLoadSectionsToggled(it)) },
                 )
             },
+        )
+        MaxConcurrentRequestsRow(
+            count = state.maxConcurrentRequests,
+            onSelect = { onAction(TweaksAction.OnMaxConcurrentRequestsChanged(it)) },
         )
     }
 
@@ -276,4 +292,63 @@ private fun ProxyFields(
         password = true,
         keyboardType = KeyboardType.Password,
     )
+}
+
+private val MAX_CHANNEL_PRESETS = listOf(4, 8, 12, 16, 24, 32)
+
+@Composable
+private fun MaxConcurrentRequestsRow(
+    count: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val clamped = count.coerceIn(MIN_MAX_CONCURRENT_REQUESTS, MAX_MAX_CONCURRENT_REQUESTS)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SettingsRow(
+            title = stringResource(Res.string.tweaks_connection_max_channels_title),
+            subtitle = stringResource(Res.string.tweaks_connection_max_channels_description),
+            last = true,
+            trailing = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    KomiButton(
+                        onClick = { onSelect(clamped - 1) },
+                        label = "-",
+                        variant = KomiButtonVariant.Outline,
+                        size = KomiButtonSize.Sm,
+                        enabled = clamped > MIN_MAX_CONCURRENT_REQUESTS,
+                    )
+                    KomiText(
+                        text = stringResource(Res.string.tweaks_connection_max_channels_value, clamped),
+                        role = KomiTextRole.Label,
+                        color = LocalPersonality.current.colors.onSurface,
+                    )
+                    KomiButton(
+                        onClick = { onSelect(clamped + 1) },
+                        label = "+",
+                        variant = KomiButtonVariant.Outline,
+                        size = KomiButtonSize.Sm,
+                        enabled = clamped < MAX_MAX_CONCURRENT_REQUESTS,
+                    )
+                }
+            },
+        )
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(start = 15.dp, end = 15.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MAX_CHANNEL_PRESETS.forEach { preset ->
+                KomiChip(
+                    label = preset.toString(),
+                    selected = clamped == preset,
+                    onClick = { onSelect(preset) },
+                )
+            }
+        }
+    }
 }

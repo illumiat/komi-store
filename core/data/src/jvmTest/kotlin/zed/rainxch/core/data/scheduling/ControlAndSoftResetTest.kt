@@ -14,6 +14,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.koin.core.qualifier.named
@@ -30,6 +31,7 @@ import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.repository.HostTokenRepository
 import zed.rainxch.core.domain.repository.ProxyRepository
+import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.scheduling.FailureCode
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import java.nio.file.Files
@@ -247,6 +249,102 @@ class ControlAndSoftResetTest {
         } finally {
             app.close()
             tempDir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun tweaks_max_concurrent_requests_persists_clamped_range_and_hot_updates_gateway_and_pool_ledger() =
+        runBlocking {
+            val tempDir = Files.createTempDirectory("tweaks-max-channels-test")
+            val prefs = KSafe(fileName = "prefs_test", baseDir = tempDir.toFile())
+            val tokens = KSafe(fileName = "tokens_test", baseDir = tempDir.toFile())
+            val app =
+                koinApplication {
+                    modules(
+                        module {
+                            single(named("prefs")) { prefs }
+                            single(named("tokens")) { tokens }
+                            single<DataStore<Preferences>> { InMemoryPreferencesDataStore() }
+                            single<MonotonicClock> { FakeMonotonicClock() }
+                            single<DiagnosticReporter> { NoOpDiagnosticReporter }
+                        },
+                        coreModule,
+                        networkModule,
+                    )
+                }
+            try {
+                val tweaks = app.koin.get<TweaksRepository>()
+                val gateway = app.koin.get<NetworkGateway>()
+                assertEquals(12, tweaks.getMaxConcurrentRequests().first())
+
+                tweaks.setMaxConcurrentRequests(0)
+                assertEquals(1, tweaks.getMaxConcurrentRequests().first())
+                awaitGatewayMaxConcurrent(gateway, 1)
+
+                tweaks.setMaxConcurrentRequests(99)
+                assertEquals(32, tweaks.getMaxConcurrentRequests().first())
+                awaitGatewayMaxConcurrent(gateway, 32)
+                assertEquals(32, gateway.config.trafficClassMaxConcurrent)
+
+                tweaks.setMaxConcurrentRequests(2)
+                awaitGatewayMaxConcurrent(gateway, 2)
+                verifyPoolLedgerExpandsOnHotUpdate(tweaks, gateway)
+            } finally {
+                app.close()
+                tempDir.toFile().deleteRecursively()
+            }
+        }
+
+    private suspend fun awaitGatewayMaxConcurrent(
+        gateway: NetworkGateway,
+        expected: Int,
+    ) {
+        withTimeout(3_000L) {
+            while (gateway.maxGlobalConcurrent != expected) {
+                delay(10L)
+            }
+        }
+        assertEquals(expected, gateway.maxGlobalConcurrent)
+    }
+
+    private suspend fun verifyPoolLedgerExpandsOnHotUpdate(
+        tweaks: TweaksRepository,
+        gateway: NetworkGateway,
+    ) {
+        val leases =
+            (1..2).map { index ->
+                val egress =
+                    NetworkEgress(
+                        host = "cap-host-$index.example",
+                        credentialGroup = "cg:$index",
+                        trafficClass = NetworkTrafficClass.InteractiveUi,
+                        source = NetworkSource.Details,
+                        sourceKey = "cap-host-$index.example",
+                    )
+                val ctx = NetworkAttemptContext(operationId = "cap-$index", owner = "test", demand = TaskDemand.ForegroundNeeded)
+                assertIs<NetworkGateway.Admission.Grant>(gateway.admit(egress, ctx)).lease
+            }
+        try {
+            val thirdEgress =
+                NetworkEgress(
+                    host = "cap-host-3.example",
+                    credentialGroup = "cg:3",
+                    trafficClass = NetworkTrafficClass.InteractiveUi,
+                    source = NetworkSource.Details,
+                    sourceKey = "cap-host-3.example",
+                )
+            val thirdCtx = NetworkAttemptContext(operationId = "cap-3", owner = "test", demand = TaskDemand.ForegroundNeeded)
+            assertIs<NetworkGateway.Admission.WaitSignal>(
+                gateway.admit(thirdEgress, thirdCtx),
+                "Third concurrent channel must wait when globalMaxConcurrent=2",
+            )
+
+            tweaks.setMaxConcurrentRequests(4)
+            awaitGatewayMaxConcurrent(gateway, 4)
+            val thirdGrant = assertIs<NetworkGateway.Admission.Grant>(gateway.admit(thirdEgress, thirdCtx))
+            gateway.release(thirdGrant.lease)
+        } finally {
+            leases.forEach { gateway.release(it) }
         }
     }
 

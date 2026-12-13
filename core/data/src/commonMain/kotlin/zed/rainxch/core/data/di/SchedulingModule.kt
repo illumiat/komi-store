@@ -1,6 +1,9 @@
 package zed.rainxch.core.data.di
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.koin.core.module.Module
 import zed.rainxch.core.data.download.AtomicFileFinalizer
 import zed.rainxch.core.data.download.DownloadFileKeyLock
@@ -19,6 +22,7 @@ import zed.rainxch.core.data.scheduling.EgressCooldownSource
 import zed.rainxch.core.data.scheduling.GatewayAuthFreezeController
 import zed.rainxch.core.data.scheduling.GatewayWindowFetcher
 import zed.rainxch.core.data.scheduling.NetworkGateway
+import zed.rainxch.core.data.scheduling.NetworkGatewayConfig
 import zed.rainxch.core.data.scheduling.PackageTarget
 import zed.rainxch.core.data.scheduling.UpdateEgress
 import zed.rainxch.core.data.scheduling.UpdateTasksImpl
@@ -27,6 +31,7 @@ import zed.rainxch.core.data.update.UpdateStore
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
+import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.scheduling.AuthFreezeController
 import zed.rainxch.core.domain.scheduling.GatewayStatusObserver
 import zed.rainxch.core.domain.scheduling.SceneRegistry
@@ -59,12 +64,17 @@ internal fun Module.registerSchedulingGateway() {
     }
 
     single<NetworkGateway> {
-        DefaultNetworkGateway(
-            cooldownSource = get(),
-            monotonicClock = get(),
-            reporter = get(),
-            scope = get(),
-        )
+        val appScope = get<CoroutineScope>()
+        val tweaksRepository = get<TweaksRepository>()
+        val gateway =
+            DefaultNetworkGateway(
+                cooldownSource = get(),
+                monotonicClock = get(),
+                reporter = get(),
+                scope = appScope,
+            )
+        bindMaxConcurrentSetting(gateway, tweaksRepository, appScope)
+        gateway
     }
 
     single<GatewayStatusObserver> {
@@ -91,6 +101,27 @@ internal fun Module.registerSchedulingGateway() {
     }
 
     registerSceneAndMediaPolicies()
+}
+
+// Mirrors the user's max concurrent channel setting (1..32) into the live gateway; per-source caps stay
+// independent so extra channels backfill other sources instead of piling onto one host.
+private fun bindMaxConcurrentSetting(
+    gateway: NetworkGateway,
+    tweaksRepository: TweaksRepository,
+    appScope: CoroutineScope,
+) {
+    appScope.launch {
+        tweaksRepository
+            .getMaxConcurrentRequests()
+            .distinctUntilChanged()
+            .collect { cap ->
+                val clamped = cap.coerceIn(1, NetworkGatewayConfig.MAX_GLOBAL_CONCURRENCY_CAP)
+                val current = gateway.config
+                if (current.globalMaxConcurrent != clamped || current.trafficClassMaxConcurrent != clamped) {
+                    gateway.updateConfig(current.copy(globalMaxConcurrent = clamped, trafficClassMaxConcurrent = clamped))
+                }
+            }
+    }
 }
 
 private fun Module.registerSceneAndMediaPolicies() {
