@@ -69,7 +69,7 @@ class FeedRepositoryImpl(
                     source = NetworkSource.Browse,
                     trafficClass = NetworkTrafficClass.InteractiveUi,
                     demand = TaskDemand.ForegroundNeeded,
-                    userInitiated = forceRefresh,
+                    userInitiated = forceRefresh || page == 1,
                 ) {
                     backendApiClient.getFeed(slug, page)
                 }.fold(

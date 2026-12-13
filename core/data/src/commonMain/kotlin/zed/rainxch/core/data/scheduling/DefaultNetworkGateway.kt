@@ -167,7 +167,7 @@ internal class DefaultNetworkGateway(
                 return@withLock refusal
             }
             if (egress.trafficClass == NetworkTrafficClass.AuthControl) {
-                val decision = ledger.reserveControlPool(egress, context, currentConfig, holderJob, ::recoverLeakedLease)
+                val decision = ledger.reserveControlPool(egress, context, currentConfig, holderJob, ::onLeaseHolderCompleted)
                 val severity = if (decision is NetworkGateway.Admission.Grant) DiagnosticSeverity.INFO else DiagnosticSeverity.WARN
                 emitAdmission(egress, context, currentConfig, POOL_CONTROL, decision, severity)
                 return@withLock decision
@@ -338,7 +338,7 @@ internal class DefaultNetworkGateway(
         val gateRequest =
             ChannelGate.AdmitRequest(
                 host = egress.host,
-                baseCap = currentConfig.hostCap(egress.host),
+                baseCap = currentConfig.effectiveHostCap(egress.host, egress.trafficClass),
                 nowMs = nowMs,
                 userInitiated = canBreakHost,
                 demand = context.demand,
@@ -389,11 +389,14 @@ internal class DefaultNetworkGateway(
     ): NetworkGateway.Admission {
         val pool = GatewayPoolLedger.resolvePool(egress.trafficClass, context.demand)
         val dynamicProfile = dynamicRegistry.profileForSourceKey(egress.sourceKey)
-        val declaredSourceCap = dynamicProfile?.maxConcurrent ?: currentConfig.sourceKeyCap(egress.sourceKey)
+        val declaredSourceCap =
+            dynamicProfile?.maxConcurrent
+                ?: currentConfig.effectiveSourceKeyCap(egress.sourceKey, egress.host, egress.trafficClass)
         val effectiveSourceCap = minOf(declaredSourceCap, allow.effectiveHostCap)
         val windowKey = dynamicProfile?.sourceKey ?: egress.credentialGroup
         val requestsPerWindow = dynamicProfile?.requestsPerWindow ?: currentConfig.requestsPerWindow
         val requestWindowMs = dynamicProfile?.requestWindowMs ?: currentConfig.requestWindowMs
+        val enforceRequestWindow = pool != DataPoolKind.MediaProbe
 
         val blocked =
             ledger.checkDataCapacity(
@@ -405,32 +408,28 @@ internal class DefaultNetworkGateway(
                 channelGate = channelGate,
             )
         if (blocked != null) {
-            val deferMs = ledger.peekRequestWindowDeferUntil(windowKey, nowMs, requestsPerWindow, requestWindowMs)
-            val refusal =
-                if (deferMs != null) {
-                    NetworkGateway.Admission.DeferUntil(monotonicAtMs = deferMs, reason = "requestWindow")
-                } else {
-                    NetworkGateway.Admission.WaitSignal(blocked.wireName, "${blocked.wireName}:${blocked.active}/${blocked.cap}")
-                }
+            val deferMs =
+                if (enforceRequestWindow) ledger.peekRequestWindowDeferUntil(windowKey, nowMs, requestsPerWindow, requestWindowMs) else null
+            val refusal = blocked.toRefusal(deferMs)
             emitAdmission(egress, context, currentConfig, pool.wireName, refusal, DiagnosticSeverity.WARN, allow.state.wireName)
             return refusal
         }
         val reservation =
             ledger.reserveDataBucketsAndWindow(
                 GatewayBucketLedger.DataReserveRequest(
-                    egress = egress,
-                    pool = pool,
-                    context = context,
-                    windowKey = windowKey,
-                    requestsPerWindow = requestsPerWindow,
-                    requestWindowMs = requestWindowMs,
-                    nowMs = nowMs,
-                    holderJob = holderJob,
-                    onLeak = ::recoverLeakedLease,
+                    egress,
+                    pool,
+                    context,
+                    windowKey,
+                    requestsPerWindow,
+                    requestWindowMs,
+                    nowMs,
+                    holderJob,
+                    ::onLeaseHolderCompleted,
+                    enforceRequestWindow,
                 ),
             )
-        val severity =
-            if (reservation.admission is NetworkGateway.Admission.Grant) DiagnosticSeverity.INFO else DiagnosticSeverity.WARN
+        val severity = if (reservation.admission is NetworkGateway.Admission.Grant) DiagnosticSeverity.INFO else DiagnosticSeverity.WARN
         emitAdmission(
             egress,
             context,
@@ -439,7 +438,7 @@ internal class DefaultNetworkGateway(
             reservation.admission,
             severity,
             allow.state.wireName,
-            rolledBack = reservation.rolledBack,
+            reservation.rolledBack,
         )
         return reservation.admission
     }
@@ -551,30 +550,39 @@ internal class DefaultNetworkGateway(
         }
     }
 
-    private fun recoverLeakedLease(leaseId: Long) {
+    private fun onLeaseHolderCompleted(
+        leaseId: Long,
+        cause: Throwable?,
+    ) {
         if (mutex.tryLock()) {
             try {
-                recoverLeakedLeaseLocked(leaseId)
+                onLeaseHolderCompletedLocked(leaseId, cause)
             } finally {
                 mutex.unlock()
             }
             return
         }
-        scope?.launch { withContext(NonCancellable) { mutex.withLock { recoverLeakedLeaseLocked(leaseId) } } }
+        scope?.launch { withContext(NonCancellable) { mutex.withLock { onLeaseHolderCompletedLocked(leaseId, cause) } } }
     }
 
-    private fun recoverLeakedLeaseLocked(leaseId: Long) {
+    private fun onLeaseHolderCompletedLocked(
+        leaseId: Long,
+        cause: Throwable?,
+    ) {
         val record = ledger.releaseLease(leaseId, disposeHandle = false) ?: return
-        NetworkGatewayDiagnostics.reportFallback(
-            reporter = reporter,
-            fallbackKind = "LeaseLeakRecovered",
-            severity = DiagnosticSeverity.ERROR,
-            host = record.host,
-            operationId = record.operationId,
-            parentOperationId = record.parentOperationId,
-            stage = "network-lease",
-            extraData = mapOf("leaseId" to leaseId.toString()),
-        )
+        // Media leases settle on response-stream completion, which can trail the holder by a dispatch.
+        if (cause !is CancellationException && record.pool != DataPoolKind.MediaProbe) {
+            NetworkGatewayDiagnostics.reportFallback(
+                reporter = reporter,
+                fallbackKind = "LeaseLeakRecovered",
+                severity = DiagnosticSeverity.ERROR,
+                host = record.host,
+                operationId = record.operationId,
+                parentOperationId = record.parentOperationId,
+                stage = "network-lease",
+                extraData = mapOf("leaseId" to leaseId.toString()),
+            )
+        }
         signalAvailability()
     }
 
@@ -747,6 +755,7 @@ internal class DefaultNetworkGateway(
         channelState: String? = null,
         rolledBack: Boolean = false,
     ) {
+        if (admission is NetworkGateway.Admission.WaitSignal) return
         val active = if (pool == POOL_CONTROL) ledger.activeControlCount else ledger.activeGlobalCount()
         val cap = if (pool == POOL_CONTROL) config.controlPoolMaxConcurrent else config.globalMaxConcurrent
         NetworkGatewayDiagnostics.reportAdmission(

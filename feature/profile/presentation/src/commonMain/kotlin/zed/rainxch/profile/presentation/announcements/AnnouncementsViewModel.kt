@@ -6,6 +6,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +41,7 @@ class AnnouncementsViewModel(
     private val _isRefreshing = MutableStateFlow(false)
     private val _expandedIds = MutableStateFlow<Set<String>>(emptySet())
     private var refreshJob: Job? = null
+    private var refreshWaitingDelay = false
 
     val state: StateFlow<AnnouncementsState> =
         combine(
@@ -73,7 +75,7 @@ class AnnouncementsViewModel(
             )
 
     init {
-        startRefresh(showIndicator = false)
+        startRefresh(showIndicator = false, initialDelayMs = STARTUP_REFRESH_DELAY_MS)
     }
 
     fun onAction(action: AnnouncementsAction) {
@@ -91,21 +93,33 @@ class AnnouncementsViewModel(
     }
 
     private fun refresh() {
-        startRefresh(showIndicator = true)
+        startRefresh(showIndicator = true, initialDelayMs = 0L)
     }
 
-    private fun startRefresh(showIndicator: Boolean) {
+    private fun startRefresh(
+        showIndicator: Boolean,
+        initialDelayMs: Long = 0L,
+    ) {
         val active = refreshJob
         if (active?.isActive == true) {
-            if (showIndicator) {
-                _isRefreshing.value = true
+            if (showIndicator && refreshWaitingDelay) {
+                active.cancel()
+            } else {
+                if (showIndicator) {
+                    _isRefreshing.value = true
+                }
+                return
             }
-            return
         }
         refreshJob =
             viewModelScope.launch {
                 if (showIndicator) _isRefreshing.value = true
                 try {
+                    if (initialDelayMs > 0L) {
+                        refreshWaitingDelay = true
+                        delay(initialDelayMs)
+                        refreshWaitingDelay = false
+                    }
                     repository.refresh()
                 } catch (e: CancellationException) {
                     throw e
@@ -113,6 +127,7 @@ class AnnouncementsViewModel(
                     val label = if (showIndicator) "Manual" else "Initial"
                     logger.error("${t.message} - $label announcements refresh failed")
                 } finally {
+                    refreshWaitingDelay = false
                     _isRefreshing.value = false
                 }
             }
@@ -202,5 +217,9 @@ class AnnouncementsViewModel(
                 logger.error("${t.message} - Failed to toggle mute for $category")
             }
         }
+    }
+
+    private companion object {
+        const val STARTUP_REFRESH_DELAY_MS = 2_500L
     }
 }

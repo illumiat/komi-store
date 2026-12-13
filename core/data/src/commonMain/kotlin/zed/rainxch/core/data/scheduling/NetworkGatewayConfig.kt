@@ -71,6 +71,7 @@ data class NetworkGatewayConfig(
         const val DEFAULT_CONTROL_POOL_MAX = 2
         const val DEFAULT_GLOBAL_MAX = 12
         const val DEFAULT_HOST_MAX = 4
+        const val DEFAULT_MEDIA_CDN_HOST_MAX = 8
         const val DEFAULT_CREDENTIAL_GROUP_MAX = 4
         const val DEFAULT_TRAFFIC_CLASS_MAX = 12
         const val DEFAULT_SOURCE_MAX = 4
@@ -89,5 +90,18 @@ data class NetworkGatewayConfig(
         private const val MAX_REQUESTS_PER_WINDOW = 10_000
         private const val MAX_REQUEST_WINDOW_MS = 86_400_000L
         private const val MAX_AUTH_FREEZE_TIMEOUT_MS = 600_000L
+
+        val STATIC_MEDIA_CDN_HOSTS: Set<String> =
+            setOf(
+                "avatars.githubusercontent.com",
+                "raw.githubusercontent.com",
+                "user-images.githubusercontent.com",
+                "opengraph.githubassets.com",
+            )
+
+        fun isStaticMediaCdnRequest(
+            host: String,
+            trafficClass: NetworkTrafficClass,
+        ): Boolean = trafficClass == NetworkTrafficClass.MediaProbe && host in STATIC_MEDIA_CDN_HOSTS
     }
 }

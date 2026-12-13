@@ -448,10 +448,10 @@ class GatewayNetworkRunner(
         private const val GITHUB_AUTH_FALLBACK_GROUP = "github-core:auth#live"
         private const val ANON_SUFFIX = ":anon"
         private const val DEFAULT_BATCH_PARALLEL = 6
-        private const val WAIT_POLL_MS = 50L
+        private const val WAIT_POLL_MS = 250L
         private const val DEFAULT_DEFER_STEP_MS = 50L
         private const val MAX_DEFER_STEP_MS = 5_000L
-        private const val MAX_WAIT_ATTEMPTS = 600
+        private const val MAX_WAIT_ATTEMPTS = 120
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_FORBIDDEN = 403
         private const val HTTP_NOT_FOUND = 404

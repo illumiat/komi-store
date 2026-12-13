@@ -52,7 +52,7 @@ internal class GatewayBucketLedger {
         context: NetworkAttemptContext,
         config: NetworkGatewayConfig,
         holderJob: Job?,
-        onLeak: (Long) -> Unit,
+        onHolderCompleted: (Long, Throwable?) -> Unit,
     ): NetworkGateway.Admission {
         if (activeControlCount >= config.controlPoolMaxConcurrent) {
             return NetworkGateway.Admission.WaitSignal(
@@ -70,7 +70,7 @@ internal class GatewayBucketLedger {
                     isControlPool = true,
                     pool = null,
                     holderJob = holderJob,
-                    onLeak = onLeak,
+                    onHolderCompleted = onHolderCompleted,
                 ),
             )
         return NetworkGateway.Admission.Grant(lease)
@@ -103,6 +103,7 @@ internal class GatewayBucketLedger {
                 hostUiActive = hostUiCounts[egress.host] ?: 0,
                 hostNonUiActive = hostNonUiCounts[egress.host] ?: 0,
                 hostZombies = channelGate.activeZombiesFor(egress.host),
+                skipSameHostUiReserve = NetworkGatewayConfig.isStaticMediaCdnRequest(egress.host, egress.trafficClass),
             )?.let { return BlockedBucket(it.bucketId, it.active, it.cap) }
 
         val sourceActive = sourceKeyCounts[egress.sourceKey] ?: 0
@@ -110,7 +111,7 @@ internal class GatewayBucketLedger {
             return BlockedBucket("source:${egress.sourceKey}", sourceActive, effectiveSourceCap)
         }
 
-        val groupCap = config.credentialGroupCap(egress.credentialGroup)
+        val groupCap = config.effectiveCredentialGroupCap(egress.credentialGroup, egress.host, egress.trafficClass)
         val groupActive = credentialGroupCounts[egress.credentialGroup] ?: 0
         if (groupActive >= groupCap) {
             return BlockedBucket("group:${egress.credentialGroup}", groupActive, groupCap)
@@ -149,22 +150,28 @@ internal class GatewayBucketLedger {
 
     @Suppress("TooGenericExceptionCaught")
     fun reserveDataBucketsAndWindow(request: DataReserveRequest): DataReservation {
-        val window = requestWindows.getOrPut(request.windowKey) { ArrayDeque() }
-        pruneWindow(window, request.nowMs, request.requestWindowMs)
-        if (window.size >= request.requestsPerWindow) {
-            val earliestExpiryMs = window.first() + request.requestWindowMs
-            return DataReservation(
-                admission =
-                    NetworkGateway.Admission.DeferUntil(
-                        monotonicAtMs = earliestExpiryMs,
-                        reason = "${request.windowKey}:window ${window.size}/${request.requestsPerWindow}",
-                    ),
-                rolledBack = true,
-            )
-        }
+        val window =
+            if (request.enforceRequestWindow) {
+                val deque = requestWindows.getOrPut(request.windowKey) { ArrayDeque() }
+                pruneWindow(deque, request.nowMs, request.requestWindowMs)
+                if (deque.size >= request.requestsPerWindow) {
+                    val earliestExpiryMs = deque.first() + request.requestWindowMs
+                    return DataReservation(
+                        admission =
+                            NetworkGateway.Admission.DeferUntil(
+                                monotonicAtMs = earliestExpiryMs,
+                                reason = "${request.windowKey}:window ${deque.size}/${request.requestsPerWindow}",
+                            ),
+                        rolledBack = true,
+                    )
+                }
+                deque
+            } else {
+                null
+            }
         incrementDataBuckets(request.egress, request.pool)
         try {
-            window.addLast(request.nowMs)
+            window?.addLast(request.nowMs)
             val lease =
                 registerLease(
                     LeaseSpec(
@@ -173,7 +180,7 @@ internal class GatewayBucketLedger {
                         isControlPool = false,
                         pool = request.pool,
                         holderJob = request.holderJob,
-                        onLeak = request.onLeak,
+                        onHolderCompleted = request.onHolderCompleted,
                     ),
                 )
             return DataReservation(admission = NetworkGateway.Admission.Grant(lease), rolledBack = false)
@@ -289,7 +296,7 @@ internal class GatewayBucketLedger {
             )
         activeLeases[leaseId] = record
         // Hardware-bind lease cleanup to the holding coroutine Job so forgotten releases never leak slots.
-        record.completionHandle = spec.holderJob?.invokeOnCompletion { spec.onLeak(leaseId) }
+        record.completionHandle = spec.holderJob?.invokeOnCompletion { cause -> spec.onHolderCompleted(leaseId, cause) }
         return NetworkGateway.Lease(leaseId)
     }
 
@@ -305,6 +312,7 @@ internal class GatewayBucketLedger {
         }
     }
 
+    @Suppress("LongParameterList")
     data class DataReserveRequest(
         val egress: NetworkEgress,
         val pool: DataPoolKind,
@@ -314,7 +322,8 @@ internal class GatewayBucketLedger {
         val requestWindowMs: Long,
         val nowMs: Long,
         val holderJob: Job?,
-        val onLeak: (Long) -> Unit,
+        val onHolderCompleted: (Long, Throwable?) -> Unit,
+        val enforceRequestWindow: Boolean = true,
     )
 
     @Suppress("LongParameterList")
@@ -324,14 +333,21 @@ internal class GatewayBucketLedger {
         val isControlPool: Boolean,
         val pool: DataPoolKind?,
         val holderJob: Job?,
-        val onLeak: (Long) -> Unit,
+        val onHolderCompleted: (Long, Throwable?) -> Unit,
     )
 
     data class BlockedBucket(
         val wireName: String,
         val active: Int,
         val cap: Int,
-    )
+    ) {
+        fun toRefusal(deferUntilMs: Long?): NetworkGateway.Admission =
+            if (deferUntilMs != null) {
+                NetworkGateway.Admission.DeferUntil(monotonicAtMs = deferUntilMs, reason = "requestWindow")
+            } else {
+                NetworkGateway.Admission.WaitSignal(wireName, "$wireName:$active/$cap")
+            }
+    }
 
     data class DataReservation(
         val admission: NetworkGateway.Admission,

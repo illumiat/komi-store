@@ -90,8 +90,8 @@ class AnnouncementsRepositoryImpl(
                 owner = "AnnouncementsRepository",
                 operationId = "announcements-refresh",
                 source = NetworkSource.Browse,
-                trafficClass = NetworkTrafficClass.InteractiveUi,
-                demand = TaskDemand.ForegroundNeeded,
+                trafficClass = NetworkTrafficClass.BatchScan,
+                demand = TaskDemand.NormalProgress,
             ) {
                 backendApiClient.getAnnouncements()
             }

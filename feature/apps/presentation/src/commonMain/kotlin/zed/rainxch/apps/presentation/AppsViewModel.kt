@@ -94,6 +94,8 @@ import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
 import zed.rainxch.core.domain.system.DownloadStage as OrchestratorStage
 
+private const val STARTUP_BACKGROUND_DELAY_MS = 2_500L
+
 @Suppress("LongParameterList")
 class AppsViewModel(
     private val appsRepository: AppsRepository,
@@ -121,6 +123,8 @@ class AppsViewModel(
     }
 
     private var hasLoadedInitialData = false
+    private val createdAtMs = System.currentTimeMillis()
+    private var hasDeferredInitialRatings = false
     private val activeUpdates = mutableMapOf<String, Job>()
     private val storedMatchFailures = mutableSetOf<String>()
     private var updateAllJob: Job? = null
@@ -205,14 +209,22 @@ class AppsViewModel(
 
     private fun loadApps() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true) }
-
+            delay(STARTUP_BACKGROUND_DELAY_MS)
             try {
                 val syncResult = syncInstalledAppsUseCase()
                 if (syncResult.isFailure) {
                     logger.error("Sync had issues but continuing: ${syncResult.exceptionOrNull()?.message}")
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Deferred initial sync failed: ${e.message}")
+            }
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true) }
 
+            try {
                 combine(
                     appsRepository.getApps(),
                     tweaksRepository.getAppsSortRule(),
@@ -288,8 +300,13 @@ class AppsViewModel(
         ratedTargets = wanted
         ratingsFailedAt = null
         ratingsJob?.cancel()
+        val shouldDelayInitial = !hasDeferredInitialRatings
+        hasDeferredInitialRatings = true
         ratingsJob =
             viewModelScope.launch {
+                if (shouldDelayInitial) {
+                    delay(STARTUP_BACKGROUND_DELAY_MS)
+                }
                 reviewsRepository
                     .getSummaries(wanted.toList())
                     .onSuccess { byTarget ->
@@ -322,6 +339,12 @@ class AppsViewModel(
 
     private fun checkAllForUpdates(userInitiated: Boolean) {
         viewModelScope.launch {
+            if (!userInitiated) {
+                val remainingStartupMs = STARTUP_BACKGROUND_DELAY_MS - (System.currentTimeMillis() - createdAtMs)
+                if (remainingStartupMs > 0L) {
+                    delay(remainingStartupMs)
+                }
+            }
             _state.update { it.copy(isCheckingForUpdates = true) }
             try {
                 syncInstalledAppsUseCase()

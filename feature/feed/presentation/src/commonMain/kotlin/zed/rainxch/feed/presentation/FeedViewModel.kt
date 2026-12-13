@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.cache.RepoSummarySeedCache
 import zed.rainxch.core.domain.getPlatform
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.isDesktop
@@ -67,6 +68,7 @@ class FeedViewModel(
     private var isSceneVisible = true
     private var pendingPlatformDirty = false
     private var hasCompletedInitialLoad = false
+    private var inFlightLoadMorePage: Int? = null
 
     private var feedRepos: List<GithubRepoSummary> = emptyList()
     private var nextPage = 1
@@ -216,9 +218,12 @@ class FeedViewModel(
                 }
             }
 
+            is FeedAction.OnRepoClick -> {
+                feedRepos.firstOrNull { it.id == action.repo.id }?.let(RepoSummarySeedCache::put)
+            }
+
             FeedAction.OnSearchClick,
             FeedAction.OnProfileClick,
-            is FeedAction.OnRepoClick,
             -> {}
         }
     }
@@ -226,6 +231,7 @@ class FeedViewModel(
     private fun reload(isRefresh: Boolean) {
         loadJob?.cancel()
         pageJob?.cancel()
+        inFlightLoadMorePage = null
         loadJob =
             viewModelScope.launch {
                 _state.update {
@@ -240,11 +246,20 @@ class FeedViewModel(
     }
 
     private fun loadMore() {
-        if (!hasMore || _state.value.isLoadingMore || _state.value.isLoading) return
+        val targetPage = nextPage
+        val busy = _state.value.isLoadingMore || _state.value.isLoading
+        if (!hasMore || busy || inFlightLoadMorePage == targetPage) return
+        inFlightLoadMorePage = targetPage
         pageJob?.cancel()
         pageJob =
             viewModelScope.launch {
-                loadPage(page = nextPage, replace = false, forceRefresh = false)
+                try {
+                    loadPage(page = targetPage, replace = false, forceRefresh = false)
+                } finally {
+                    if (inFlightLoadMorePage == targetPage) {
+                        inFlightLoadMorePage = null
+                    }
+                }
             }
     }
 
@@ -265,18 +280,21 @@ class FeedViewModel(
                         feedRepos + feedPage.items.filter { it.id !in existing }
                     }
                 nextPage = feedPage.page + 1
-                hasMore = feedPage.hasMore
+                hasMore = feedPage.hasMore && feedPage.items.isNotEmpty()
                 isOffline = feedPage.isOffline
                 hasCompletedInitialLoad = true
+                val visible = buildVisibleCards()
                 _state.update {
                     it.copy(
+                        repos = visible,
+                        hasMore = hasMore,
+                        isOffline = isOffline,
                         isLoading = false,
                         isRefreshing = false,
                         isLoadingMore = false,
                         errorMessage = null,
                     )
                 }
-                rebuild()
             },
             onFailure = { error ->
                 if (error is CancellationException) throw error
@@ -298,13 +316,16 @@ class FeedViewModel(
         )
     }
 
+    private fun buildVisibleCards() =
+        feedRepos
+            .filter { repo -> repo.id !in hiddenIds && (!isHideSeenEnabled || repo.id !in seenIds) }
+            .filter { repo -> selectedCategory.matches(repo.topicCodes) }
+            .map { it.toCard() }
+            .toImmutableList()
+
     private fun rebuild() {
-        val visible =
-            feedRepos
-                .filter { repo -> repo.id !in hiddenIds && (!isHideSeenEnabled || repo.id !in seenIds) }
-                .filter { repo -> selectedCategory.matches(repo.topicCodes) }
-                .map { it.toCard() }
-                .toImmutableList()
+        if (!hasCompletedInitialLoad && feedRepos.isEmpty()) return
+        val visible = buildVisibleCards()
 
         _state.update {
             it.copy(
@@ -465,6 +486,7 @@ class FeedViewModel(
         loadJob = null
         pageJob?.cancel()
         pageJob = null
+        inFlightLoadMorePage = null
         _state.update {
             it.copy(
                 isLoading = false,

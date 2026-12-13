@@ -6,6 +6,7 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.cache.RepoSummarySeedCache
 import zed.rainxch.core.domain.getPlatform
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.isDesktop
@@ -234,14 +236,22 @@ class HomeViewModel(
                 }
             }
 
-            is HomeAction.OnRepoClick, HomeAction.OnSearchClick -> {}
+            is HomeAction.OnRepoClick -> {
+                cache
+                    .getValue(selectedChart)
+                    .repos
+                    .firstOrNull { it.id == action.repo.id }
+                    ?.let(RepoSummarySeedCache::put)
+            }
+
+            HomeAction.OnSearchClick -> {}
         }
     }
 
     private fun selectChart(chart: ChartTab) {
         if (chart == selectedChart) return
         selectedChart = chart
-        rebuild()
+        rebuild(force = true)
         viewModelScope.launch { _events.send(HomeEvent.OnScrollToListTop) }
         if (!cache.getValue(chart).loaded) {
             loadChart(chart, isRefresh = false)
@@ -263,8 +273,14 @@ class HomeViewModel(
                     c.repos = emptyList()
                 }
                 if (tab == selectedChart) {
+                    val visible = if (isRefresh) null else buildVisibleCards(c)
+                    val sheetCard = if (isRefresh) null else buildActionSheetCard(c)
                     _state.update {
                         it.copy(
+                            selectedChart = selectedChart,
+                            repos = visible ?: it.repos,
+                            hasMore = c.hasMore,
+                            actionSheetCard = if (isRefresh) it.actionSheetCard else sheetCard,
                             isLoading = !isRefresh,
                             isRefreshing = isRefresh,
                             isLoadingMore = false,
@@ -272,7 +288,6 @@ class HomeViewModel(
                             accessNotice = null,
                         )
                     }
-                    if (!isRefresh) rebuild()
                 }
                 fetchPage(tab, page = 1, replace = true, forceRefresh = isRefresh)
             }
@@ -298,12 +313,18 @@ class HomeViewModel(
             val result = chartFlow(tab, page, forceRefresh).first()
             val c = cache.getValue(tab)
             c.repos = if (replace) result.repos else (c.repos + result.repos).distinctBy { it.id }
-            c.hasMore = result.hasMore
+            c.hasMore = result.hasMore && result.repos.isNotEmpty()
             c.nextPage = result.nextPageIndex
             c.loaded = true
             if (tab == selectedChart) {
+                val visible = buildVisibleCards(c)
+                val sheetCard = buildActionSheetCard(c)
                 _state.update {
                     it.copy(
+                        selectedChart = selectedChart,
+                        repos = visible,
+                        hasMore = c.hasMore,
+                        actionSheetCard = sheetCard,
                         isLoading = false,
                         isRefreshing = false,
                         isLoadingMore = false,
@@ -312,7 +333,6 @@ class HomeViewModel(
                     )
                 }
             }
-            rebuild()
         } catch (t: CancellationException) {
             throw t
         } catch (e: GatewayAccessDeniedException) {
@@ -369,17 +389,23 @@ class HomeViewModel(
         }
     }
 
-    private fun rebuild() {
+    private fun buildVisibleCards(c: ChartCache) =
+        c.repos
+            .filterVisible()
+            .map { it.toCard() }
+            .toImmutableList()
+
+    private fun buildActionSheetCard(c: ChartCache): HomeRepoCardUi? =
+        actionSheetRepoId?.let { id ->
+            c.repos.firstOrNull { it.id == id }?.toCard()
+        }
+
+    private fun rebuild(force: Boolean = false) {
         val c = cache.getValue(selectedChart)
-        val visible =
-            c.repos
-                .filterVisible()
-                .map { it.toCard() }
-                .toImmutableList()
-        val sheetCard =
-            actionSheetRepoId?.let { id ->
-                c.repos.firstOrNull { it.id == id }?.toCard()
-            }
+        val nothingLoaded = !c.loaded && c.repos.isEmpty()
+        if (!force && nothingLoaded && actionSheetRepoId == null) return
+        val visible = buildVisibleCards(c)
+        val sheetCard = buildActionSheetCard(c)
         _state.update {
             it.copy(
                 selectedChart = selectedChart,
@@ -413,6 +439,7 @@ class HomeViewModel(
     private fun syncSystemState() {
         viewModelScope.launch {
             try {
+                delay(STARTUP_SYNC_DELAY_MS)
                 val result = syncInstalledAppsUseCase()
                 if (result.isFailure) {
                     logger.warn("Initial sync had issues: ${result.exceptionOrNull()?.message}")
@@ -590,5 +617,9 @@ class HomeViewModel(
         sceneRegistration = null
         sceneRegistry?.close(sceneTicket)
         cancelPendingReads()
+    }
+
+    private companion object {
+        const val STARTUP_SYNC_DELAY_MS = 2_500L
     }
 }

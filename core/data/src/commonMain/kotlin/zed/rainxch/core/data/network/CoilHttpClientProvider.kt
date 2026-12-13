@@ -40,6 +40,8 @@ import zed.rainxch.core.domain.scheduling.TaskDemand
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.Volatile
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
 
 // Discovery-proxy-aware HTTP client provider for Coil that routes every media request through
 // NetworkGateway's MediaProbe pool and releases its lease immediately on stream close or cancellation.
@@ -100,7 +102,7 @@ class CoilHttpClientProvider private constructor(
         private const val REQUEST_TIMEOUT_MS = 15_000L
         private const val CONNECT_TIMEOUT_MS = 8_000L
         private const val SOCKET_TIMEOUT_MS = 15_000L
-        private const val MAX_ADMIT_RETRIES = 6
+        private const val MAX_ADMIT_WAIT_MS = 12_000L
         private const val MAX_DEFER_WAIT_MS = 10_000L
         private const val WAIT_SIGNAL_TIMEOUT_MS = 500L
         private const val DEFAULT_MEDIA_HOST = "media"
@@ -259,10 +261,11 @@ class CoilHttpClientProvider private constructor(
             egress: NetworkEgress,
             context: NetworkAttemptContext,
         ): NetworkGateway.Lease {
+            val deadline = TimeSource.Monotonic.markNow() + MAX_ADMIT_WAIT_MS.milliseconds
             var attempt = 0
             var failureMessage: String? = null
             val epochFlow = gateway.availabilityEpoch
-            while (attempt < MAX_ADMIT_RETRIES && failureMessage == null) {
+            while (failureMessage == null && !deadline.hasPassedNow()) {
                 attempt += 1
                 currentCoroutineContext().ensureActive()
                 val epochBefore = epochFlow?.value
@@ -272,12 +275,17 @@ class CoilHttpClientProvider private constructor(
                     }
 
                     is NetworkGateway.Admission.DeferUntil -> {
-                        val waitMs = (admission.monotonicAtMs - gateway.currentMonotonicMs()).coerceIn(1L, MAX_DEFER_WAIT_MS)
+                        val remainingMs = (-deadline.elapsedNow()).inWholeMilliseconds.coerceAtLeast(1L)
+                        val waitMs =
+                            (admission.monotonicAtMs - gateway.currentMonotonicMs())
+                                .coerceIn(1L, minOf(MAX_DEFER_WAIT_MS, remainingMs))
                         delay(waitMs)
                     }
 
                     is NetworkGateway.Admission.WaitSignal -> {
-                        withTimeoutOrNull(WAIT_SIGNAL_TIMEOUT_MS) {
+                        val remainingMs = (-deadline.elapsedNow()).inWholeMilliseconds.coerceAtLeast(1L)
+                        val stepMs = minOf(WAIT_SIGNAL_TIMEOUT_MS, remainingMs)
+                        withTimeoutOrNull(stepMs) {
                             if (epochFlow != null && epochBefore != null) {
                                 epochFlow.first { it != epochBefore }
                             } else {
@@ -295,7 +303,7 @@ class CoilHttpClientProvider private constructor(
                     }
                 }
             }
-            throw IOException(failureMessage ?: "Media gateway budget exhausted after $attempt attempts")
+            throw IOException(failureMessage ?: "Media gateway wait budget exhausted after $attempt attempts")
         }
     }
 }

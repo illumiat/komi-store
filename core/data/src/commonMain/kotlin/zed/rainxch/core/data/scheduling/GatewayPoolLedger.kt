@@ -189,12 +189,13 @@ internal object GatewayPoolLedger {
         hostUiActive: Int,
         hostNonUiActive: Int,
         hostZombies: Int,
+        skipSameHostUiReserve: Boolean = false,
     ): PoolBlock? {
         val total = hostUiActive + hostNonUiActive + hostZombies
         if (total >= effectiveHostCap) {
             return PoolBlock("host:$host", total, effectiveHostCap)
         }
-        if (effectiveHostCap < SAME_HOST_UI_RESERVE_MIN_CAP) {
+        if (effectiveHostCap < SAME_HOST_UI_RESERVE_MIN_CAP || skipSameHostUiReserve) {
             return null
         }
         val hostSharedCap = effectiveHostCap - HOST_UI_MIN_GUARANTEED

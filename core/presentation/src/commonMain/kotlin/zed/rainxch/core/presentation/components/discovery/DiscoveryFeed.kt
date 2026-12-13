@@ -21,8 +21,10 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -131,16 +133,29 @@ private fun LoadMoreAtEnd(
     onLoadMore: () -> Unit,
 ) {
     val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+    var lastRequestedTotal by remember { mutableIntStateOf(-1) }
+    val totalItemsCount by remember {
+        derivedStateOf { listState.layoutInfo.totalItemsCount }
+    }
     val reachedEnd by remember {
         derivedStateOf {
             val info = listState.layoutInfo
             val lastIndex = info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
-            lastIndex >= info.totalItemsCount - 4
+            info.totalItemsCount > 0 && lastIndex >= 0 && lastIndex >= (info.totalItemsCount - 4).coerceAtLeast(0)
         }
     }
-    LaunchedEffect(reachedEnd, status.hasMore, status.isLoadingMore, status.isLoading) {
-        val idle = !status.isLoadingMore && !status.isLoading
-        if (reachedEnd && status.hasMore && idle) currentOnLoadMore()
+    LaunchedEffect(status.isEmpty, status.isRefreshing, totalItemsCount) {
+        if (status.isEmpty || status.isRefreshing || totalItemsCount < lastRequestedTotal) {
+            lastRequestedTotal = -1
+        }
+    }
+    LaunchedEffect(reachedEnd, totalItemsCount, status.hasMore, status.isEmpty, status.isLoadingMore, status.isLoading) {
+        val idle = !status.isLoadingMore && !status.isLoading && !status.isRefreshing
+        val canRequestMore = !status.isEmpty && status.hasMore && idle
+        if (reachedEnd && canRequestMore && totalItemsCount > lastRequestedTotal) {
+            lastRequestedTotal = totalItemsCount
+            currentOnLoadMore()
+        }
     }
 }
 
