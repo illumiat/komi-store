@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import zed.rainxch.core.domain.helpers.BrowserHelper
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.logging.KomiStoreLogger
@@ -72,6 +73,13 @@ import kotlin.test.assertTrue
 
 class DetailsFirstPaintAndLifecycleTest {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // The seed cache is process-wide; each test starts cold unless it seeds on purpose.
+    @kotlin.test.BeforeTest
+    fun resetSeedCache() {
+        zed.rainxch.core.domain.cache.RepoSummarySeedCache
+            .clear()
+    }
 
     @AfterTest
     fun tearDown() {
@@ -128,6 +136,7 @@ class DetailsFirstPaintAndLifecycleTest {
             bypassCache: Boolean,
             allowStale: Boolean,
             preferDirectSource: Boolean,
+            backgroundPriority: Boolean,
         ): List<GithubRelease> {
             allReleasesCalls.incrementAndGet()
             return onGetAllReleases(bypassCache)
@@ -508,6 +517,8 @@ class DetailsFirstPaintAndLifecycleTest {
     @Test
     fun manualRefreshPreemptsSlowInitialLoadOnceHeaderIsVisibleAndRejectsLateInitialReleases() =
         runBlocking {
+            zed.rainxch.core.domain.cache.RepoSummarySeedCache
+                .put(sampleRepo())
             val initialReleasesEntered = CompletableDeferred<Unit>()
             val initialReleasesGate = CompletableDeferred<List<GithubRelease>>()
             val readmeGate = CompletableDeferred<Triple<ReadmeContent, LanguageCode?, ReadmePath>?>()
@@ -534,8 +545,14 @@ class DetailsFirstPaintAndLifecycleTest {
                 vm.onAction(DetailsAction.Refresh)
 
                 val refreshed =
-                    withTimeout(5_000L) {
+                    withTimeoutOrNull(5_000L) {
                         vm.state.first { !it.isRefreshing && it.selectedRelease?.tagName == "v3.0.0-refreshed" }
+                    } ?: vm.state.value.let { s ->
+                        error(
+                            "refresh never settled: isRefreshing=${s.isRefreshing} isLoading=${s.isLoading} " +
+                                "selected=${s.selectedRelease?.tagName} refreshCalls=${repo.refreshRepoCalls.get()} " +
+                                "sections=${s.sectionsLoad} readme=${s.readmeMarkdown != null}",
+                        )
                     }
                 assertEquals(1, repo.refreshRepoCalls.get())
                 assertEquals("# Refreshed Readme", refreshed.readmeMarkdown)

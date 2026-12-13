@@ -122,6 +122,7 @@ class DetailsSubpagesAndNoticeTest {
             bypassCache: Boolean,
             allowStale: Boolean,
             preferDirectSource: Boolean,
+            backgroundPriority: Boolean,
         ): List<GithubRelease> = onGetAllReleases()
 
         override suspend fun getCachedReleases(

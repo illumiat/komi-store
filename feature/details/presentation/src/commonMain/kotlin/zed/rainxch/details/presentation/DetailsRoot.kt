@@ -176,7 +176,7 @@ fun DetailsRoot(
         } else {
             rememberIconSeedColor(
                 packageName = state.installedApp?.takeIf { it.isReallyInstalled() }?.packageName,
-                imageUrl = state.userProfile?.avatarUrl ?: state.repository?.owner?.avatarUrl,
+                imageUrl = state.repository?.owner?.avatarUrl ?: state.userProfile?.avatarUrl,
             )
         }
     KomiSeededTheme(seed = seed) {

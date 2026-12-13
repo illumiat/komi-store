@@ -89,7 +89,8 @@ internal class DetailsGatewayHelper(
 
     suspend fun <T> backend(
         operationId: String,
-        demand: TaskDemand = TaskDemand.ForegroundNeeded,
+        trafficClass: NetworkTrafficClass = NetworkTrafficClass.InteractiveUi,
+        demand: TaskDemand = GatewayNetworkRunner.defaultDemandFor(trafficClass),
         userInitiated: Boolean = false,
         hasNextHop: Boolean = false,
         block: suspend () -> Result<T>,
@@ -98,7 +99,7 @@ internal class DetailsGatewayHelper(
             owner = OWNER,
             operationId = operationId,
             source = NetworkSource.Details,
-            trafficClass = NetworkTrafficClass.InteractiveUi,
+            trafficClass = trafficClass,
             demand = demand,
             userInitiated = userInitiated,
             hasNextHop = hasNextHop,
@@ -107,7 +108,8 @@ internal class DetailsGatewayHelper(
 
     suspend fun <T> backendProbe(
         operationId: String,
-        demand: TaskDemand = TaskDemand.ForegroundNeeded,
+        trafficClass: NetworkTrafficClass = NetworkTrafficClass.InteractiveUi,
+        demand: TaskDemand = GatewayNetworkRunner.defaultDemandFor(trafficClass),
         hasNextHop: Boolean = false,
         classifyResult: (T) -> AdapterSignal,
         block: suspend () -> T,
@@ -117,7 +119,7 @@ internal class DetailsGatewayHelper(
                 NetworkEgress(
                     host = GatewayNetworkRunner.BACKEND_HOST,
                     credentialGroup = GatewayNetworkRunner.BACKEND_GROUP,
-                    trafficClass = NetworkTrafficClass.InteractiveUi,
+                    trafficClass = trafficClass,
                     source = NetworkSource.Details,
                     sourceKey = GatewayNetworkRunner.BACKEND_GROUP,
                 ),
@@ -192,6 +194,8 @@ internal class DetailsGatewayHelper(
     suspend fun <T> raw(
         url: String,
         operationId: String,
+        trafficClass: NetworkTrafficClass = NetworkTrafficClass.BatchScan,
+        demand: TaskDemand = TaskDemand.NormalProgress,
         block: suspend () -> Result<T>,
     ): Result<T> {
         val host = GatewayNetworkRunner.extractHost(url, GatewayNetworkRunner.RAW_GITHUB_HOST)
@@ -199,7 +203,7 @@ internal class DetailsGatewayHelper(
             zed.rainxch.core.data.scheduling.NetworkEgress(
                 host = host,
                 credentialGroup = "raw:$host",
-                trafficClass = NetworkTrafficClass.InteractiveUi,
+                trafficClass = trafficClass,
                 source = NetworkSource.Details,
                 sourceKey = "raw:$host",
             )
@@ -207,7 +211,7 @@ internal class DetailsGatewayHelper(
             zed.rainxch.core.data.scheduling.NetworkAttemptContext(
                 operationId = operationId,
                 owner = OWNER,
-                demand = TaskDemand.NormalProgress,
+                demand = demand,
             )
         return runner.execute(
             egress = egress,

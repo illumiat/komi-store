@@ -59,7 +59,7 @@ import zed.rainxch.githubstore.core.presentation.res.feed_masthead_title_accent
 
 @Composable
 fun FeedRoot(
-    onNavigateToDetails: (repoId: Long) -> Unit,
+    onNavigateToDetails: (repoId: Long, owner: String, repo: String) -> Unit,
     onNavigateToSearch: () -> Unit,
     onNavigateToProfile: () -> Unit,
     viewModel: FeedViewModel = koinViewModel(),
@@ -87,10 +87,22 @@ fun FeedRoot(
         listState = listState,
         onAction = { action ->
             when (action) {
-                FeedAction.OnSearchClick -> onNavigateToSearch()
-                FeedAction.OnProfileClick -> onNavigateToProfile()
-                is FeedAction.OnRepoClick -> onNavigateToDetails(action.repo.id)
-                else -> viewModel.onAction(action)
+                FeedAction.OnSearchClick -> {
+                    onNavigateToSearch()
+                }
+
+                FeedAction.OnProfileClick -> {
+                    onNavigateToProfile()
+                }
+
+                is FeedAction.OnRepoClick -> {
+                    viewModel.onAction(action)
+                    onNavigateToDetails(action.repo.id, action.repo.owner.login, action.repo.name)
+                }
+
+                else -> {
+                    viewModel.onAction(action)
+                }
             }
         },
     )

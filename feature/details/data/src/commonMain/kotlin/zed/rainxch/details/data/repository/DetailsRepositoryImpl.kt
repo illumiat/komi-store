@@ -36,6 +36,7 @@ import zed.rainxch.core.data.network.executeRequest
 import zed.rainxch.core.data.scheduling.NetworkGateway
 import zed.rainxch.core.data.scheduling.NetworkTrafficClass
 import zed.rainxch.core.data.services.LocalizationManager
+import zed.rainxch.core.domain.cache.RepoSummarySeedCache
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
@@ -132,6 +133,46 @@ class DetailsRepositoryImpl internal constructor(
 
     private fun BackendRepoResponse.toBackendSummary(): GithubRepoSummary = toSummary()
 
+    @Suppress("ReturnCount", "TooGenericExceptionCaught")
+    override suspend fun peekLocalRepository(
+        id: Long,
+        owner: String?,
+        name: String?,
+        sourceHost: String?,
+    ): GithubRepoSummary? {
+        RepoSummarySeedCache.peek(id = id, owner = owner, name = name, sourceHost = sourceHost)?.let { return it }
+        val normalizedOwner = owner?.trim().orEmpty()
+        val normalizedName = name?.trim().orEmpty()
+        val keys =
+            buildList {
+                if (normalizedOwner.isNotEmpty() && normalizedName.isNotEmpty()) {
+                    if (sourceHost != null) {
+                        add("details:repo:forgejo:$sourceHost:$normalizedOwner/$normalizedName")
+                    } else {
+                        add("details:repo:$normalizedOwner/$normalizedName")
+                    }
+                }
+                if (id > 0L) {
+                    add("details:repo_id:$id")
+                }
+            }
+        for (key in keys) {
+            val cached =
+                try {
+                    cacheManager.get<GithubRepoSummary>(key) ?: cacheManager.getStale<GithubRepoSummary>(key)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+            if (cached != null) {
+                RepoSummarySeedCache.put(cached)
+                return cached
+            }
+        }
+        return null
+    }
+
     override suspend fun getRepositoryById(id: Long): GithubRepoSummary {
         val cacheKey = "details:repo_id:$id"
 
@@ -153,6 +194,7 @@ class DetailsRepositoryImpl internal constructor(
                     }.getOrThrow()
                     .toDetailsGithubRepoSummary()
             cacheManager.put(cacheKey, result, REPO_DETAILS)
+            RepoSummarySeedCache.put(result)
             result
         } catch (e: CancellationException) {
             throw e
@@ -185,6 +227,7 @@ class DetailsRepositoryImpl internal constructor(
                 logger.debug("Backend hit for repo $owner/$name")
                 val result = backendRepo.toBackendSummary()
                 cacheManager.put(cacheKey, result, REPO_DETAILS)
+                RepoSummarySeedCache.put(result)
                 return result
             },
             onFailure = { e ->
@@ -212,6 +255,7 @@ class DetailsRepositoryImpl internal constructor(
                     .toDetailsGithubRepoSummary()
 
             cacheManager.put(cacheKey, result, REPO_DETAILS)
+            RepoSummarySeedCache.put(result)
             result
         } catch (e: CancellationException) {
             throw e
@@ -579,6 +623,8 @@ class DetailsRepositoryImpl internal constructor(
         val allowStale: Boolean,
         val userInitiated: Boolean = false,
         val signedIn: Boolean? = null,
+        val trafficClass: NetworkTrafficClass = NetworkTrafficClass.InteractiveUi,
+        val demand: TaskDemand = TaskDemand.ForegroundNeeded,
     )
 
     override suspend fun getAllReleases(
@@ -589,8 +635,16 @@ class DetailsRepositoryImpl internal constructor(
         bypassCache: Boolean,
         allowStale: Boolean,
         preferDirectSource: Boolean,
+        backgroundPriority: Boolean,
     ): List<GithubRelease> {
-        if (sourceHost != null) return getForgejoAllReleases(owner, repo, sourceHost)
+        val useBackgroundTier = backgroundPriority && !bypassCache && !preferDirectSource
+        val trafficClass =
+            if (useBackgroundTier) NetworkTrafficClass.BatchScan else NetworkTrafficClass.InteractiveUi
+        val demand =
+            if (useBackgroundTier) TaskDemand.NormalProgress else TaskDemand.ForegroundNeeded
+        if (sourceHost != null) {
+            return getForgejoAllReleases(owner, repo, sourceHost, trafficClass, demand)
+        }
         val cacheKey = "details:releases:$owner/$repo"
         val cached =
             if (!bypassCache) {
@@ -598,22 +652,22 @@ class DetailsRepositoryImpl internal constructor(
             } else {
                 null
             }
-        if (cached != null) {
-            logger.debug("Cache hit for all releases $owner/$repo: ${cached.size} releases")
-            return cached
-        }
-
-        val req =
-            ReleaseReadRequest(
-                owner = owner,
-                repo = repo,
-                defaultBranch = defaultBranch,
-                cacheKey = cacheKey,
-                allowStale = allowStale,
-                userInitiated = bypassCache || preferDirectSource,
-                signedIn = isSignedIn(),
-            )
-        return fetchAllReleasesWithFallback(req, preferDirectSource)
+        cached?.let { logger.debug("Cache hit for all releases $owner/$repo: ${it.size} releases") }
+        return cached ?: fetchAllReleasesWithFallback(
+            req =
+                ReleaseReadRequest(
+                    owner = owner,
+                    repo = repo,
+                    defaultBranch = defaultBranch,
+                    cacheKey = cacheKey,
+                    allowStale = allowStale,
+                    userInitiated = bypassCache || preferDirectSource,
+                    signedIn = isSignedIn(),
+                    trafficClass = trafficClass,
+                    demand = demand,
+                ),
+            preferDirectSource = preferDirectSource,
+        )
     }
 
     private suspend fun fetchAllReleasesWithFallback(
@@ -630,6 +684,8 @@ class DetailsRepositoryImpl internal constructor(
         val backendResult =
             gw.backend(
                 operationId = "details-releases:${req.owner}/${req.repo}",
+                trafficClass = req.trafficClass,
+                demand = req.demand,
                 userInitiated = req.userInitiated,
                 hasNextHop = req.signedIn == true && !preferDirectSource,
             ) {
@@ -723,7 +779,13 @@ class DetailsRepositoryImpl internal constructor(
         try {
             val releases =
                 gw
-                    .github("details-releases-gh:${req.owner}/${req.repo}", userInitiated = req.userInitiated, isSignedIn = req.signedIn) {
+                    .github(
+                        operationId = "details-releases-gh:${req.owner}/${req.repo}",
+                        trafficClass = req.trafficClass,
+                        demand = req.demand,
+                        userInitiated = req.userInitiated,
+                        isSignedIn = req.signedIn,
+                    ) {
                         httpClient.executeRequest<List<ReleaseNetwork>> {
                             get("/repos/${req.owner}/${req.repo}/releases") {
                                 header(HttpHeaders.Accept, "application/vnd.github+json")
@@ -786,7 +848,12 @@ class DetailsRepositoryImpl internal constructor(
         }
 
         val backendResult =
-            gw.backend("details-readme:$owner/$repo", demand = TaskDemand.NormalProgress, hasNextHop = true) {
+            gw.backend(
+                operationId = "details-readme:$owner/$repo",
+                trafficClass = NetworkTrafficClass.BatchScan,
+                demand = TaskDemand.NormalProgress,
+                hasNextHop = true,
+            ) {
                 requireBackendClient().getReadme(owner, repo)
             }
         backendResult.fold(
@@ -910,7 +977,12 @@ class DetailsRepositoryImpl internal constructor(
 
         val signedIn = isSignedIn()
         val backendResult =
-            gw.backend("details-stats:$owner/$repo", demand = TaskDemand.NormalProgress, hasNextHop = signedIn) {
+            gw.backend(
+                operationId = "details-stats:$owner/$repo",
+                trafficClass = NetworkTrafficClass.BatchScan,
+                demand = TaskDemand.NormalProgress,
+                hasNextHop = signedIn,
+            ) {
                 requireBackendClient().getRepo(owner, repo)
             }
         backendResult.fold(
@@ -943,7 +1015,12 @@ class DetailsRepositoryImpl internal constructor(
             logger.debug("Backend miss for stats $owner/$repo, falling back to GitHub API")
             val info =
                 gw
-                    .github("details-stats-gh:$owner/$repo", demand = TaskDemand.NormalProgress, isSignedIn = signedIn) {
+                    .github(
+                        operationId = "details-stats-gh:$owner/$repo",
+                        trafficClass = NetworkTrafficClass.BatchScan,
+                        demand = TaskDemand.NormalProgress,
+                        isSignedIn = signedIn,
+                    ) {
                         httpClient.executeRequest<RepoInfoNetwork> {
                             get("/repos/$owner/$repo") {
                                 header(HttpHeaders.Accept, "application/vnd.github+json")
@@ -983,7 +1060,12 @@ class DetailsRepositoryImpl internal constructor(
 
         val signedIn = isSignedIn()
         val backendResult =
-            gw.backend("details-profile:$username", demand = TaskDemand.NormalProgress, hasNextHop = signedIn) {
+            gw.backend(
+                operationId = "details-profile:$username",
+                trafficClass = NetworkTrafficClass.BatchScan,
+                demand = TaskDemand.NormalProgress,
+                hasNextHop = signedIn,
+            ) {
                 requireBackendClient().getUser(username)
             }
         backendResult.fold(
@@ -1007,7 +1089,12 @@ class DetailsRepositoryImpl internal constructor(
         return try {
             val user =
                 gw
-                    .github("details-profile-gh:$username", demand = TaskDemand.NormalProgress, isSignedIn = signedIn) {
+                    .github(
+                        operationId = "details-profile-gh:$username",
+                        trafficClass = NetworkTrafficClass.BatchScan,
+                        demand = TaskDemand.NormalProgress,
+                        isSignedIn = signedIn,
+                    ) {
                         httpClient.executeRequest<UserProfileNetwork> {
                             get("/users/$username") {
                                 header(HttpHeaders.Accept, "application/vnd.github+json")
@@ -1021,11 +1108,9 @@ class DetailsRepositoryImpl internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            cacheManager.getStale<GithubUserProfile>(cacheKey)?.let { stale ->
-                logger.debug("Network error, using stale cache for profile $username")
-                return stale
-            }
-            throw e
+            val stale = cacheManager.getStale<GithubUserProfile>(cacheKey) ?: throw e
+            logger.debug("Network error, using stale cache for profile $username")
+            stale
         }
     }
 
@@ -1044,6 +1129,7 @@ class DetailsRepositoryImpl internal constructor(
                     .getOrThrow()
                     .toDetailsForgejoSummary(sourceHost)
             cacheManager.put(cacheKey, result, REPO_DETAILS)
+            RepoSummarySeedCache.put(result)
             result
         } catch (e: CancellationException) {
             throw e
@@ -1057,6 +1143,8 @@ class DetailsRepositoryImpl internal constructor(
         owner: String,
         repo: String,
         sourceHost: String,
+        trafficClass: NetworkTrafficClass = NetworkTrafficClass.InteractiveUi,
+        demand: TaskDemand = TaskDemand.ForegroundNeeded,
     ): List<GithubRelease> {
         val cacheKey = "details:releases:forgejo:v2:$sourceHost:$owner/$repo"
         cacheManager.get<List<GithubRelease>>(cacheKey)?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -1064,7 +1152,12 @@ class DetailsRepositoryImpl internal constructor(
         return try {
             val releases =
                 gw
-                    .forgejo(sourceHost, "details-fj-releases:$owner/$repo") { client.getReleases(owner, repo) }
+                    .forgejo(
+                        host = sourceHost,
+                        operationId = "details-fj-releases:$owner/$repo",
+                        trafficClass = trafficClass,
+                        demand = demand,
+                    ) { client.getReleases(owner, repo) }
                     .getOrNull()
                     .orEmpty()
             val result =
@@ -1082,8 +1175,7 @@ class DetailsRepositoryImpl internal constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            cacheManager.getStale<List<GithubRelease>>(cacheKey)?.let { return it }
-            throw e
+            cacheManager.getStale<List<GithubRelease>>(cacheKey) ?: throw e
         }
     }
 
@@ -1114,27 +1206,37 @@ class DetailsRepositoryImpl internal constructor(
 
         val dto =
             gw
-                .forgejo(sourceHost, "details-fj-readme:$owner/$repo", demand = TaskDemand.NormalProgress) {
+                .forgejo(
+                    host = sourceHost,
+                    operationId = "details-fj-readme:$owner/$repo",
+                    trafficClass = NetworkTrafficClass.BatchScan,
+                    demand = TaskDemand.NormalProgress,
+                ) {
                     client.getContentsFile(owner, repo, "README.md", defaultBranch)
                 }.getOrNull()
                 ?: gw
-                    .forgejo(sourceHost, "details-fj-root:$owner/$repo", demand = TaskDemand.NormalProgress) {
+                    .forgejo(
+                        host = sourceHost,
+                        operationId = "details-fj-root:$owner/$repo",
+                        trafficClass = NetworkTrafficClass.BatchScan,
+                        demand = TaskDemand.NormalProgress,
+                    ) {
                         client.listContentsRoot(owner, repo, defaultBranch)
                     }.getOrNull()
                     ?.firstOrNull { entry ->
                         entry.type == "file" && entry.name?.let { READMEFileNameRegex.matches(it) } == true
                     }?.let { entry ->
                         gw
-                            .forgejo(sourceHost, "details-fj-readme-alt:$owner/$repo", demand = TaskDemand.NormalProgress) {
+                            .forgejo(
+                                host = sourceHost,
+                                operationId = "details-fj-readme-alt:$owner/$repo",
+                                trafficClass = NetworkTrafficClass.BatchScan,
+                                demand = TaskDemand.NormalProgress,
+                            ) {
                                 client.getContentsFile(owner, repo, entry.path ?: entry.name!!, defaultBranch)
                             }.getOrNull()
                     }
-                ?: run {
-                    cacheManager.getStale<CachedReadme>(cacheKey)?.let {
-                        return Triple(it.content, it.languageCode, it.path)
-                    }
-                    return null
-                }
+                ?: return cacheManager.getStale<CachedReadme>(cacheKey)?.let { Triple(it.content, it.languageCode, it.path) }
 
         val rawContent = dto.content ?: return null
         val decoded =
@@ -1150,11 +1252,7 @@ class DetailsRepositoryImpl internal constructor(
         val linkBaseUrl = "https://$sourceHost/$owner/$repo/src/branch/$defaultBranch/"
         val processed = preprocessMarkdown(markdown = decoded, baseUrl = baseUrl, linkBaseUrl = linkBaseUrl)
         val detected = readmeHelper.detectReadmeLanguage(processed)
-        cacheManager.put(
-            cacheKey,
-            CachedReadme(content = processed, languageCode = detected, path = path),
-            README,
-        )
+        cacheManager.put(cacheKey, CachedReadme(content = processed, languageCode = detected, path = path), README)
         return Triple(processed, detected, path)
     }
 
@@ -1176,7 +1274,12 @@ class DetailsRepositoryImpl internal constructor(
         return try {
             val info =
                 gw
-                    .forgejo(sourceHost, "details-fj-stats:$owner/$repo", demand = TaskDemand.NormalProgress) {
+                    .forgejo(
+                        host = sourceHost,
+                        operationId = "details-fj-stats:$owner/$repo",
+                        trafficClass = NetworkTrafficClass.BatchScan,
+                        demand = TaskDemand.NormalProgress,
+                    ) {
                         client.getRepository(owner, repo)
                     }.getOrThrow()
 
@@ -1302,7 +1405,12 @@ class DetailsRepositoryImpl internal constructor(
         return try {
             val rawMarkdown =
                 gw
-                    .raw(fetchUrl, "details-raw-md:$fetchUrl") {
+                    .raw(
+                        url = fetchUrl,
+                        operationId = "details-raw-md:$fetchUrl",
+                        trafficClass = NetworkTrafficClass.InteractiveUi,
+                        demand = TaskDemand.ForegroundNeeded,
+                    ) {
                         httpClient.executeRequest<String> {
                             get(fetchUrl)
                         }

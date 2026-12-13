@@ -11,6 +11,13 @@ typealias ReadmePath = String
 typealias LanguageCode = String
 
 interface DetailsRepository {
+    suspend fun peekLocalRepository(
+        id: Long,
+        owner: String?,
+        name: String?,
+        sourceHost: String? = null,
+    ): GithubRepoSummary? = null
+
     suspend fun getRepositoryById(id: Long): GithubRepoSummary
 
     suspend fun getRepositoryByOwnerAndName(
@@ -40,6 +47,7 @@ interface DetailsRepository {
         bypassCache: Boolean = false,
         allowStale: Boolean = true,
         preferDirectSource: Boolean = false,
+        backgroundPriority: Boolean = false,
     ): List<GithubRelease>
 
     suspend fun getCachedReleases(

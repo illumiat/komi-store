@@ -202,6 +202,7 @@ class DetailsExternalDownloadHostTest {
                 bypassCache: Boolean,
                 allowStale: Boolean,
                 preferDirectSource: Boolean,
+                backgroundPriority: Boolean,
             ): List<GithubRelease> = listOf(release)
 
             override suspend fun getCachedReleases(

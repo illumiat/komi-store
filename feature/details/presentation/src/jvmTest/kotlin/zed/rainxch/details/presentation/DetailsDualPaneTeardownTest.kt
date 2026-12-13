@@ -196,6 +196,7 @@ class DetailsDualPaneTeardownTest {
             bypassCache: Boolean,
             allowStale: Boolean,
             preferDirectSource: Boolean,
+            backgroundPriority: Boolean,
         ): List<GithubRelease> = onGetAllReleases(bypassCache)
 
         override suspend fun getCachedReleases(

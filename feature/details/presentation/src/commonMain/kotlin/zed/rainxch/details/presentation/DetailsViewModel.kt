@@ -7,11 +7,13 @@ import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -32,6 +35,7 @@ import kotlinx.datetime.format
 import kotlinx.datetime.format.char
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.cache.RepoSummarySeedCache
 import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.UiUpdateIndicator
@@ -42,6 +46,7 @@ import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
+import zed.rainxch.core.domain.model.account.github.GithubUser
 import zed.rainxch.core.domain.model.account.github.isEffectivelyPreRelease
 import zed.rainxch.core.domain.model.apk.ApkPackageInfo
 import zed.rainxch.core.domain.model.error.RateLimitException
@@ -195,14 +200,23 @@ class DetailsViewModel(
 
     private var currentAssetName: String? = null
     private val releaseWindowGate = ReleaseWindowGate()
+    private val viewMapper = DetailsViewMapper()
+    private val cachedSystemArchitecture by lazy { installer.detectSystemArchitecture() }
+    private val cachedObtainiumAvailable by lazy { installer.isObtainiumInstalled() }
+    private val cachedAppManagerAvailable by lazy { installer.isAppManagerInstalled() }
+    private val cachedDeviceLanguageCode by lazy { translationRepository.getDeviceLanguageCode() }
     private var initialLoadJob: Job? = null
 
     @Volatile
     private var initialLoadCompleted = false
+
+    @Volatile
+    private var pendingLatestPreview: PendingLatestPreview? = null
     private var installedAppSyncJob: Job? = null
     private var observeInstalledAppJob: Job? = null
     private var latestPreviewJob: Job? = null
     private var deferredSectionsJob: Job? = null
+    private var localSecondaryFieldsJob: Job? = null
     private var secondaryFieldsJob: Job? = null
     private var refreshJob: Job? = null
     private var retryReleasesJob: Job? = null
@@ -220,6 +234,7 @@ class DetailsViewModel(
     private var whatsNewTranslationJob: Job? = null
     private var reviewsJob: Job? = null
     private var apkInspectJob: Job? = null
+    private var storeSeedJob: Job? = null
 
     // Fixed on the first load so the page cannot start fetching after a later setting change.
     @Volatile
@@ -261,7 +276,7 @@ class DetailsViewModel(
 
                     hasLoadedInitialData = true
                 }
-            }.map { it.toView() }
+            }.map { viewMapper.map(it) }
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(5000),
@@ -3010,6 +3025,14 @@ class DetailsViewModel(
         val fromCache: Boolean = false,
     )
 
+    private data class PendingLatestPreview(
+        val pageGen: Long,
+        val windowToken: Long,
+        val owner: String,
+        val name: String,
+        val release: GithubRelease,
+    )
+
     private sealed interface ReadmeRead {
         val markdown: String? get() = null
         val language: String? get() = null
@@ -3077,7 +3100,10 @@ class DetailsViewModel(
         }
 
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun readReleases(repo: GithubRepoSummary): ReleasesRead {
+    private suspend fun readReleases(
+        repo: GithubRepoSummary,
+        backgroundPriority: Boolean = false,
+    ): ReleasesRead {
         val owner = repo.owner.login
         val name = repo.name
         val cachedReleases =
@@ -3097,6 +3123,7 @@ class DetailsViewModel(
                         repo = name,
                         defaultBranch = repo.defaultBranch,
                         sourceHost = sourceHostParam,
+                        backgroundPriority = backgroundPriority,
                     ),
                 failed = false,
                 fromCache = false,
@@ -3211,11 +3238,14 @@ class DetailsViewModel(
         )
     }
 
-    @Suppress("TooGenericExceptionCaught")
+    @Suppress("TooGenericExceptionCaught", "LongParameterList")
     private fun launchLatestReleasePreview(
-        repo: GithubRepoSummary,
+        owner: String,
+        name: String,
+        defaultBranch: String,
         pageGen: Long,
         windowToken: Long,
+        onApplied: () -> Unit = {},
     ) {
         latestPreviewJob?.cancel()
         latestPreviewJob =
@@ -3223,36 +3253,61 @@ class DetailsViewModel(
                 val preview =
                     try {
                         detailsRepository.getLatestPublishedRelease(
-                            owner = repo.owner.login,
-                            repo = repo.name,
-                            defaultBranch = repo.defaultBranch,
+                            owner = owner,
+                            repo = name,
+                            defaultBranch = defaultBranch,
                             sourceHost = sourceHostParam,
                         )
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
-                        logger.debug("Latest release preview skipped for ${repo.name}: ${t.message}")
+                        logger.debug("Latest release preview skipped for $name: ${t.message}")
                         null
                     } ?: return@launch
                 if (!releaseWindowGate.isWindowCurrent(pageGen, windowToken)) return@launch
-                applyLatestReleasePreview(repo.id, preview)
+                if (applyLatestReleasePreview(owner, name, preview)) {
+                    onApplied()
+                } else {
+                    pendingLatestPreview =
+                        PendingLatestPreview(
+                            pageGen = pageGen,
+                            windowToken = windowToken,
+                            owner = owner,
+                            name = name,
+                            release = preview,
+                        )
+                }
             }
     }
 
+    @Suppress("ReturnCount")
     private fun applyLatestReleasePreview(
-        repoId: Long,
+        expectedOwner: String,
+        expectedName: String,
         preview: GithubRelease,
-    ) {
+    ): Boolean {
         val current = _state.value
-        if (current.repository?.id != repoId || current.allReleases.isNotEmpty() || hasUserPickedRelease) return
+        val currentRepo = current.repository ?: return false
+        val sameRepo =
+            currentRepo.owner.login.equals(expectedOwner, ignoreCase = true) &&
+                currentRepo.name.equals(expectedName, ignoreCase = true)
+        if (!sameRepo || current.allReleases.isNotEmpty() || hasUserPickedRelease) return false
         val previewList = listOf(preview)
         val deviceBuildIds = deviceBuildReleaseIds(previewList)
         val (installable, primary) = recomputeAssetsForRelease(preview, current.installedApp)
+        var applied = false
         _state.update { state ->
-            if (state.repository?.id != repoId || state.allReleases.isNotEmpty() || hasUserPickedRelease) {
+            val repo = state.repository
+            val matches =
+                repo != null &&
+                    repo.owner.login.equals(expectedOwner, ignoreCase = true) &&
+                    repo.name.equals(expectedName, ignoreCase = true)
+            if (!matches || state.allReleases.isNotEmpty() || hasUserPickedRelease) {
                 state
             } else {
+                applied = true
                 state.copy(
+                    isLoading = false,
                     selectedRelease = preview,
                     selectedReleaseCategory =
                         if (preview.isEffectivelyPreRelease()) ReleaseCategory.PRE_RELEASE else ReleaseCategory.STABLE,
@@ -3263,6 +3318,7 @@ class DetailsViewModel(
                 )
             }
         }
+        return applied
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -3271,6 +3327,7 @@ class DetailsViewModel(
         installedAppSyncJob =
             viewModelScope.launch {
                 try {
+                    delay(BACKGROUND_INSTALLED_SYNC_DELAY_MS)
                     val syncResult = syncInstalledAppsUseCase()
                     if (syncResult.isFailure) {
                         logger.warn("Sync had issues but continuing: ${syncResult.exceptionOrNull()?.message}")
@@ -3396,14 +3453,14 @@ class DetailsViewModel(
                 installableAssets = sections.installableAssets,
                 primaryAsset = sections.primaryAsset,
                 sectionsLoad = nextSectionsLoad,
-                systemArchitecture = installer.detectSystemArchitecture(),
-                isObtainiumAvailable = installer.isObtainiumInstalled(),
+                systemArchitecture = cachedSystemArchitecture,
+                isObtainiumAvailable = cachedObtainiumAvailable,
                 isObtainiumEnabled = isAndroid,
-                isAppManagerAvailable = installer.isAppManagerInstalled(),
+                isAppManagerAvailable = cachedAppManagerAvailable,
                 isAppManagerEnabled = isAndroid,
                 installedApp = sections.installedApp,
                 installedApps = allInstalledApps,
-                deviceLanguageCode = translationRepository.getDeviceLanguageCode(),
+                deviceLanguageCode = cachedDeviceLanguageCode,
                 isComingFromUpdate = isComingFromUpdate,
                 stalledStableSinceDays = sections.insights.stalledStableSinceDays,
                 mergedChangelog = sections.insights.mergedChangelog,
@@ -3413,65 +3470,371 @@ class DetailsViewModel(
         }
     }
 
+    @Suppress("ReturnCount", "TooGenericExceptionCaught")
+    // Store lookups run beside the network fetch instead of in front of it: they paint only while the
+    // header is still empty and are cancelled the moment the authoritative summary lands.
+    private fun launchStoreSeedLookup(
+        autoLoad: Boolean,
+        cachedReleases: zed.rainxch.details.domain.model.CachedReleases?,
+        pageGen: Long,
+    ) {
+        storeSeedJob?.cancel()
+        storeSeedJob =
+            viewModelScope.launch {
+                val seed = resolveStoreSeedRepository() ?: return@launch
+                val installedApps = if (seed.id > 0L) readInstalledAppsForRepo(seed.id) else emptyList()
+                if (!releaseWindowGate.isPageCurrent(pageGen) || _state.value.repository != null) return@launch
+                paintLocalSeedHeader(seed = seed, autoLoad = autoLoad, cachedReleases = cachedReleases, installedApps = installedApps)
+            }
+    }
+
+    private suspend fun resolveStoreSeedRepository(): GithubRepoSummary? {
+        val owner = ownerParam.trim().ifEmpty { null }
+        val name = repoParam.trim().ifEmpty { null }
+        return try {
+            detailsRepository.peekLocalRepository(repositoryId, owner, name, sourceHostParam)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        } ?: resolveSeedFromLocalStores(owner, name)
+    }
+
+    @Suppress("ReturnCount", "TooGenericExceptionCaught")
+    private suspend fun resolveSeedFromLocalStores(
+        owner: String?,
+        name: String?,
+    ): GithubRepoSummary? {
+        val installed =
+            try {
+                packageNameParam?.takeIf { it.isNotBlank() }?.let { installedAppsRepository.getAppByPackage(it) }
+                    ?: if (repositoryId > 0L) installedAppsRepository.getAppsByRepoId(repositoryId).firstOrNull() else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+        installed?.let { return it.toSeedSummary() }
+
+        val fav =
+            readFirstOrNullSafe { favouritesRepository.getAllFavorites().firstOrNull() }
+                ?.firstOrNull { matchesTarget(it.repoId, it.repoOwner, it.repoName, owner, name) }
+        fav?.let { return it.toSeedSummary(sourceHostParam) }
+
+        val starred =
+            readFirstOrNullSafe { starredRepository.getAllStarred().firstOrNull() }
+                ?.firstOrNull { matchesTarget(it.repoId, it.repoOwner, it.repoName, owner, name) }
+        starred?.let { return it.toSeedSummary(sourceHostParam) }
+
+        val seen =
+            readFirstOrNullSafe { seenReposRepository.getAllSeenRepos().firstOrNull() }
+                ?.firstOrNull { matchesTarget(it.repoId, it.repoOwner, it.repoName, owner, name) }
+        return seen?.toSeedSummary(sourceHostParam)
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun <T> readFirstOrNullSafe(block: suspend () -> T?): T? =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+
+    private fun matchesTarget(
+        candidateId: Long,
+        candidateOwner: String,
+        candidateName: String,
+        targetOwner: String?,
+        targetName: String?,
+    ): Boolean =
+        (repositoryId > 0L && candidateId == repositoryId) ||
+            (
+                targetOwner != null &&
+                    targetName != null &&
+                    candidateOwner.equals(targetOwner, ignoreCase = true) &&
+                    candidateName.equals(targetName, ignoreCase = true)
+            )
+
+    private fun InstalledApp.toSeedSummary(): GithubRepoSummary =
+        GithubRepoSummary(
+            id = repoId,
+            name = repoName,
+            fullName = "$repoOwner/$repoName",
+            owner = GithubUser(id = 0L, login = repoOwner, avatarUrl = repoOwnerAvatarUrl, htmlUrl = ""),
+            description = repoDescription,
+            defaultBranch = "HEAD",
+            htmlUrl = repoUrl,
+            stargazersCount = 0,
+            forksCount = 0,
+            language = primaryLanguage,
+            topics = null,
+            releasesUrl = "",
+            updatedAt = "",
+            sourceHost = sourceHost ?: sourceHostParam,
+        )
+
+    private fun FavoriteRepo.toSeedSummary(sourceHost: String?): GithubRepoSummary =
+        GithubRepoSummary(
+            id = repoId,
+            name = repoName,
+            fullName = "$repoOwner/$repoName",
+            owner = GithubUser(id = 0L, login = repoOwner, avatarUrl = repoOwnerAvatarUrl, htmlUrl = ""),
+            description = repoDescription,
+            defaultBranch = "HEAD",
+            htmlUrl = repoUrl,
+            stargazersCount = stargazersCount ?: 0,
+            forksCount = 0,
+            language = primaryLanguage,
+            topics = null,
+            releasesUrl = "",
+            updatedAt = "",
+            sourceHost = sourceHost,
+        )
+
+    private fun zed.rainxch.core.domain.model.repository.StarredRepository.toSeedSummary(sourceHost: String?): GithubRepoSummary =
+        GithubRepoSummary(
+            id = repoId,
+            name = repoName,
+            fullName = "$repoOwner/$repoName",
+            owner = GithubUser(id = 0L, login = repoOwner, avatarUrl = repoOwnerAvatarUrl, htmlUrl = ""),
+            description = repoDescription,
+            defaultBranch = "HEAD",
+            htmlUrl = repoUrl,
+            stargazersCount = stargazersCount,
+            forksCount = forksCount,
+            language = primaryLanguage,
+            topics = null,
+            releasesUrl = "",
+            updatedAt = "",
+            sourceHost = sourceHost,
+        )
+
+    private fun zed.rainxch.core.domain.model.repository.SeenRepo.toSeedSummary(sourceHost: String?): GithubRepoSummary =
+        GithubRepoSummary(
+            id = repoId,
+            name = repoName,
+            fullName = "$repoOwner/$repoName",
+            owner = GithubUser(id = 0L, login = repoOwner, avatarUrl = repoOwnerAvatarUrl, htmlUrl = ""),
+            description = repoDescription,
+            defaultBranch = "HEAD",
+            htmlUrl = repoUrl,
+            stargazersCount = stargazersCount ?: 0,
+            forksCount = 0,
+            language = primaryLanguage,
+            topics = null,
+            releasesUrl = "",
+            updatedAt = "",
+            sourceHost = sourceHost,
+        )
+
+    private fun paintLocalSeedHeader(
+        seed: GithubRepoSummary,
+        autoLoad: Boolean,
+        cachedReleases: zed.rainxch.details.domain.model.CachedReleases?,
+        installedApps: List<InstalledApp>,
+    ) {
+        val isAndroid = platform == Platform.ANDROID
+        val sections =
+            cachedReleases?.let { cached ->
+                val installedApp = resolveInitialInstalledApp(installedApps)
+                resolveReleaseSections(cached.releases, installedApps, installedApp)
+            }
+        _state.update { current ->
+            val base =
+                current.copy(
+                    repository = seed,
+                    isLoading = sections == null,
+                    areSectionsPending = autoLoad && sections == null,
+                    errorMessage = null,
+                    accessNotice = null,
+                    systemArchitecture = cachedSystemArchitecture,
+                    isObtainiumAvailable = cachedObtainiumAvailable,
+                    isObtainiumEnabled = isAndroid,
+                    isAppManagerAvailable = cachedAppManagerAvailable,
+                    isAppManagerEnabled = isAndroid,
+                    installedApps = installedApps,
+                    deviceLanguageCode = cachedDeviceLanguageCode,
+                    isComingFromUpdate = isComingFromUpdate,
+                )
+            if (sections != null) {
+                base.copy(
+                    allReleases = cachedReleases.releases,
+                    releasePlatforms = platformsByRelease(cachedReleases.releases),
+                    deviceBuildReleaseIds = sections.deviceBuildReleaseIds,
+                    releaseLines = releaseLines(cachedReleases.releases),
+                    selectedRelease = sections.selectedRelease,
+                    selectedReleaseCategory = sections.selectedReleaseCategory,
+                    installableAssets = sections.installableAssets,
+                    primaryAsset = sections.primaryAsset,
+                    installedApp = sections.installedApp,
+                    sectionsLoad = SectionsLoad().finish(releasesFailed = false, readmeFailed = false),
+                    stalledStableSinceDays = sections.insights.stalledStableSinceDays,
+                    mergedChangelog = sections.insights.mergedChangelog,
+                    mergedChangelogBaseTag = sections.insights.mergedChangelogBaseTag,
+                    latestStableHasInstallableAsset = sections.insights.latestStableHasInstallableAsset,
+                )
+            } else {
+                base.copy(sectionsLoad = if (autoLoad) SectionsLoad().begin() else SectionsLoad())
+            }
+        }
+    }
+
+    @Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount")
     private suspend fun executeInitialLoad(lease: ReleaseWindowLease) {
         rateLimited.set(false)
+        pendingLatestPreview = null
         val autoLoad = shouldAutoLoadSections()
         if (!releaseWindowGate.isActive(lease)) return
-        _state.update {
-            it.copy(
-                isLoading = true,
-                areSectionsPending = autoLoad,
-                errorMessage = null,
-                accessNotice = null,
-                sectionsLoad = if (autoLoad) SectionsLoad().begin() else SectionsLoad(),
+        // In-memory handoff from the tapped list card: lock-free O(1), paints frame 0 with no I/O.
+        val localSeed =
+            RepoSummarySeedCache.peek(repositoryId, ownerParam.trim().ifEmpty { null }, repoParam.trim().ifEmpty { null }, sourceHostParam)
+
+        val knownOwner = ownerParam.trim().ifEmpty { localSeed?.owner?.login.orEmpty() }
+        val knownName = repoParam.trim().ifEmpty { localSeed?.name.orEmpty() }
+        val hasKnownSlug = knownOwner.isNotEmpty() && knownName.isNotEmpty()
+        val earlyCachedReleases =
+            if (autoLoad && hasKnownSlug) {
+                detailsRepository.getCachedReleases(owner = knownOwner, repo = knownName, sourceHost = sourceHostParam)
+            } else {
+                null
+            }
+        val earlyInstalledApps =
+            if (localSeed != null && localSeed.id > 0L) {
+                readInstalledAppsForRepo(localSeed.id)
+            } else {
+                emptyList()
+            }
+        if (!releaseWindowGate.isActive(lease)) return
+
+        if (localSeed != null) {
+            paintLocalSeedHeader(
+                seed = localSeed,
+                autoLoad = autoLoad,
+                cachedReleases = earlyCachedReleases,
+                installedApps = earlyInstalledApps,
+            )
+            if (localSeed.id > 0L) {
+                launchLocalSecondaryFieldCollectors(repoId = localSeed.id, pageGen = lease.pageGeneration)
+            }
+        } else {
+            _state.update {
+                it.copy(
+                    isLoading = true,
+                    areSectionsPending = autoLoad,
+                    errorMessage = null,
+                    accessNotice = null,
+                    sectionsLoad = if (autoLoad) SectionsLoad().begin() else SectionsLoad(),
+                )
+            }
+            launchStoreSeedLookup(autoLoad = autoLoad, cachedReleases = earlyCachedReleases, pageGen = lease.pageGeneration)
+        }
+
+        val firstPaintReady = CompletableDeferred<Unit>()
+        var previewLaunched = false
+        if (autoLoad && hasKnownSlug && earlyCachedReleases == null) {
+            previewLaunched = true
+            launchLatestReleasePreview(
+                owner = knownOwner,
+                name = knownName,
+                defaultBranch = localSeed?.defaultBranch?.ifBlank { "HEAD" } ?: "HEAD",
+                pageGen = lease.pageGeneration,
+                windowToken = lease.windowToken,
+                onApplied = { firstPaintReady.complete(Unit) },
             )
         }
 
         val repo = fetchRepositorySummary()
+        storeSeedJob?.cancel()
         if (!releaseWindowGate.isActive(lease)) return
+        RepoSummarySeedCache.put(repo)
         viewModelScope.launch { seenReposRepository.markAsSeen(repo) }
-        launchBackgroundInstalledAppSync()
 
-        // Paint header immediately once repository metadata arrives; slow sections fill in behind it.
-        _state.update {
-            it.copy(
+        val pendingPreview =
+            pendingLatestPreview?.takeIf {
+                it.pageGen == lease.pageGeneration &&
+                    it.windowToken == lease.windowToken &&
+                    it.owner.equals(repo.owner.login, ignoreCase = true) &&
+                    it.name.equals(repo.name, ignoreCase = true)
+            }
+        pendingLatestPreview = null
+
+        // Paint authoritative repository metadata while preserving any preview/cache already visible.
+        _state.update { current ->
+            val alreadyPainted = !current.isLoading && (current.selectedRelease != null || !autoLoad)
+            current.copy(
                 repository = repo,
-                isLoading = true,
-                areSectionsPending = autoLoad,
+                isLoading = !alreadyPainted,
+                areSectionsPending = autoLoad && current.allReleases.isEmpty(),
                 errorMessage = null,
                 accessNotice = null,
             )
         }
+        if (pendingPreview != null && applyLatestReleasePreview(repo.owner.login, repo.name, pendingPreview.release)) {
+            firstPaintReady.complete(Unit)
+        }
 
-        loadSectionsAfterHeader(repo = repo, autoLoad = autoLoad, lease = lease)
+        loadSectionsAfterHeader(
+            repo = repo,
+            autoLoad = autoLoad,
+            lease = lease,
+            firstPaintReady = firstPaintReady,
+            earlyCachedReleases = earlyCachedReleases,
+            previewAlreadyLaunched = previewLaunched,
+            preloadedInstalledApps = earlyInstalledApps.takeIf { localSeed?.id == repo.id && it.isNotEmpty() },
+        )
     }
 
+    @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
     private suspend fun loadSectionsAfterHeader(
         repo: GithubRepoSummary,
         autoLoad: Boolean,
         lease: ReleaseWindowLease,
+        firstPaintReady: CompletableDeferred<Unit>,
+        earlyCachedReleases: zed.rainxch.details.domain.model.CachedReleases?,
+        previewAlreadyLaunched: Boolean,
+        preloadedInstalledApps: List<InstalledApp>?,
     ) {
         val owner = repo.owner.login
         val name = repo.name
         val pageGen = lease.pageGeneration
         val readmeToken = releaseWindowGate.nextReadmeToken()
-        launchSecondaryFieldCollectors(
+        launchLocalSecondaryFieldCollectors(repoId = repo.id, pageGen = pageGen)
+        launchRemoteSecondaryFieldCollectors(
             repo = repo,
             autoLoad = autoLoad,
             pageGen = pageGen,
             readmeToken = readmeToken,
+            firstPaintReady = firstPaintReady,
         )
 
         kotlinx.coroutines.coroutineScope {
-            val installedAppsDeferred = async { readInstalledAppsForRepo(repo.id) }
-            val cachedReleases =
-                if (autoLoad) {
-                    detailsRepository.getCachedReleases(owner = owner, repo = name, sourceHost = sourceHostParam)
-                } else {
-                    null
+            val installedAppsDeferred =
+                async {
+                    preloadedInstalledApps ?: readInstalledAppsForRepo(repo.id)
                 }
-            if (autoLoad && cachedReleases == null) {
-                launchLatestReleasePreview(repo = repo, pageGen = pageGen, windowToken = lease.windowToken)
+            val cachedReleases =
+                earlyCachedReleases
+                    ?: if (autoLoad) {
+                        detailsRepository.getCachedReleases(owner = owner, repo = name, sourceHost = sourceHostParam)
+                    } else {
+                        null
+                    }
+            var hasPreviewFlight = previewAlreadyLaunched
+            if (autoLoad && cachedReleases == null && !hasPreviewFlight) {
+                hasPreviewFlight = true
+                launchLatestReleasePreview(
+                    owner = owner,
+                    name = name,
+                    defaultBranch = repo.defaultBranch,
+                    pageGen = pageGen,
+                    windowToken = lease.windowToken,
+                    onApplied = { firstPaintReady.complete(Unit) },
+                )
+            }
+            if (!autoLoad || cachedReleases != null) {
+                firstPaintReady.complete(Unit)
             }
 
             val allReleasesDeferred =
@@ -3486,7 +3849,7 @@ class DetailsViewModel(
                         }
 
                         else -> {
-                            readReleases(repo)
+                            readReleases(repo, backgroundPriority = hasPreviewFlight)
                         }
                     }
                 }
@@ -3502,6 +3865,8 @@ class DetailsViewModel(
             initialLoadCompleted = true
             releaseWindowGate.release(lease)
             publishInitialReleaseSnapshot(repo, autoLoad, releasesRead, allInstalledApps, sections)
+            firstPaintReady.complete(Unit)
+            launchBackgroundInstalledAppSync()
 
             if (releasesRead.fromCache) {
                 revalidateReleases(expectedPageGen = pageGen, expectedWindowToken = lease.windowToken)
@@ -3513,31 +3878,44 @@ class DetailsViewModel(
         }
     }
 
-    private fun launchSecondaryFieldCollectors(
-        repo: GithubRepoSummary,
-        autoLoad: Boolean,
+    private fun launchLocalSecondaryFieldCollectors(
+        repoId: Long,
         pageGen: Long,
-        readmeToken: Long,
     ) {
-        secondaryFieldsJob?.cancel()
-        secondaryFieldsJob =
+        localSecondaryFieldsJob?.cancel()
+        localSecondaryFieldsJob =
             viewModelScope.launch {
-                val owner = repo.owner.login
-                val name = repo.name
                 launch {
-                    val isFavorite = readIsFavourite(repo.id)
+                    val isFavorite = readIsFavourite(repoId)
                     if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
                     _state.update {
                         it.copy(isFavourite = if (favouriteTouched) it.isFavourite else isFavorite ?: it.isFavourite)
                     }
                 }
                 launch {
-                    val isStarred = readIsStarred(repo.id)
+                    val isStarred = readIsStarred(repoId)
                     if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
                     _state.update {
                         it.copy(isStarred = if (starredTouched) it.isStarred else isStarred ?: it.isStarred)
                     }
                 }
+            }
+    }
+
+    private fun launchRemoteSecondaryFieldCollectors(
+        repo: GithubRepoSummary,
+        autoLoad: Boolean,
+        pageGen: Long,
+        readmeToken: Long,
+        firstPaintReady: CompletableDeferred<Unit>,
+    ) {
+        secondaryFieldsJob?.cancel()
+        secondaryFieldsJob =
+            viewModelScope.launch {
+                firstPaintReady.await()
+                if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
+                val owner = repo.owner.login
+                val name = repo.name
                 launch {
                     val stats = readStats(owner, name)
                     if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
@@ -4255,7 +4633,7 @@ class DetailsViewModel(
                 autoTranslateTargetLanguage(
                     explicitTarget = tweaksRepository.getAutoTranslateTargetLang().first(),
                     appLanguage = tweaksRepository.getAppLanguage().first(),
-                    deviceLanguage = translationRepository.getDeviceLanguageCode(),
+                    deviceLanguage = cachedDeviceLanguageCode,
                 )
             }
         } catch (e: CancellationException) {
@@ -4344,8 +4722,11 @@ class DetailsViewModel(
         latestPreviewJob = null
         deferredSectionsJob?.cancel()
         deferredSectionsJob = null
+        localSecondaryFieldsJob?.cancel()
+        localSecondaryFieldsJob = null
         secondaryFieldsJob?.cancel()
         secondaryFieldsJob = null
+        pendingLatestPreview = null
         refreshJob?.cancel()
         refreshJob = null
         retryReleasesJob?.cancel()
@@ -4392,6 +4773,7 @@ class DetailsViewModel(
         const val APP_MANAGER_REPO_ID: Long = 268006778
         const val STALLED_STABLE_THRESHOLD_DAYS = 180
         const val PREVIEW_REVIEW_COUNT = 3
+        const val BACKGROUND_INSTALLED_SYNC_DELAY_MS = 2_500L
 
         const val NO_ORCHESTRATOR_KEY = ""
     }
