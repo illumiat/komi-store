@@ -7,6 +7,7 @@ import zed.rainxch.core.domain.scheduling.DynamicSourceRegistrationResult
 import zed.rainxch.core.domain.scheduling.FailureCode
 import zed.rainxch.core.domain.scheduling.GatewayStatusObserver
 import zed.rainxch.core.domain.scheduling.GatewayUiStatus
+import zed.rainxch.core.domain.scheduling.TaskWaitReason
 
 // Narrow Gate 2 admission boundary. Every attempt gets an immediate 1-to-5 mechanical verdict
 // without blocking on capacity; callers release local slots and wake via availabilitySignals.
@@ -28,6 +29,46 @@ interface NetworkGateway : GatewayStatusObserver {
         egress: NetworkEgress,
         context: NetworkAttemptContext,
     ): Admission
+
+    suspend fun <T> withLease(
+        egress: NetworkEgress,
+        context: NetworkAttemptContext,
+        onWait: (TaskWaitReason) -> Unit = {},
+        onGranted: () -> Unit = {},
+        block: suspend () -> T,
+    ): LeaseOutcome<T> =
+        when (val grant = awaitGrant(egress, context, onWait)) {
+            is LeaseOutcome.Executed -> {
+                LeaseOutcome.Executed(useGrantedLease(grant.value, onGranted) { block() })
+            }
+
+            is LeaseOutcome.Refused -> {
+                grant
+            }
+        }
+
+    suspend fun <T> useGrantedLease(
+        lease: Lease,
+        onGranted: () -> Unit = {},
+        block: suspend () -> T,
+    ): T {
+        try {
+            onGranted()
+            return block()
+        } finally {
+            release(lease)
+        }
+    }
+
+    suspend fun awaitGrant(
+        egress: NetworkEgress,
+        context: NetworkAttemptContext,
+        onWait: (TaskWaitReason) -> Unit = {},
+    ): LeaseOutcome<Lease> =
+        when (val admission = admit(egress, context)) {
+            is Admission.Grant -> LeaseOutcome.Executed(admission.lease)
+            else -> LeaseOutcome.Refused(admission)
+        }
 
     suspend fun release(lease: Lease)
 
@@ -53,6 +94,12 @@ interface NetworkGateway : GatewayStatusObserver {
     suspend fun resetSoftState()
 
     suspend fun updateConfig(config: NetworkGatewayConfig): Boolean
+
+    suspend fun reevaluateWaiters() {}
+
+    fun hasActiveAuthFreeze(): Boolean = false
+
+    fun isAuthFreezeBlocking(egress: NetworkEgress): Boolean = false
 
     suspend fun registerDynamicSource(profile: DynamicSourceProfile): DynamicSourceRegistrationResult =
         DynamicSourceRegistrationResult.Rejected("unsupported")
@@ -97,6 +144,16 @@ interface NetworkGateway : GatewayStatusObserver {
             val bucketId: String,
             val reason: String = bucketId,
         ) : Admission
+    }
+
+    sealed interface LeaseOutcome<out T> {
+        data class Executed<T>(
+            val value: T,
+        ) : LeaseOutcome<T>
+
+        data class Refused(
+            val admission: Admission,
+        ) : LeaseOutcome<Nothing>
     }
 
     class Lease internal constructor(

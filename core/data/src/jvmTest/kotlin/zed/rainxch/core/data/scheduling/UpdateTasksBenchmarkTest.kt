@@ -207,7 +207,6 @@ class UpdateTasksBenchmarkTest {
                     logger = NoopLogger,
                     monotonicClock = FakeMonotonicClock(),
                     inFlightCap = inFlightCap,
-                    deferJitterMs = { 0L },
                 )
             mark = TimeSource.Monotonic.markNow()
             val summary =
@@ -245,7 +244,6 @@ class UpdateTasksBenchmarkTest {
                     logger = NoopLogger,
                     monotonicClock = FakeMonotonicClock(),
                     inFlightCap = 6,
-                    deferJitterMs = { 0L },
                 )
             val handle = tasks.checkAll(TaskDemand.ForegroundNeeded, userInitiated = true)
             delay(30L)

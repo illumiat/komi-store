@@ -55,6 +55,7 @@ internal class GatewayBucketLedger {
                     isControlPool = true,
                     pool = null,
                     bucketKeys = emptyList(),
+                    trafficClass = egress.trafficClass,
                     holderJob = holderJob,
                     onLeak = onLeak,
                 ),
@@ -69,7 +70,6 @@ internal class GatewayBucketLedger {
         config: NetworkGatewayConfig,
         effectiveHostCap: Int,
         effectiveSourceCap: Int,
-        channelGate: ChannelGate,
     ): BlockedBucket? {
         val budgets = GatewayPoolLedger.resolveBudgets(config)
         GatewayPoolLedger
@@ -78,7 +78,6 @@ internal class GatewayBucketLedger {
                 totalDataCap = config.globalMaxConcurrent,
                 budgets = budgets,
                 activeByPool = ::activePoolCount,
-                totalZombies = channelGate.totalActiveZombies(),
             )?.let { return BlockedBucket(it.bucketId, it.active, it.cap) }
 
         GatewayPoolLedger
@@ -88,7 +87,6 @@ internal class GatewayBucketLedger {
                 effectiveHostCap = effectiveHostCap,
                 hostUiActive = hostUiCounts[egress.host] ?: 0,
                 hostNonUiActive = hostNonUiCounts[egress.host] ?: 0,
-                hostZombies = channelGate.activeZombiesFor(egress.host),
             )?.let { return BlockedBucket(it.bucketId, it.active, it.cap) }
 
         val sourceActive = bucketCounts[BucketKey.LogicalSource(egress.sourceKey)] ?: 0
@@ -177,6 +175,7 @@ internal class GatewayBucketLedger {
                         isControlPool = false,
                         pool = request.pool,
                         bucketKeys = reserved,
+                        trafficClass = request.egress.trafficClass,
                         holderJob = request.holderJob,
                         onLeak = request.onLeak,
                     ),
@@ -241,6 +240,14 @@ internal class GatewayBucketLedger {
         }
     }
 
+    fun activeLease(leaseId: Long): LeaseRecord? = activeLeases[leaseId]
+
+    fun reclaimZombieLease(leaseId: Long): LeaseRecord? {
+        val record = activeLeases[leaseId] ?: return null
+        record.isZombie = true
+        return releaseLease(leaseId, disposeHandle = false)
+    }
+
     private fun registerLease(spec: LeaseSpec): NetworkGateway.Lease {
         val leaseId = nextLeaseId++
         val record =
@@ -252,6 +259,7 @@ internal class GatewayBucketLedger {
                 isControlPool = spec.isControlPool,
                 pool = spec.pool,
                 bucketKeys = spec.bucketKeys,
+                trafficClass = spec.egress.trafficClass,
             )
         activeLeases[leaseId] = record
         // Hardware-bind lease cleanup to the holding coroutine Job so forgotten releases never leak slots.
@@ -314,6 +322,7 @@ internal class GatewayBucketLedger {
         val isControlPool: Boolean,
         val pool: DataPoolKind?,
         val bucketKeys: List<BucketKey>,
+        val trafficClass: NetworkTrafficClass,
         val holderJob: Job?,
         val onLeak: (Long) -> Unit,
     )
@@ -338,6 +347,8 @@ internal class GatewayBucketLedger {
         val isControlPool: Boolean,
         val pool: DataPoolKind?,
         val bucketKeys: List<BucketKey>,
+        val trafficClass: NetworkTrafficClass,
+        var isZombie: Boolean = false,
         var completionHandle: DisposableHandle? = null,
     )
 

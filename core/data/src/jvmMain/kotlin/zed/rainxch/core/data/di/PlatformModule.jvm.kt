@@ -15,6 +15,8 @@ import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.compat.DatabaseBootstrap
 import zed.rainxch.core.data.local.db.createDatabaseBootstrap
 import zed.rainxch.core.data.network.DesktopDigestVerifier
+import zed.rainxch.core.data.scheduling.ConnectivityJudge
+import zed.rainxch.core.data.scheduling.DesktopConnectivityJudge
 import zed.rainxch.core.data.scheduling.DesktopMonotonicClock
 import zed.rainxch.core.data.scheduling.MonotonicClock
 import zed.rainxch.core.data.services.DesktopApkInspector
@@ -253,5 +255,9 @@ actual val corePlatformModule =
 
         single<MonotonicClock> {
             DesktopMonotonicClock()
+        }
+
+        single<ConnectivityJudge> {
+            DesktopConnectivityJudge()
         }
     }
