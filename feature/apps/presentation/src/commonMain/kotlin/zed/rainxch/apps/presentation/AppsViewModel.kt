@@ -801,7 +801,11 @@ class AppsViewModel(
         viewModelScope.launch {
             try {
                 installedAppsRepository.setIncludePreReleases(packageName, enabled)
-                installedAppsRepository.checkForUpdates(packageName)
+                installedAppsRepository.checkForUpdates(
+                    packageName = packageName,
+                    demand = TaskDemand.ForegroundNeeded,
+                    userInitiated = true,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -835,7 +839,11 @@ class AppsViewModel(
             try {
                 installedAppsRepository.setSkippedReleaseTag(packageName, trimmed)
                 _events.send(AppsEvent.ShowSuccess(getString(Res.string.apps_skip_version_snackbar, trimmed)))
-                installedAppsRepository.checkForUpdates(packageName)
+                installedAppsRepository.checkForUpdates(
+                    packageName = packageName,
+                    demand = TaskDemand.ForegroundNeeded,
+                    userInitiated = true,
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -849,7 +857,11 @@ class AppsViewModel(
         viewModelScope.launch {
             try {
                 installedAppsRepository.setSkippedReleaseTag(packageName, null)
-                installedAppsRepository.checkForUpdates(packageName)
+                installedAppsRepository.checkForUpdates(
+                    packageName = packageName,
+                    demand = TaskDemand.ForegroundNeeded,
+                    userInitiated = true,
+                )
                 _events.send(AppsEvent.ShowSuccess(getString(Res.string.apps_unskip_version_snackbar)))
             } catch (e: CancellationException) {
                 throw e

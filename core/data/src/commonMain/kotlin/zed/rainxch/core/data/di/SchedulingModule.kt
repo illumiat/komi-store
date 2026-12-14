@@ -11,15 +11,18 @@ import zed.rainxch.core.data.network.GitHubClientProvider
 import zed.rainxch.core.data.network.ProxyManager
 import zed.rainxch.core.data.repository.InstalledAppsRepositoryImpl
 import zed.rainxch.core.data.repository.InstalledAppsWindowCheckRunner
+import zed.rainxch.core.data.scheduling.ChannelGate
 import zed.rainxch.core.data.scheduling.CredentialGenerationTracker
 import zed.rainxch.core.data.scheduling.DefaultEgressCooldownSource
 import zed.rainxch.core.data.scheduling.DefaultNetworkGateway
 import zed.rainxch.core.data.scheduling.DefaultSceneRegistry
 import zed.rainxch.core.data.scheduling.EgressCooldownSource
 import zed.rainxch.core.data.scheduling.GatewayAuthFreezeController
+import zed.rainxch.core.data.scheduling.GatewayNetworkGenerationBridge
 import zed.rainxch.core.data.scheduling.GatewayWindowFetcher
 import zed.rainxch.core.data.scheduling.NetworkGateway
 import zed.rainxch.core.data.scheduling.PackageTarget
+import zed.rainxch.core.data.scheduling.TokenFreeChannelProber
 import zed.rainxch.core.data.scheduling.UpdateEgress
 import zed.rainxch.core.data.scheduling.UpdateTasksImpl
 import zed.rainxch.core.data.scheduling.UpdateWindowFetcher
@@ -33,7 +36,29 @@ import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.UpdateTasks
 import zed.rainxch.core.domain.scheduling.WriteSubmissionRunner
 
+private fun Module.registerSchedulingProber() {
+    single<ChannelGate.Prober> {
+        TokenFreeChannelProber(
+            proxyConfigFlow = ProxyManager.configFlow(ProxyScope.DISCOVERY),
+            appScope = get(),
+        )
+    }
+}
+
+private fun Module.registerNetworkGenerationBridge() {
+    single(createdAtStart = true) {
+        GatewayNetworkGenerationBridge(
+            gateway = get(),
+            scope = get(),
+            logger = get(),
+        )
+    }
+}
+
 internal fun Module.registerSchedulingGateway() {
+    registerSchedulingProber()
+    registerNetworkGenerationBridge()
+
     single {
         DiscoveryAuxClientProvider(
             proxyConfigFlow = ProxyManager.configFlow(ProxyScope.DISCOVERY),
@@ -64,6 +89,8 @@ internal fun Module.registerSchedulingGateway() {
             monotonicClock = get(),
             reporter = get(),
             scope = get(),
+            channelProber = get(),
+            connectivityJudge = get(),
         )
     }
 
