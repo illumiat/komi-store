@@ -63,10 +63,14 @@ internal class GatewayConnectivityTracker {
         if (verdict == ConnectivityJudge.Verdict.Offline) {
             channelGate.exonerateHosts(hostsInWindow - rateLimitedHosts)
             offlineSuspended = true
+        } else {
+            offlineSuspended = false
         }
         failures.clear()
         rateLimitedHosts.clear()
     }
+
+    fun lastJudgementAtMs(): Long? = lastProbeAtMs
 
     fun onNetworkGenerationChanged() {
         offlineSuspended = false

@@ -899,6 +899,57 @@ class NetworkGatewayTest {
             }
         }
 
+    @Test
+    fun offline_suspended_gateway_auto_rejudges_and_recovers(): Unit =
+        runBlocking {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val clock = FakeMonotonicClock(initialMonotonicMs = 1_000L)
+                var verdict = ConnectivityJudge.Verdict.Offline
+                val gateway =
+                    gateway(
+                        NetworkGatewayConfig(globalMaxConcurrent = 2, hostMaxConcurrent = 2),
+                        clock = clock,
+                        scope = scope,
+                        connectivityJudge = ConnectivityJudge { verdict },
+                    )
+                val failing = egress(host = "offline-probe.example", group = "g:offline-probe")
+                repeat(ChannelGate.HARD_FAIL_TRIP_THRESHOLD) {
+                    gateway.reportSignal(
+                        failing,
+                        AdapterSignal.HardFail("503", isConnectivityError = true),
+                    )
+                }
+                assertTrue(gateway.isOfflineSuspended())
+                verdict = ConnectivityJudge.Verdict.Online
+                clock.advanceMs(5_000L)
+
+                val requestEgress = egress(host = "offline-request.example", group = "g:offline-request")
+                val refused =
+                    assertIs<NetworkGateway.Admission.FailFast>(
+                        gateway.admit(
+                            requestEgress,
+                            CONTEXT.copy(operationId = "offline-request", parentOperationId = null),
+                        ),
+                    )
+                assertEquals("offlineSuspended", refused.reason)
+                withTimeout(3_000L) {
+                    while (gateway.isOfflineSuspended()) delay(10L)
+                }
+
+                val grant =
+                    assertIs<NetworkGateway.Admission.Grant>(
+                        gateway.admit(
+                            requestEgress,
+                            CONTEXT.copy(operationId = "offline-request-retry", parentOperationId = null),
+                        ),
+                    )
+                gateway.release(grant.lease)
+            } finally {
+                scope.cancel()
+            }
+        }
+
     private fun gateway(
         config: NetworkGatewayConfig = NetworkGatewayConfig(),
         rateLimit: FakeRateLimitRepository = FakeRateLimitRepository(),
@@ -906,6 +957,7 @@ class NetworkGatewayTest {
         clock: FakeMonotonicClock = FakeMonotonicClock(),
         scope: CoroutineScope? = null,
         channelProber: ChannelGate.Prober = ChannelGate.Prober { false },
+        connectivityJudge: ConnectivityJudge = ConnectivityJudge { ConnectivityJudge.Verdict.Online },
         delayFn: suspend (Long) -> Unit = { delay(it) },
     ): DefaultNetworkGateway {
         val tracker = CredentialGenerationTracker(FakeTokenStore(), FakeHostTokenRepository())
@@ -916,6 +968,7 @@ class NetworkGatewayTest {
             reporter = reporter,
             scope = scope,
             channelProber = channelProber,
+            connectivityJudge = connectivityJudge,
             delayFn = delayFn,
             initialConfig = config,
         )

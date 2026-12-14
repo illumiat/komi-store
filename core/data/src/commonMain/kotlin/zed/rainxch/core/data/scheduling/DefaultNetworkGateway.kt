@@ -62,6 +62,7 @@ internal class DefaultNetworkGateway(
     private var observedSleepWakeGen = monotonicClock.sleepWakeGeneration.value
     private var networkGen = 0L
     private var probeInFlight = false
+    private var offlineRejudgeInFlight = false
     private var anonymousDirectRestricted = false
     private val waitQueue =
         GatewayWaitQueue(
@@ -476,7 +477,7 @@ internal class DefaultNetworkGateway(
         nowMs: Long,
         holderJob: Job?,
     ): NetworkGateway.Admission {
-        checkHardPreconditionsLocked(egress, context, currentConfig)?.let { refusal ->
+        checkHardPreconditionsLocked(egress, context, currentConfig, nowMs)?.let { refusal ->
             emitAdmission(egress, context, currentConfig, POOL_DATA, refusal, DiagnosticSeverity.WARN)
             return refusal
         }
@@ -608,6 +609,7 @@ internal class DefaultNetworkGateway(
         egress: NetworkEgress,
         context: NetworkAttemptContext,
         currentConfig: NetworkGatewayConfig,
+        nowMs: Long,
     ): NetworkGateway.Admission? {
         if (egress.host == GITHUB_API_HOST &&
             egress.credentialGroup.endsWith(ANON_SUFFIX) &&
@@ -617,12 +619,31 @@ internal class DefaultNetworkGateway(
             return NetworkGateway.Admission.FailFast(FailureCode.AuthRequired, reason = "anonDirectRestricted")
         }
         if (connectivity.offlineSuspended && !connectivity.canIceBreak(context, OFFLINE_ICE_BREAK_KEY)) {
+            maybeScheduleOfflineRejudgeLocked(nowMs)
             return NetworkGateway.Admission.FailFast(FailureCode.NetworkUnreachable, reason = "offlineSuspended")
         }
         if (channelGate.totalActiveZombies() >= currentConfig.globalMaxConcurrent) {
             return NetworkGateway.Admission.FailFast(FailureCode.ResourceStuck, reason = "poolSaturatedByZombies")
         }
         return null
+    }
+
+    @Suppress("ReturnCount")
+    private fun maybeScheduleOfflineRejudgeLocked(nowMs: Long) {
+        if (offlineRejudgeInFlight) return
+        val lastJudgementMs = connectivity.lastJudgementAtMs()
+        if (lastJudgementMs != null && nowMs - lastJudgementMs < OFFLINE_REJUDGE_INTERVAL_MS) return
+        val targetScope = scope ?: return
+        offlineRejudgeInFlight = true
+        targetScope.launch {
+            try {
+                runConnectivityJudgement(hostsInWindow = emptySet())
+            } finally {
+                withContext(NonCancellable) {
+                    mutex.withLock { offlineRejudgeInFlight = false }
+                }
+            }
+        }
     }
 
     private fun mapGateRefusal(
@@ -911,6 +932,7 @@ internal class DefaultNetworkGateway(
         const val CONNECTIVITY_TRIGGER_COUNT = 3
         const val CONNECTIVITY_PROBE_COOLDOWN_MS = 30_000L
         const val CONNECTIVITY_PROBE_TIMEOUT_MS = 2_000L
+        const val OFFLINE_REJUDGE_INTERVAL_MS = 5_000L
         const val AUTH_FREEZE_BUCKET_ID = "fence:authFreeze"
         const val MAX_MEDIA_QUEUE = GatewayWaitQueue.MAX_MEDIA_QUEUE
         const val AGING_THRESHOLD_MS = GatewayWaitQueue.AGING_THRESHOLD_MS
