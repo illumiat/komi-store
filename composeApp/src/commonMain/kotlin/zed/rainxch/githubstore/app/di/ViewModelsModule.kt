@@ -214,6 +214,7 @@ val viewModelsModule =
         viewModel {
             TweaksViewModel(
                 tweaksRepository = get(),
+                translationModelCatalog = get(),
                 externalInstallerRepository = get(),
                 appVersionInfo = get(),
                 installerStatusProvider = get(),

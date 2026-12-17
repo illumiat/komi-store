@@ -18,6 +18,7 @@ import zed.rainxch.core.domain.network.DownloadTargetResolver
 import zed.rainxch.core.domain.network.DownloadTargetSnapshot
 import zed.rainxch.core.domain.network.ProxyTester
 import zed.rainxch.core.domain.network.TargetDirectoryStatus
+import zed.rainxch.core.domain.network.TranslationModelCatalog
 import zed.rainxch.core.domain.repository.CacheRepository
 import zed.rainxch.core.domain.repository.ExternalInstallerRepository
 import zed.rainxch.core.domain.repository.ProxyRepository
@@ -164,6 +165,7 @@ class TweaksDownloadDirectoryTest {
     ): TweaksViewModel =
         TweaksViewModel(
             tweaksRepository = tweaks,
+            translationModelCatalog = stub(TranslationModelCatalog::class.java),
             externalInstallerRepository = stub(ExternalInstallerRepository::class.java),
             appVersionInfo = stub(AppVersionInfo::class.java),
             installerStatusProvider = stub(InstallerStatusProvider::class.java),

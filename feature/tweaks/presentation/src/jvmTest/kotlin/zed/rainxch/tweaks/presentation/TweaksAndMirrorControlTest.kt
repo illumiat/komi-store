@@ -33,6 +33,7 @@ import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.model.update.UpdateCheckResult
 import zed.rainxch.core.domain.network.ProxyTestOutcome
 import zed.rainxch.core.domain.network.ProxyTester
+import zed.rainxch.core.domain.network.TranslationModelCatalog
 import zed.rainxch.core.domain.repository.CacheRepository
 import zed.rainxch.core.domain.repository.ExternalInstallerRepository
 import zed.rainxch.core.domain.repository.MirrorRepository
@@ -298,6 +299,7 @@ class TweaksAndMirrorControlTest {
     private fun createTweaksViewModelWithRepo(tweaksRepository: TweaksRepository): TweaksViewModel =
         TweaksViewModel(
             tweaksRepository = tweaksRepository,
+            translationModelCatalog = lenientStub(TranslationModelCatalog::class.java),
             externalInstallerRepository = lenientStub(ExternalInstallerRepository::class.java),
             appVersionInfo = lenientStub(AppVersionInfo::class.java),
             installerStatusProvider = lenientStub(InstallerStatusProvider::class.java),
@@ -370,6 +372,7 @@ class TweaksAndMirrorControlTest {
     ): TweaksViewModel =
         TweaksViewModel(
             tweaksRepository = lenientStub(TweaksRepository::class.java),
+            translationModelCatalog = lenientStub(TranslationModelCatalog::class.java),
             externalInstallerRepository = lenientStub(ExternalInstallerRepository::class.java),
             appVersionInfo = lenientStub(AppVersionInfo::class.java),
             installerStatusProvider = lenientStub(InstallerStatusProvider::class.java),
