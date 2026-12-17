@@ -37,7 +37,9 @@ import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
+import zed.rainxch.core.domain.model.installation.InstallerAttribution
 import zed.rainxch.core.domain.model.installation.InstallerType
+import zed.rainxch.core.domain.model.installation.PresetKey
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.settings.AppLanguages
 import zed.rainxch.core.domain.model.settings.OpenAiCompatibleDefaults
@@ -84,12 +86,26 @@ class TweaksRepositoryImpl(
             emitAll(ksafe.safeGetFlow(key, default))
         }
 
+    private suspend inline fun <reified T> gatedPut(
+        key: String,
+        value: T,
+    ) {
+        migrationDeferred.await()
+        ksafe.safePut(key, value)
+    }
+
+    private suspend fun gatedPutTrimmedOrDelete(
+        key: String,
+        value: String,
+    ) {
+        migrationDeferred.await()
+        val trimmed = value.trim()
+        if (trimmed.isEmpty()) ksafe.safeDelete(key) else ksafe.safePut(key, trimmed)
+    }
+
     override fun getThemeColor(): Flow<AppTheme> = gatedGetFlow(K_THEME, "").map { AppTheme.fromName(it.ifEmpty { null }) }
 
-    override suspend fun setThemeColor(theme: AppTheme) {
-        migrationDeferred.await()
-        ksafe.safePut(K_THEME, theme.name)
-    }
+    override suspend fun setThemeColor(theme: AppTheme) = gatedPut(K_THEME, theme.name)
 
     override fun getIsDarkTheme(): Flow<Boolean?> = gatedGetFlow<Boolean?>(K_IS_DARK, null)
 
@@ -100,145 +116,90 @@ class TweaksRepositoryImpl(
 
     override fun getAmoledTheme(): Flow<Boolean> = gatedGetFlow(K_AMOLED, false)
 
-    override suspend fun setAmoledTheme(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_AMOLED, enabled)
-    }
+    override suspend fun setAmoledTheme(enabled: Boolean) = gatedPut(K_AMOLED, enabled)
 
     override fun getMangaPaper(): Flow<MangaPaperId> = gatedGetFlow(K_MANGA_PAPER, "").map { MangaPaperId.fromName(it.ifEmpty { null }) }
 
-    override suspend fun setMangaPaper(paper: MangaPaperId) {
-        migrationDeferred.await()
-        ksafe.safePut(K_MANGA_PAPER, paper.name)
-    }
+    override suspend fun setMangaPaper(paper: MangaPaperId) = gatedPut(K_MANGA_PAPER, paper.name)
 
     override fun getFontTheme(): Flow<FontTheme> = gatedGetFlow(K_FONT, "").map { FontTheme.fromName(it.ifEmpty { null }) }
 
-    override suspend fun setFontTheme(fontTheme: FontTheme) {
-        migrationDeferred.await()
-        ksafe.safePut(K_FONT, fontTheme.name)
-    }
+    override suspend fun setFontTheme(fontTheme: FontTheme) = gatedPut(K_FONT, fontTheme.name)
 
     override fun getPersonality(): Flow<AppPersonality> =
         gatedGetFlow(K_PERSONALITY, "").map { AppPersonality.fromName(it.ifEmpty { null }) }
 
-    override suspend fun setPersonality(personality: AppPersonality) {
-        migrationDeferred.await()
-        ksafe.safePut(K_PERSONALITY, personality.name)
-    }
+    override suspend fun setPersonality(personality: AppPersonality) = gatedPut(K_PERSONALITY, personality.name)
 
     override fun getAccentId(): Flow<AccentId> = gatedGetFlow(K_ACCENT, "").map { AccentId.fromName(it.ifEmpty { null }) }
 
-    override suspend fun setAccentId(accentId: AccentId) {
-        migrationDeferred.await()
-        ksafe.safePut(K_ACCENT, accentId.name)
-    }
+    override suspend fun setAccentId(accentId: AccentId) = gatedPut(K_ACCENT, accentId.name)
 
     override fun getAutoDetectClipboardLinks(): Flow<Boolean> = gatedGetFlow(K_AUTO_DETECT_CLIPBOARD, false)
 
-    override suspend fun setAutoDetectClipboardLinks(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_AUTO_DETECT_CLIPBOARD, enabled)
-    }
+    override suspend fun setAutoDetectClipboardLinks(enabled: Boolean) = gatedPut(K_AUTO_DETECT_CLIPBOARD, enabled)
 
     override fun getInstallerType(): Flow<InstallerType> =
         gatedGetFlow(K_INSTALLER_TYPE, "").map { InstallerType.fromName(it.ifEmpty { null }) }
 
     override fun getExternalInstallerPackage(): Flow<String> = gatedGetFlow(K_EXTERNAL_INSTALLER, "")
 
-    override suspend fun setExternalInstallerPackage(packageName: String) {
-        migrationDeferred.await()
-        ksafe.safePut(K_EXTERNAL_INSTALLER, packageName)
-    }
+    override suspend fun setExternalInstallerPackage(packageName: String) = gatedPut(K_EXTERNAL_INSTALLER, packageName)
 
-    override suspend fun setInstallerType(type: InstallerType) {
-        migrationDeferred.await()
-        ksafe.safePut(K_INSTALLER_TYPE, type.name)
-    }
+    override suspend fun setInstallerType(type: InstallerType) = gatedPut(K_INSTALLER_TYPE, type.name)
 
-    override fun getInstallerAttribution(): Flow<zed.rainxch.core.domain.model.installation.InstallerAttribution> =
+    override fun getInstallerAttribution(): Flow<InstallerAttribution> =
         gatedGetFlow(K_INSTALLER_ATTRIBUTION, "").map { decodeInstallerAttribution(it.ifEmpty { null }) }
 
-    override suspend fun setInstallerAttribution(attribution: zed.rainxch.core.domain.model.installation.InstallerAttribution) {
-        migrationDeferred.await()
-        ksafe.safePut(K_INSTALLER_ATTRIBUTION, encodeInstallerAttribution(attribution))
-    }
+    override suspend fun setInstallerAttribution(attribution: InstallerAttribution) =
+        gatedPut(K_INSTALLER_ATTRIBUTION, encodeInstallerAttribution(attribution))
 
-    private fun decodeInstallerAttribution(raw: String?): zed.rainxch.core.domain.model.installation.InstallerAttribution {
-        if (raw.isNullOrBlank()) return zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault
+    private fun decodeInstallerAttribution(raw: String?): InstallerAttribution {
+        if (raw.isNullOrBlank()) return InstallerAttribution.SystemDefault
         val parts = raw.split(":", limit = 2)
         return when (parts[0]) {
             "preset" -> {
-                val key =
-                    parts.getOrNull(1)?.let {
-                        zed.rainxch.core.domain.model.installation.PresetKey
-                            .fromName(it)
-                    }
-                if (key != null) {
-                    zed.rainxch.core.domain.model.installation.InstallerAttribution
-                        .Preset(key)
-                } else {
-                    zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault
-                }
+                parts.getOrNull(1)?.let(PresetKey::fromName)?.let(InstallerAttribution::Preset)
+                    ?: InstallerAttribution.SystemDefault
             }
 
             "custom" -> {
                 val name = parts.getOrNull(1).orEmpty()
-                if (name.isNotBlank()) {
-                    zed.rainxch.core.domain.model.installation.InstallerAttribution
-                        .Custom(name)
-                } else {
-                    zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault
-                }
+                if (name.isNotBlank()) InstallerAttribution.Custom(name) else InstallerAttribution.SystemDefault
             }
 
             else -> {
-                zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault
+                InstallerAttribution.SystemDefault
             }
         }
     }
 
-    private fun encodeInstallerAttribution(attribution: zed.rainxch.core.domain.model.installation.InstallerAttribution): String =
+    private fun encodeInstallerAttribution(attribution: InstallerAttribution): String =
         when (attribution) {
-            zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault -> ""
-            is zed.rainxch.core.domain.model.installation.InstallerAttribution.Preset -> "preset:${attribution.key.name}"
-            is zed.rainxch.core.domain.model.installation.InstallerAttribution.Custom -> "custom:${attribution.packageName.trim()}"
+            InstallerAttribution.SystemDefault -> ""
+            is InstallerAttribution.Preset -> "preset:${attribution.key.name}"
+            is InstallerAttribution.Custom -> "custom:${attribution.packageName.trim()}"
         }
 
     override fun getAutoUpdateEnabled(): Flow<Boolean> = gatedGetFlow(K_AUTO_UPDATE, false)
 
-    override suspend fun setAutoUpdateEnabled(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_AUTO_UPDATE, enabled)
-    }
+    override suspend fun setAutoUpdateEnabled(enabled: Boolean) = gatedPut(K_AUTO_UPDATE, enabled)
 
     override fun getUpdateCheckEnabled(): Flow<Boolean> = gatedGetFlow(K_UPDATE_CHECK_ENABLED, true)
 
-    override suspend fun setUpdateCheckEnabled(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_UPDATE_CHECK_ENABLED, enabled)
-    }
+    override suspend fun setUpdateCheckEnabled(enabled: Boolean) = gatedPut(K_UPDATE_CHECK_ENABLED, enabled)
 
     override fun getUpdateCheckInterval(): Flow<Long> = gatedGetFlow(K_UPDATE_CHECK_INTERVAL, DEFAULT_UPDATE_CHECK_INTERVAL_HOURS)
 
-    override suspend fun setUpdateCheckInterval(hours: Long) {
-        migrationDeferred.await()
-        ksafe.safePut(K_UPDATE_CHECK_INTERVAL, hours)
-    }
+    override suspend fun setUpdateCheckInterval(hours: Long) = gatedPut(K_UPDATE_CHECK_INTERVAL, hours)
 
     override fun getIncludePreReleases(): Flow<Boolean> = gatedGetFlow(K_INCLUDE_PRE_RELEASES, false)
 
-    override suspend fun setIncludePreReleases(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_INCLUDE_PRE_RELEASES, enabled)
-    }
+    override suspend fun setIncludePreReleases(enabled: Boolean) = gatedPut(K_INCLUDE_PRE_RELEASES, enabled)
 
     override fun getHideSeenEnabled(): Flow<Boolean> = gatedGetFlow(K_HIDE_SEEN_ENABLED, false)
 
-    override suspend fun setHideSeenEnabled(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_HIDE_SEEN_ENABLED, enabled)
-    }
+    override suspend fun setHideSeenEnabled(enabled: Boolean) = gatedPut(K_HIDE_SEEN_ENABLED, enabled)
 
     override fun getDiscoveryPlatforms(): Flow<Set<DiscoveryPlatform>> =
         gatedGetFlow<List<String>>(K_DISCOVERY_PLATFORMS, emptyList()).map { stored ->
@@ -248,99 +209,57 @@ class TweaksRepositoryImpl(
                 }.toSet()
         }
 
-    override suspend fun setDiscoveryPlatforms(platforms: Set<DiscoveryPlatform>) {
-        migrationDeferred.await()
-        ksafe.safePut(
+    override suspend fun setDiscoveryPlatforms(platforms: Set<DiscoveryPlatform>) =
+        gatedPut(
             K_DISCOVERY_PLATFORMS,
             platforms.filter { it != DiscoveryPlatform.All }.map { it.name },
         )
-    }
 
     override fun getScrollbarEnabled(): Flow<Boolean> = gatedGetFlow(K_SCROLLBAR_ENABLED, false)
 
-    override suspend fun setScrollbarEnabled(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_SCROLLBAR_ENABLED, enabled)
-    }
+    override suspend fun setScrollbarEnabled(enabled: Boolean) = gatedPut(K_SCROLLBAR_ENABLED, enabled)
 
     override fun getDisplayModeId(): Flow<Int> = gatedGetFlow(K_DISPLAY_MODE_ID, SYSTEM_DEFAULT_DISPLAY_MODE_ID)
 
-    override suspend fun setDisplayModeId(modeId: Int) {
-        migrationDeferred.await()
-        ksafe.safePut(K_DISPLAY_MODE_ID, modeId)
-    }
+    override suspend fun setDisplayModeId(modeId: Int) = gatedPut(K_DISPLAY_MODE_ID, modeId)
 
     override fun getContentWidth(): Flow<ContentWidth> =
         gatedGetFlow(K_CONTENT_WIDTH, "").map { ContentWidth.fromName(it.ifEmpty { null }) }
 
-    override suspend fun setContentWidth(width: ContentWidth) {
-        migrationDeferred.await()
-        ksafe.safePut(K_CONTENT_WIDTH, width.name)
-    }
+    override suspend fun setContentWidth(width: ContentWidth) = gatedPut(K_CONTENT_WIDTH, width.name)
 
     override fun getTranslationProvider(): Flow<TranslationProvider> =
         gatedGetFlow(K_TRANSLATION_PROVIDER, "").map { TranslationProvider.fromName(it.ifEmpty { null }) }
 
-    override suspend fun setTranslationProvider(provider: TranslationProvider) {
-        migrationDeferred.await()
-        ksafe.safePut(K_TRANSLATION_PROVIDER, provider.name)
-    }
+    override suspend fun setTranslationProvider(provider: TranslationProvider) = gatedPut(K_TRANSLATION_PROVIDER, provider.name)
 
     override fun getYoudaoAppKey(): Flow<String> = gatedGetFlow(K_YOUDAO_APP_KEY, "")
 
-    override suspend fun setYoudaoAppKey(appKey: String) {
-        migrationDeferred.await()
-        val trimmed = appKey.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_YOUDAO_APP_KEY) else ksafe.safePut(K_YOUDAO_APP_KEY, trimmed)
-    }
+    override suspend fun setYoudaoAppKey(appKey: String) = gatedPutTrimmedOrDelete(K_YOUDAO_APP_KEY, appKey)
 
     override fun getYoudaoAppSecret(): Flow<String> = gatedGetFlow(K_YOUDAO_APP_SECRET, "")
 
-    override suspend fun setYoudaoAppSecret(appSecret: String) {
-        migrationDeferred.await()
-        val trimmed = appSecret.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_YOUDAO_APP_SECRET) else ksafe.safePut(K_YOUDAO_APP_SECRET, trimmed)
-    }
+    override suspend fun setYoudaoAppSecret(appSecret: String) = gatedPutTrimmedOrDelete(K_YOUDAO_APP_SECRET, appSecret)
 
     override fun getBaiduAppId(): Flow<String> = gatedGetFlow(K_BAIDU_APP_ID, "")
 
-    override suspend fun setBaiduAppId(appId: String) {
-        migrationDeferred.await()
-        val trimmed = appId.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_BAIDU_APP_ID) else ksafe.safePut(K_BAIDU_APP_ID, trimmed)
-    }
+    override suspend fun setBaiduAppId(appId: String) = gatedPutTrimmedOrDelete(K_BAIDU_APP_ID, appId)
 
     override fun getBaiduAppSecret(): Flow<String> = gatedGetFlow(K_BAIDU_APP_SECRET, "")
 
-    override suspend fun setBaiduAppSecret(appSecret: String) {
-        migrationDeferred.await()
-        val trimmed = appSecret.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_BAIDU_APP_SECRET) else ksafe.safePut(K_BAIDU_APP_SECRET, trimmed)
-    }
+    override suspend fun setBaiduAppSecret(appSecret: String) = gatedPutTrimmedOrDelete(K_BAIDU_APP_SECRET, appSecret)
 
     override fun getOpenAiBaseUrl(): Flow<String> = gatedGetFlow(K_OPENAI_BASE_URL, OpenAiCompatibleDefaults.BASE_URL)
 
-    override suspend fun setOpenAiBaseUrl(url: String) {
-        migrationDeferred.await()
-        val trimmed = url.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_OPENAI_BASE_URL) else ksafe.safePut(K_OPENAI_BASE_URL, trimmed)
-    }
+    override suspend fun setOpenAiBaseUrl(url: String) = gatedPutTrimmedOrDelete(K_OPENAI_BASE_URL, url)
 
     override fun getOpenAiModel(): Flow<String> = gatedGetFlow(K_OPENAI_MODEL, "")
 
-    override suspend fun setOpenAiModel(model: String) {
-        migrationDeferred.await()
-        val trimmed = model.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_OPENAI_MODEL) else ksafe.safePut(K_OPENAI_MODEL, trimmed)
-    }
+    override suspend fun setOpenAiModel(model: String) = gatedPutTrimmedOrDelete(K_OPENAI_MODEL, model)
 
     override fun getOpenAiApiKey(): Flow<String> = gatedGetFlow(K_OPENAI_API_KEY, "")
 
-    override suspend fun setOpenAiApiKey(apiKey: String) {
-        migrationDeferred.await()
-        val trimmed = apiKey.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_OPENAI_API_KEY) else ksafe.safePut(K_OPENAI_API_KEY, trimmed)
-    }
+    override suspend fun setOpenAiApiKey(apiKey: String) = gatedPutTrimmedOrDelete(K_OPENAI_API_KEY, apiKey)
 
     override fun getOpenAiPrompt(): Flow<String> = gatedGetFlow(K_OPENAI_PROMPT, OpenAiTranslationPrompt.DEFAULT)
 
@@ -351,50 +270,27 @@ class TweaksRepositoryImpl(
 
     override fun getAllowInsecureHttp(): Flow<Boolean> = gatedGetFlow(K_ALLOW_INSECURE_HTTP, false)
 
-    override suspend fun setAllowInsecureHttp(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_ALLOW_INSECURE_HTTP, enabled)
-    }
+    override suspend fun setAllowInsecureHttp(enabled: Boolean) = gatedPut(K_ALLOW_INSECURE_HTTP, enabled)
 
     override fun getLibreTranslateBaseUrl(): Flow<String> = gatedGetFlow(K_LIBRE_BASE_URL, "")
 
-    override suspend fun setLibreTranslateBaseUrl(url: String) {
-        migrationDeferred.await()
-        val trimmed = url.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_LIBRE_BASE_URL) else ksafe.safePut(K_LIBRE_BASE_URL, trimmed)
-    }
+    override suspend fun setLibreTranslateBaseUrl(url: String) = gatedPutTrimmedOrDelete(K_LIBRE_BASE_URL, url)
 
     override fun getLibreTranslateApiKey(): Flow<String> = gatedGetFlow(K_LIBRE_API_KEY, "")
 
-    override suspend fun setLibreTranslateApiKey(apiKey: String) {
-        migrationDeferred.await()
-        val trimmed = apiKey.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_LIBRE_API_KEY) else ksafe.safePut(K_LIBRE_API_KEY, trimmed)
-    }
+    override suspend fun setLibreTranslateApiKey(apiKey: String) = gatedPutTrimmedOrDelete(K_LIBRE_API_KEY, apiKey)
 
     override fun getDeeplAuthKey(): Flow<String> = gatedGetFlow(K_DEEPL_AUTH_KEY, "")
 
-    override suspend fun setDeeplAuthKey(authKey: String) {
-        migrationDeferred.await()
-        val trimmed = authKey.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_DEEPL_AUTH_KEY) else ksafe.safePut(K_DEEPL_AUTH_KEY, trimmed)
-    }
+    override suspend fun setDeeplAuthKey(authKey: String) = gatedPutTrimmedOrDelete(K_DEEPL_AUTH_KEY, authKey)
 
     override fun getMicrosoftTranslatorKey(): Flow<String> = gatedGetFlow(K_MS_KEY, "")
 
-    override suspend fun setMicrosoftTranslatorKey(key: String) {
-        migrationDeferred.await()
-        val trimmed = key.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_MS_KEY) else ksafe.safePut(K_MS_KEY, trimmed)
-    }
+    override suspend fun setMicrosoftTranslatorKey(key: String) = gatedPutTrimmedOrDelete(K_MS_KEY, key)
 
     override fun getMicrosoftTranslatorRegion(): Flow<String> = gatedGetFlow(K_MS_REGION, "")
 
-    override suspend fun setMicrosoftTranslatorRegion(region: String) {
-        migrationDeferred.await()
-        val trimmed = region.trim()
-        if (trimmed.isEmpty()) ksafe.safeDelete(K_MS_REGION) else ksafe.safePut(K_MS_REGION, trimmed)
-    }
+    override suspend fun setMicrosoftTranslatorRegion(region: String) = gatedPutTrimmedOrDelete(K_MS_REGION, region)
 
     override fun getAppLanguage(): Flow<String?> =
         gatedGetFlow<String?>(K_APP_LANGUAGE, null).map { raw ->
@@ -435,66 +331,39 @@ class TweaksRepositoryImpl(
 
     override fun getExternalImportEnabled(): Flow<Boolean> = gatedGetFlow(K_EXTERNAL_IMPORT_ENABLED, true)
 
-    override suspend fun setExternalImportEnabled(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_EXTERNAL_IMPORT_ENABLED, enabled)
-    }
+    override suspend fun setExternalImportEnabled(enabled: Boolean) = gatedPut(K_EXTERNAL_IMPORT_ENABLED, enabled)
 
     override fun getExternalMatchSearchEnabled(): Flow<Boolean> = gatedGetFlow(K_EXTERNAL_MATCH_SEARCH_ENABLED, true)
 
-    override suspend fun setExternalMatchSearchEnabled(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_EXTERNAL_MATCH_SEARCH_ENABLED, enabled)
-    }
+    override suspend fun setExternalMatchSearchEnabled(enabled: Boolean) = gatedPut(K_EXTERNAL_MATCH_SEARCH_ENABLED, enabled)
 
     override fun getExternalImportBannerDismissedAtCount(): Flow<Int> = gatedGetFlow(K_EXTERNAL_IMPORT_BANNER_DISMISSED_AT, 0)
 
-    override suspend fun setExternalImportBannerDismissedAtCount(count: Int) {
-        migrationDeferred.await()
-        ksafe.safePut(K_EXTERNAL_IMPORT_BANNER_DISMISSED_AT, count)
-    }
+    override suspend fun setExternalImportBannerDismissedAtCount(count: Int) = gatedPut(K_EXTERNAL_IMPORT_BANNER_DISMISSED_AT, count)
 
     override fun getApkInspectCoachmarkShown(): Flow<Boolean> = gatedGetFlow(K_APK_INSPECT_COACHMARK_SHOWN, false)
 
-    override suspend fun setApkInspectCoachmarkShown(shown: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_APK_INSPECT_COACHMARK_SHOWN, shown)
-    }
+    override suspend fun setApkInspectCoachmarkShown(shown: Boolean) = gatedPut(K_APK_INSPECT_COACHMARK_SHOWN, shown)
 
     override fun getChannelChipCoachmarkShown(): Flow<Boolean> = gatedGetFlow(K_CHANNEL_CHIP_COACHMARK_SHOWN, false)
 
-    override suspend fun setChannelChipCoachmarkShown(shown: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_CHANNEL_CHIP_COACHMARK_SHOWN, shown)
-    }
+    override suspend fun setChannelChipCoachmarkShown(shown: Boolean) = gatedPut(K_CHANNEL_CHIP_COACHMARK_SHOWN, shown)
 
     override fun getShowAllPlatforms(): Flow<Boolean> = gatedGetFlow(K_SHOW_ALL_PLATFORMS, false)
 
-    override suspend fun setShowAllPlatforms(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_SHOW_ALL_PLATFORMS, enabled)
-    }
+    override suspend fun setShowAllPlatforms(enabled: Boolean) = gatedPut(K_SHOW_ALL_PLATFORMS, enabled)
 
     override fun getDetailAutoLoadSections(): Flow<Boolean> = gatedGetFlow(K_DETAIL_AUTO_LOAD_SECTIONS, true)
 
-    override suspend fun setDetailAutoLoadSections(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_DETAIL_AUTO_LOAD_SECTIONS, enabled)
-    }
+    override suspend fun setDetailAutoLoadSections(enabled: Boolean) = gatedPut(K_DETAIL_AUTO_LOAD_SECTIONS, enabled)
 
     override fun getRepoGridLayout(): Flow<Boolean> = gatedGetFlow(K_REPO_GRID_LAYOUT, false)
 
-    override suspend fun setRepoGridLayout(enabled: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_REPO_GRID_LAYOUT, enabled)
-    }
+    override suspend fun setRepoGridLayout(enabled: Boolean) = gatedPut(K_REPO_GRID_LAYOUT, enabled)
 
     override fun getBatteryOptimizationPromptDismissed(): Flow<Boolean> = gatedGetFlow(K_BATTERY_OPT_PROMPT_DISMISSED, false)
 
-    override suspend fun setBatteryOptimizationPromptDismissed(dismissed: Boolean) {
-        migrationDeferred.await()
-        ksafe.safePut(K_BATTERY_OPT_PROMPT_DISMISSED, dismissed)
-    }
+    override suspend fun setBatteryOptimizationPromptDismissed(dismissed: Boolean) = gatedPut(K_BATTERY_OPT_PROMPT_DISMISSED, dismissed)
 
     override fun getLastSeenWhatsNewVersionCode(): Flow<Int?> = gatedGetFlow<Int?>(K_LAST_SEEN_WHATS_NEW_VERSION_CODE, null)
 
@@ -552,10 +421,7 @@ class TweaksRepositoryImpl(
 
     override fun getAnnouncementsLastFetchedAt(): Flow<Long> = gatedGetFlow(K_ANNOUNCEMENTS_LAST_FETCHED_AT, 0L)
 
-    override suspend fun setAnnouncementsLastFetchedAt(epochMillis: Long) {
-        migrationDeferred.await()
-        ksafe.safePut(K_ANNOUNCEMENTS_LAST_FETCHED_AT, epochMillis)
-    }
+    override suspend fun setAnnouncementsLastFetchedAt(epochMillis: Long) = gatedPut(K_ANNOUNCEMENTS_LAST_FETCHED_AT, epochMillis)
 
     override fun getDiagnosticVisibleLevels(): Flow<Set<DiagnosticSeverity>> =
         gatedGetFlow(K_DIAG_VISIBLE_LEVELS, "").map { stored ->
@@ -588,31 +454,19 @@ class TweaksRepositoryImpl(
     override fun getDiagnosticCapacityMiB(): Flow<Long> =
         gatedGetFlow(K_DIAG_CAPACITY_MIB, 0L).map { if (it >= MIN_DIAGNOSTIC_CAPACITY_MIB) it else DEFAULT_DIAGNOSTIC_CAPACITY_MIB }
 
-    override suspend fun setDiagnosticCapacityMiB(mebibytes: Long) {
-        migrationDeferred.await()
-        ksafe.safePut(K_DIAG_CAPACITY_MIB, mebibytes)
-    }
+    override suspend fun setDiagnosticCapacityMiB(mebibytes: Long) = gatedPut(K_DIAG_CAPACITY_MIB, mebibytes)
 
     override fun getAppsSortRule(): Flow<String?> = gatedGetFlow<String?>(K_APPS_SORT_RULE, null)
 
-    override suspend fun setAppsSortRule(name: String) {
-        migrationDeferred.await()
-        ksafe.safePut(K_APPS_SORT_RULE, name)
-    }
+    override suspend fun setAppsSortRule(name: String) = gatedPut(K_APPS_SORT_RULE, name)
 
     override fun getStarredSortRule(): Flow<String?> = gatedGetFlow<String?>(K_STARRED_SORT_RULE, null)
 
-    override suspend fun setStarredSortRule(name: String) {
-        migrationDeferred.await()
-        ksafe.safePut(K_STARRED_SORT_RULE, name)
-    }
+    override suspend fun setStarredSortRule(name: String) = gatedPut(K_STARRED_SORT_RULE, name)
 
     override fun getFavouritesSortRule(): Flow<String?> = gatedGetFlow<String?>(K_FAVOURITES_SORT_RULE, null)
 
-    override suspend fun setFavouritesSortRule(name: String) {
-        migrationDeferred.await()
-        ksafe.safePut(K_FAVOURITES_SORT_RULE, name)
-    }
+    override suspend fun setFavouritesSortRule(name: String) = gatedPut(K_FAVOURITES_SORT_RULE, name)
 
     override fun getInternalDownloadFallbackActive(): Flow<Boolean> = internalDownloadFallbackState.asStateFlow()
 
@@ -669,10 +523,8 @@ class TweaksRepositoryImpl(
         gatedGetFlow(K_MAX_CONCURRENT_REQUESTS, DEFAULT_MAX_CONCURRENT_REQUESTS)
             .map { it.coerceIn(MIN_CONCURRENT_REQUESTS, MAX_CONCURRENT_REQUESTS) }
 
-    override suspend fun setMaxConcurrentRequests(count: Int) {
-        migrationDeferred.await()
-        ksafe.safePut(K_MAX_CONCURRENT_REQUESTS, count.coerceIn(MIN_CONCURRENT_REQUESTS, MAX_CONCURRENT_REQUESTS))
-    }
+    override suspend fun setMaxConcurrentRequests(count: Int) =
+        gatedPut(K_MAX_CONCURRENT_REQUESTS, count.coerceIn(MIN_CONCURRENT_REQUESTS, MAX_CONCURRENT_REQUESTS))
 
     private fun legacyEntries(): List<MigrationEntry> =
         listOf(
