@@ -2847,6 +2847,8 @@ class DetailsViewModel(
                     isPending = !isCompleted,
                     startedAt = nowEpochMs(),
                     parkedFilePath = filePath.takeIf { !isCompleted },
+                    fallbackAssetDigest = entry.assetDigest,
+                    downloadedFilePath = filePath,
                 )
             } else {
                 logger.warn("Orchestrator install settled but APK validation failed: $validation")
@@ -2891,15 +2893,11 @@ class DetailsViewModel(
     ) {
         systemInstallSerializer.markCompleted(apkInfo.packageName)
         val sysInfo =
-            if (apkInfo.versionCode <= 0L) {
-                try {
-                    packageMonitor.getInstalledPackageInfo(apkInfo.packageName)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    null
-                }
-            } else {
+            try {
+                packageMonitor.getInstalledPackageInfo(apkInfo.packageName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
                 null
             }
         val settledCode = apkInfo.versionCode.takeIf { it > 0L } ?: sysInfo?.versionCode ?: 0L
@@ -2952,16 +2950,19 @@ class DetailsViewModel(
         isPending: Boolean,
         startedAt: Long,
         parkedFilePath: String? = null,
+        fallbackAssetDigest: String? = null,
+        downloadedFilePath: String? = parkedFilePath,
     ) {
         val repo = _state.value.repository ?: return
         val pendingPath = parkedFilePath?.takeIf { isPending }
-
-        // The asset of that same release: installableAssets follows the current selection.
         val sourceRelease =
             _state.value.selectedRelease?.takeIf { it.tagName == releaseTag }
                 ?: _state.value.allReleases.firstOrNull { it.tagName == releaseTag }
         val sourceAsset = sourceRelease?.assets?.firstOrNull { it.name == assetName }
         val identityKnown = sourceRelease != null && sourceAsset != null
+        val releaseId = sourceRelease?.id.takeIf { identityKnown }
+        val assetId = sourceAsset?.id.takeIf { identityKnown }
+        val resolvedDigest = sourceAsset?.digest.takeIf { identityKnown } ?: fallbackAssetDigest
 
         if (isUpdate) {
             installationManager.updateInstalledAppVersion(
@@ -2970,48 +2971,81 @@ class DetailsViewModel(
                     assetName = assetName,
                     assetUrl = assetUrl,
                     releaseTag = releaseTag,
-                    releaseId = sourceRelease?.id.takeIf { identityKnown },
-                    assetId = sourceAsset?.id.takeIf { identityKnown },
-                    assetDigest = sourceAsset?.digest.takeIf { identityKnown },
+                    releaseId = releaseId,
+                    assetId = assetId,
+                    assetDigest = resolvedDigest,
                     releasePublishedAt = sourceRelease?.publishedAt,
                     isPendingInstall = isPending,
                     pendingInstallFilePath = pendingPath,
                     startedAt = startedAt,
+                    downloadedFilePath = downloadedFilePath,
                 ),
             )
-        } else {
-            val installable = _state.value.installableAssets
-            val pickedIndex =
-                installable
-                    .indexOfFirst { it.name == assetName }
-                    .takeIf { it >= 0 }
-            val reloaded =
-                installationManager.saveNewInstalledApp(
-                    SaveInstalledAppParams(
-                        repo = repo,
-                        apkInfo = apkInfo,
-                        assetName = assetName,
-                        assetUrl = assetUrl,
-                        assetSize = assetSize,
-                        releaseTag = releaseTag,
-                        releaseId = sourceRelease?.id.takeIf { identityKnown },
-                        assetId = sourceAsset?.id.takeIf { identityKnown },
-                        assetDigest = sourceAsset?.digest.takeIf { identityKnown },
-                        releasePublishedAt = sourceRelease?.publishedAt,
-                        isPendingInstall = isPending,
-                        isFavourite = _state.value.isFavourite,
-                        siblingAssetCount = installable.size,
-                        pickedAssetIndex = pickedIndex,
-                        pendingInstallFilePath = pendingPath,
-                        startedAt = startedAt,
-                        sourceHost = sourceHostParam,
-                    ),
-                )
-            _state.value = _state.value.copy(installedApp = reloaded)
-            if (!isPending) {
-                downloadOrchestrator.dismiss("${repo.owner.login}/${repo.name}")
-                downloadOrchestrator.dismiss(apkInfo.packageName)
-            }
+            return
+        }
+        persistNewInstalledApp(
+            repo = repo,
+            apkInfo = apkInfo,
+            assetName = assetName,
+            assetUrl = assetUrl,
+            assetSize = assetSize,
+            releaseTag = releaseTag,
+            releaseId = releaseId,
+            assetId = assetId,
+            resolvedDigest = resolvedDigest,
+            releasePublishedAt = sourceRelease?.publishedAt,
+            isPending = isPending,
+            pendingPath = pendingPath,
+            startedAt = startedAt,
+            downloadedFilePath = downloadedFilePath,
+        )
+    }
+
+    @Suppress("LongParameterList")
+    private suspend fun persistNewInstalledApp(
+        repo: GithubRepoSummary,
+        apkInfo: ApkPackageInfo,
+        assetName: String,
+        assetUrl: String,
+        assetSize: Long,
+        releaseTag: String,
+        releaseId: Long?,
+        assetId: Long?,
+        resolvedDigest: String?,
+        releasePublishedAt: String?,
+        isPending: Boolean,
+        pendingPath: String?,
+        startedAt: Long,
+        downloadedFilePath: String?,
+    ) {
+        val installable = _state.value.installableAssets
+        val reloaded =
+            installationManager.saveNewInstalledApp(
+                SaveInstalledAppParams(
+                    repo = repo,
+                    apkInfo = apkInfo,
+                    assetName = assetName,
+                    assetUrl = assetUrl,
+                    assetSize = assetSize,
+                    releaseTag = releaseTag,
+                    releaseId = releaseId,
+                    assetId = assetId,
+                    assetDigest = resolvedDigest,
+                    releasePublishedAt = releasePublishedAt,
+                    isPendingInstall = isPending,
+                    isFavourite = _state.value.isFavourite,
+                    siblingAssetCount = installable.size,
+                    pickedAssetIndex = installable.indexOfFirst { it.name == assetName }.takeIf { it >= 0 },
+                    pendingInstallFilePath = pendingPath,
+                    startedAt = startedAt,
+                    sourceHost = sourceHostParam,
+                    downloadedFilePath = downloadedFilePath,
+                ),
+            )
+        _state.value = _state.value.copy(installedApp = reloaded)
+        if (!isPending) {
+            downloadOrchestrator.dismiss("${repo.owner.login}/${repo.name}")
+            downloadOrchestrator.dismiss(apkInfo.packageName)
         }
     }
 
@@ -4303,13 +4337,7 @@ class DetailsViewModel(
             // observeInstalledApp already hands the UI the rewritten row. What it does not move is
             // the selected release, so open the new update target as loadInitial would.
             val refreshed = installedAppsRepository.getAppByPackage(installed.packageName)
-            val updateStateChanged =
-                refreshed != null &&
-                    (
-                        refreshed.isUpdateAvailable != installed.isUpdateAvailable ||
-                            refreshed.latestVersion != installed.latestVersion ||
-                            refreshed.latestReleaseId != installed.latestReleaseId
-                    )
+            val updateStateChanged = refreshed != null && updateSnapshotChanged(installed, refreshed)
             val updateTarget =
                 _state.value.allReleases
                     .takeIf { updateStateChanged && !hasUserPickedRelease }
@@ -4343,6 +4371,16 @@ class DetailsViewModel(
             logger.warn("Refresh: library update sync failed: ${t.message}")
         }
     }
+
+    private fun updateSnapshotChanged(
+        previous: InstalledApp,
+        refreshed: InstalledApp,
+    ): Boolean =
+        refreshed.isUpdateAvailable != previous.isUpdateAvailable ||
+            refreshed.latestVersion != previous.latestVersion ||
+            refreshed.latestReleaseId != previous.latestReleaseId ||
+            refreshed.latestAssetId != previous.latestAssetId ||
+            refreshed.latestAssetDigest != previous.latestAssetDigest
 
     private fun maybeAutoTranslate(
         readmeBody: String?,

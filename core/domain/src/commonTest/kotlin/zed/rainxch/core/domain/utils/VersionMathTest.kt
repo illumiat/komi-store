@@ -347,9 +347,9 @@ class VersionMathTest {
                 matchedAssetId = 901L,
                 previousReleaseId = 900L,
                 previousAssetId = 901L,
-                matchedAssetDigest = "sha256:aaaa",
+                matchedAssetDigest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
                 matchedAssetSize = 1024L,
-                previousAssetDigest = "sha256:aaaa",
+                previousAssetDigest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
                 previousAssetSize = 1024L,
             ),
         )
@@ -400,9 +400,9 @@ class VersionMathTest {
                 previousLatestPublishedAt = "2026-09-24T11:46:11Z",
                 previousWasUpdateAvailable = false,
                 previousLatestTag = "nightly",
-                matchedAssetDigest = "sha256:bbbb",
+                matchedAssetDigest = "sha256:81cc5b17018674b401b42f35ba07bb79e211239c23bffe658da1577e3e646877",
                 matchedAssetSize = 70_543_755L,
-                previousAssetDigest = "sha256:aaaa",
+                previousAssetDigest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
                 previousAssetSize = 70_543_755L,
             ),
         )
@@ -417,9 +417,9 @@ class VersionMathTest {
                 previousLatestPublishedAt = "2026-09-24T11:46:11Z",
                 previousWasUpdateAvailable = false,
                 previousLatestTag = "nightly",
-                matchedAssetDigest = "sha256:aaaa",
+                matchedAssetDigest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
                 matchedAssetSize = 70_543_755L,
-                previousAssetDigest = "sha256:aaaa",
+                previousAssetDigest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
                 previousAssetSize = 70_543_755L,
             ),
         )
@@ -437,9 +437,9 @@ class VersionMathTest {
         )
         assertTrue(
             VersionMath.assetIdentityChanged(
-                matchedDigest = "sha256:bbbb",
+                matchedDigest = "sha256:81cc5b17018674b401b42f35ba07bb79e211239c23bffe658da1577e3e646877",
                 matchedSize = 1_000L,
-                storedDigest = "sha256:aaaa",
+                storedDigest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
                 storedSize = 1_000L,
             ),
         )
@@ -453,7 +453,7 @@ class VersionMathTest {
         )
         assertFalse(
             VersionMath.assetIdentityChanged(
-                matchedDigest = "sha256:aaaa",
+                matchedDigest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
                 matchedSize = null,
                 storedDigest = null,
                 storedSize = null,

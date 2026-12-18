@@ -41,6 +41,7 @@ import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import zed.rainxch.core.domain.scheduling.TaskOutcome
 import zed.rainxch.core.domain.scheduling.UpdateTasks
+import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.utils.ResolvedRelease
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
@@ -55,6 +56,7 @@ class InstalledAppsRepositoryImpl internal constructor(
     private val updateTasks: UpdateTasks,
     private val logger: KomiStoreLogger,
     private val diagnosticReporter: DiagnosticReporter = NoOpDiagnosticReporter,
+    private val packageMonitor: PackageMonitor? = null,
 ) : InstalledAppsRepository {
     internal val scheduledUpdates: UpdateTasks get() = updateTasks
 
@@ -230,6 +232,7 @@ class InstalledAppsRepositoryImpl internal constructor(
         }
 
         val now = System.currentTimeMillis()
+        val settledAt = safeLastUpdateTime(packageName) ?: now
         historyDao.insertHistory(
             UpdateHistoryEntity(
                 packageName = packageName,
@@ -258,7 +261,7 @@ class InstalledAppsRepositoryImpl internal constructor(
                     versionName = newVersionName,
                     versionCode = newVersionCode,
                     signingFingerprint = signingFingerprint,
-                    at = now,
+                    at = settledAt,
                 ).toEntity()
         }
     }
@@ -267,6 +270,13 @@ class InstalledAppsRepositoryImpl internal constructor(
         updateStore.writeUpdateState(packageName) {
             installedAppsDao.clearInstallBinding(packageName)
         }
+    }
+
+    override suspend fun anchorInstallTimestampIfUnset(
+        packageName: String,
+        installedAt: Long,
+    ) {
+        installedAppsDao.anchorInstallTimestampIfUnset(packageName, installedAt)
     }
 
     override suspend fun updateApp(app: InstalledApp) {
@@ -572,6 +582,16 @@ class InstalledAppsRepositoryImpl internal constructor(
         )
 
     private fun upToDateResult(): UpdateCheckResult = UpdateCheckResult(UpdateAvailability.UpToDate, UpdateReason.UP_TO_DATE)
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun safeLastUpdateTime(packageName: String): Long? =
+        try {
+            packageMonitor?.getInstalledPackageInfo(packageName)?.lastUpdateTime
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
 
     private fun newDiagnosticOperationId(): String = Random.nextLong().toULong().toString(HEX_RADIX)
 

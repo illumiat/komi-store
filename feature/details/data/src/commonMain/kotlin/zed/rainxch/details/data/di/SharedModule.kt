@@ -49,6 +49,7 @@ val detailsModule =
                 tweaksRepository = get(),
                 packageMonitor = get(),
                 logger = get(),
+                digestVerifier = get(),
             )
         }
     }

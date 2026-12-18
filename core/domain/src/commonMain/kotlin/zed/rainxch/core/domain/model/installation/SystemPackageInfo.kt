@@ -10,6 +10,10 @@ data class SystemPackageInfo(
     val lastUpdateTime: Long? = null,
     // Null on desktop, which has no installed APK to read.
     val apkPath: String? = null,
+    // O(1) stat() file size of the single installed base APK when not a split install.
+    val apkSizeBytes: Long? = null,
+    // True when Android installed this package as a split APK bundle.
+    val isSplitApk: Boolean = false,
 ) {
     companion object {
         const val UNKNOWN_VERSION_NAME: String = "unknown"

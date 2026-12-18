@@ -335,7 +335,7 @@ class PackageEventReceiverPhase2Test {
             pendingInstallAssetName = "app-2.0.0.apk",
             pendingInstallReleaseId = 20L,
             pendingInstallAssetId = 21L,
-            pendingInstallAssetDigest = "sha256:v2",
+            pendingInstallAssetDigest = "sha256:fb04dcb6970e4c3d1873de51fd5a50d7bb46b3383113602665c350ec40b5f990",
             pendingInstallStartedAt = null,
             pendingInstallVersionCode = 200L,
         )

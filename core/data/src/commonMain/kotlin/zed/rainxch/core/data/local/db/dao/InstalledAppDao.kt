@@ -284,6 +284,33 @@ interface InstalledAppDao {
     @Query(
         """
         UPDATE installed_apps
+           SET boundAt = :installedAt
+         WHERE packageName = :packageName
+           AND boundAt IS NULL
+        """,
+    )
+    suspend fun anchorInstallTimestampIfUnset(
+        packageName: String,
+        installedAt: Long,
+    )
+
+    @Query(
+        """
+        UPDATE installed_apps
+           SET installedAssetDigest = :digest,
+               boundAt = COALESCE(:boundAt, boundAt)
+         WHERE packageName = :packageName
+        """,
+    )
+    suspend fun setLocalInstalledDigest(
+        packageName: String,
+        digest: String,
+        boundAt: Long?,
+    )
+
+    @Query(
+        """
+        UPDATE installed_apps
            SET installedVersion = :installedVersion,
                installedVersionName = :installedVersionName,
                installedVersionCode = :installedVersionCode,
@@ -291,6 +318,7 @@ interface InstalledAppDao {
                installedAssetId = :assetId,
                installedAssetDigest = :digest,
                installedReleasePublishedAt = :publishedAt,
+               installedAssetName = COALESCE(:assetName, installedAssetName),
                boundAt = :boundAt
          WHERE packageName = :packageName
         """,
@@ -306,6 +334,7 @@ interface InstalledAppDao {
         digest: String,
         publishedAt: String?,
         boundAt: Long,
+        assetName: String? = null,
     )
 
     @Query(

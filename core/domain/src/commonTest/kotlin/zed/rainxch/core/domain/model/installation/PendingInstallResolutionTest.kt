@@ -169,9 +169,9 @@ class PendingInstallResolutionTest {
                 pendingInstallVersion = "testbuild-all-prs-20261218",
             ).copy(
                 installedVersionCode = 23L,
-                installedAssetDigest = "sha256:old",
+                installedAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                 pendingInstallVersionCode = 23L,
-                pendingInstallAssetDigest = "sha256:new",
+                pendingInstallAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                 pendingInstallStartedAt = null,
             )
         assertEquals(
@@ -191,9 +191,9 @@ class PendingInstallResolutionTest {
                 pendingInstallVersion = "testbuild-all-prs-20261218",
             ).copy(
                 installedVersionCode = 23L,
-                installedAssetDigest = "sha256:old",
+                installedAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                 pendingInstallVersionCode = 23L,
-                pendingInstallAssetDigest = "sha256:new",
+                pendingInstallAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                 pendingInstallStartedAt = 5_000L,
             )
         assertEquals(
@@ -246,9 +246,9 @@ class PendingInstallResolutionTest {
             ).copy(
                 installedVersionCode = 100L,
                 installedReleaseId = 77L,
-                installedAssetDigest = "sha256:orig",
+                installedAssetDigest = "sha256:14e0ffdc8215c81da0cde40f581237ee35177ddac4f1fc7613cad3004798d25f",
                 pendingInstallReleaseId = 77L,
-                pendingInstallAssetDigest = "sha256:hotfix",
+                pendingInstallAssetDigest = "sha256:eda660b86a323682a664b46a9d7d38aab31786f8499d86753b339d1890cf511c",
                 pendingInstallVersionCode = 100L,
                 pendingInstallStartedAt = null,
             )
@@ -292,7 +292,7 @@ class PendingInstallResolutionTest {
             ).copy(
                 pendingInstallVersionCode = 200L,
                 pendingInstallReleaseId = 20L,
-                pendingInstallAssetDigest = "sha256:v2",
+                pendingInstallAssetDigest = "sha256:fb04dcb6970e4c3d1873de51fd5a50d7bb46b3383113602665c350ec40b5f990",
             )
         val reached =
             app.pendingInstallResolution(system("3.0.0", 300L)) as? PendingInstallResolution.Reached
@@ -317,7 +317,7 @@ class PendingInstallResolutionTest {
                 pendingInstallVersionCode = null,
                 pendingInstallReleaseId = 55L,
                 pendingInstallAssetId = 66L,
-                pendingInstallAssetDigest = "sha256:codeless",
+                pendingInstallAssetDigest = "sha256:13a3a67fc4165bddfcd819e2380b84e4602bdaf714684886363a67dc131c78df",
             )
         val reached =
             app.pendingInstallResolution(system("2.0.0", 100L)) as? PendingInstallResolution.Reached
@@ -325,7 +325,7 @@ class PendingInstallResolutionTest {
         val settled = app.settleInstallFromSystem(reached, at = 8_000L)
         assertEquals(55L, settled.installedReleaseId)
         assertEquals(66L, settled.installedAssetId)
-        assertEquals("sha256:codeless", settled.installedAssetDigest)
+        assertEquals("sha256:13a3a67fc4165bddfcd819e2380b84e4602bdaf714684886363a67dc131c78df", settled.installedAssetDigest)
     }
 
     private fun system(

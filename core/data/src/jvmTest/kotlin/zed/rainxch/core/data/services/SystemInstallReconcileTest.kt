@@ -393,14 +393,14 @@ class SystemInstallReconcileTest {
                         installedVersion = "testbuild-all-prs-20261211",
                         installedVersionName = "1.9.4",
                         installedVersionCode = 23L,
-                        installedAssetDigest = "sha256:old",
+                        installedAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                         latestVersion = "testbuild-all-prs-20261218",
                         latestVersionCode = 23L,
                         isPendingInstall = true,
                         pendingInstallFilePath = file.absolutePath,
                         pendingInstallVersion = "testbuild-all-prs-20261218",
                         pendingInstallAssetName = "androidApp-debug.apk",
-                        pendingInstallAssetDigest = "sha256:new",
+                        pendingInstallAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                         pendingInstallVersionCode = 23L,
                         pendingInstallStartedAt = 5_000L,
                     )
@@ -496,17 +496,17 @@ class SystemInstallReconcileTest {
                         installedVersion = "testbuild-all-prs-20261211",
                         installedVersionName = "1.9.4",
                         installedVersionCode = 23L,
-                        installedAssetDigest = "sha256:old",
+                        installedAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                         latestVersion = "testbuild-all-prs-20261218",
                         latestVersionCode = 23L,
-                        latestAssetDigest = "sha256:new",
+                        latestAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                         isPendingInstall = true,
                         pendingInstallFilePath = file.absolutePath,
                         pendingInstallVersion = "testbuild-all-prs-20261218",
                         pendingInstallAssetName = "androidApp-debug.apk",
                         pendingInstallReleaseId = 99L,
                         pendingInstallAssetId = 7L,
-                        pendingInstallAssetDigest = "sha256:new",
+                        pendingInstallAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                         pendingInstallVersionCode = 23L,
                         pendingInstallStartedAt = null,
                     )
@@ -517,7 +517,7 @@ class SystemInstallReconcileTest {
                 val settled = repo.apps[PKG]!!
                 assertFalse(settled.isPendingInstall)
                 assertEquals("testbuild-all-prs-20261218", settled.installedVersion)
-                assertEquals("sha256:new", settled.installedAssetDigest)
+                assertEquals("sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", settled.installedAssetDigest)
                 assertNull(settled.pendingInstallReleaseId)
                 assertNull(settled.pendingInstallAssetDigest)
                 assertNull(settled.pendingInstallStartedAt)
@@ -651,7 +651,7 @@ class SystemInstallReconcileTest {
             latestAssetSize = 1_000L,
             latestReleaseId = 99L,
             latestAssetId = 7L,
-            latestAssetDigest = "sha256:new",
+            latestAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
             appName = "App",
             installSource = InstallSource.THIS_APP,
             installedAt = 0L,
@@ -682,7 +682,7 @@ class SystemInstallReconcileTest {
         pendingInstallAssetName = "app.apk",
         pendingInstallReleaseId = 99L,
         pendingInstallAssetId = 7L,
-        pendingInstallAssetDigest = "sha256:new",
+        pendingInstallAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
         pendingInstallStartedAt = startedAt,
         pendingInstallVersionCode = 3041L,
     )
@@ -977,7 +977,8 @@ private object TestDigestVerifier : DigestVerifier {
         expectedDigest: String,
     ): String? = null
 
-    override suspend fun computeSha256(filePath: String): String? = "sha256:test"
+    override suspend fun computeSha256(filePath: String): String? =
+        "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
 }
 
 private object StubAssetSourceRefetcher : AssetSourceRefetcher {

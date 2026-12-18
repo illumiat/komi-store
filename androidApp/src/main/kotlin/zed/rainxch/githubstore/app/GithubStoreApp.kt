@@ -274,6 +274,7 @@ class GithubStoreApp : Application() {
                         installedVersionName = versionName,
                         installedVersionCode = versionCode,
                         signingFingerprint = SELF_SHA256_FINGERPRINT,
+                        boundAt = systemInfo.lastUpdateTime,
                     )
 
                 repo.saveInstalledApp(selfApp)

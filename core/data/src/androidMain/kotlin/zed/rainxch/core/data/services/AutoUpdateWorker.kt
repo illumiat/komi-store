@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import zed.rainxch.core.data.download.AssetRefetchOutcome
 import zed.rainxch.core.data.download.AssetSourceGoneException
 import zed.rainxch.core.data.download.AssetSourceRefetcher
 import zed.rainxch.core.data.download.AutoUpdateForegroundYieldPolicy
@@ -34,6 +35,7 @@ import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.model.account.github.GithubAsset
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.InstallerType
 import zed.rainxch.core.domain.model.installation.hasActualUpdate
@@ -281,25 +283,41 @@ class AutoUpdateWorker(
             downloader.getDownloadedFilePath(downloaded.asset.downloadName)
                 ?: throw IllegalStateException("Downloaded file not found for ${app.appName}")
 
-        val filePath =
-            AutoUpdateForegroundYieldPolicy.verifyDigestOrDirectRefetch(
+        val verified =
+            AutoUpdateForegroundYieldPolicy.verifyDigestWithSourceRefetch(
                 appName = app.appName,
                 filePath = initialFilePath,
                 expectedDigest = downloaded.asset.identity.digest,
                 usedMirror = downloaded.usedMirror,
                 digestVerifier = digestVerifier,
                 deleteFile = { path -> File(path).delete() },
-                directRefetch = {
+                refetchOutcome = {
+                    val refetcher = getKoin().getOrNull<AssetSourceRefetcher>()
+                    refetcher?.refetchOutcome(toDownloadSpec(app, downloaded.asset))
+                        ?: AssetRefetchOutcome.Unchanged
+                },
+                directRefetch = { movedSpec ->
+                    val target =
+                        movedSpec?.let { spec -> toResolvedAutoUpdateAsset(spec, downloaded.asset.downloadName) }
+                            ?: downloaded.asset
                     downloader
                         .download(
-                            downloaded.asset.url,
-                            downloaded.asset.downloadName,
+                            target.url,
+                            target.downloadName,
                             bypassMirror = true,
-                            identity = downloaded.asset.identity,
+                            identity = target.identity,
                         ).collect { }
-                    downloader.getDownloadedFilePath(downloaded.asset.downloadName)
+                    downloader.getDownloadedFilePath(target.downloadName)
                 },
             )
+        val filePath = verified.filePath
+        val verifiedAsset =
+            verified.refreshedSpec?.let { spec -> toResolvedAutoUpdateAsset(spec, downloaded.asset.downloadName) }
+                ?: downloaded.asset
+        val finalDigest =
+            ArtifactDigest.canonical(verifiedAsset.identity.digest)
+                ?: ArtifactDigest.canonical(digestVerifier.computeSha256(filePath))
+        val finalAsset = verifiedAsset.copy(identity = verifiedAsset.identity.copy(digest = finalDigest))
 
         val apkInfo =
             installer.getApkInfoExtractor().extractPackageInfo(filePath)
@@ -338,37 +356,37 @@ class AutoUpdateWorker(
 
         val releasePublishedAt =
             currentApp?.latestReleasePublishedAt?.takeIf {
-                currentApp.latestReleaseId == downloaded.asset.releaseId
+                currentApp.latestReleaseId == finalAsset.releaseId
             }
         installedAppsRepository.stageInstall(
             packageName = app.packageName,
             path = filePath,
-            version = downloaded.asset.version,
-            assetName = downloaded.asset.name,
-            releaseId = downloaded.asset.releaseId,
+            version = finalAsset.version,
+            assetName = finalAsset.name,
+            releaseId = finalAsset.releaseId,
             assetId =
-                downloaded.asset.identity.assetId
+                finalAsset.identity.assetId
                     .takeIf { it > 0L },
             releasePublishedAt = releasePublishedAt,
-            assetDigest = downloaded.asset.identity.digest,
+            assetDigest = finalAsset.identity.digest,
             versionCode = apkInfo?.versionCode,
         )
         val staged = installedAppsRepository.getAppByPackage(app.packageName) ?: currentApp
         if (staged != null) {
             installedAppsRepository.updateApp(
                 staged.copy(
-                    latestVersion = downloaded.asset.version,
-                    latestAssetName = downloaded.asset.name,
-                    latestAssetUrl = downloaded.asset.url,
+                    latestVersion = finalAsset.version,
+                    latestAssetName = finalAsset.name,
+                    latestAssetUrl = finalAsset.url,
                     latestAssetSize =
-                        downloaded.asset.identity.size
+                        finalAsset.identity.size
                             .takeIf { it >= 0L },
-                    latestReleaseId = downloaded.asset.releaseId,
+                    latestReleaseId = finalAsset.releaseId,
                     latestAssetId =
-                        downloaded.asset.identity.assetId
+                        finalAsset.identity.assetId
                             .takeIf { it > 0L },
-                    latestAssetDigest = downloaded.asset.identity.digest,
-                    latestVersionName = apkInfo?.versionName ?: downloaded.asset.version,
+                    latestAssetDigest = finalAsset.identity.digest,
+                    latestVersionName = apkInfo?.versionName ?: finalAsset.version,
                     latestVersionCode = apkInfo?.versionCode ?: staged.latestVersionCode,
                     latestReleasePublishedAt = releasePublishedAt,
                     pendingInstallStartedAt = System.currentTimeMillis(),
@@ -432,45 +450,52 @@ class AutoUpdateWorker(
         initial: ResolvedAutoUpdateAsset,
     ): ResolvedAutoUpdateAsset? {
         val refetcher = getKoin().getOrNull<AssetSourceRefetcher>()
-        val refreshed =
-            refetcher?.refetch(
-                DownloadSpec(
-                    packageName = app.packageName,
-                    repoOwner = app.repoOwner,
-                    repoName = app.repoName,
-                    repoId = app.repoId,
-                    sourceHost = app.sourceHost,
-                    asset =
-                        GithubAsset(
-                            id = initial.identity.assetId,
-                            name = initial.name,
-                            contentType = "",
-                            size = initial.identity.size,
-                            downloadUrl = initial.url,
-                            digest = initial.identity.digest,
-                        ),
-                    displayAppName = app.appName,
-                    installPolicy = InstallPolicy.AlwaysInstall,
-                    releaseTag = initial.version,
-                    releaseId = app.latestReleaseId,
-                ),
-            )
-        return refreshed?.let { spec ->
-            ResolvedAutoUpdateAsset(
-                url = spec.asset.downloadUrl,
-                name = spec.asset.name,
-                downloadName = initial.downloadName,
-                version = spec.releaseTag,
-                releaseId = spec.releaseId,
-                identity =
-                    AssetIdentity(
-                        assetId = spec.asset.id,
-                        digest = spec.asset.digest,
-                        size = spec.asset.size,
-                    ),
-            )
-        }
+        val refreshed = refetcher?.refetch(toDownloadSpec(app, initial))
+        return refreshed?.let { spec -> toResolvedAutoUpdateAsset(spec, initial.downloadName) }
     }
+
+    private fun toDownloadSpec(
+        app: InstalledApp,
+        asset: ResolvedAutoUpdateAsset,
+    ): DownloadSpec =
+        DownloadSpec(
+            packageName = app.packageName,
+            repoOwner = app.repoOwner,
+            repoName = app.repoName,
+            repoId = app.repoId,
+            sourceHost = app.sourceHost,
+            asset =
+                GithubAsset(
+                    id = asset.identity.assetId,
+                    name = asset.name,
+                    contentType = "",
+                    size = asset.identity.size,
+                    downloadUrl = asset.url,
+                    digest = asset.identity.digest,
+                ),
+            displayAppName = app.appName,
+            installPolicy = InstallPolicy.AlwaysInstall,
+            releaseTag = asset.version,
+            releaseId = asset.releaseId ?: app.latestReleaseId,
+        )
+
+    private fun toResolvedAutoUpdateAsset(
+        spec: DownloadSpec,
+        downloadName: String,
+    ): ResolvedAutoUpdateAsset =
+        ResolvedAutoUpdateAsset(
+            url = spec.asset.downloadUrl,
+            name = spec.asset.name,
+            downloadName = downloadName,
+            version = spec.releaseTag,
+            releaseId = spec.releaseId,
+            identity =
+                AssetIdentity(
+                    assetId = spec.asset.id,
+                    digest = spec.asset.digest,
+                    size = spec.asset.size,
+                ),
+        )
 
     private data class ResolvedAutoUpdateAsset(
         val url: String,

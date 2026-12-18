@@ -26,8 +26,10 @@ import zed.rainxch.core.domain.model.installation.ParkedInstallDisposal
 import zed.rainxch.core.domain.model.installation.PendingInstallResolution
 import zed.rainxch.core.domain.model.installation.SystemPackageInfo
 import zed.rainxch.core.domain.model.installation.externalInstallUpdateFlag
+import zed.rainxch.core.domain.model.installation.hasInstallProvenance
 import zed.rainxch.core.domain.model.installation.hasPendingIdentity
 import zed.rainxch.core.domain.model.installation.isInstalledAfterBinding
+import zed.rainxch.core.domain.model.installation.observeExternalInstall
 import zed.rainxch.core.domain.model.installation.pendingInstallResolution
 import zed.rainxch.core.domain.model.installation.tagForObservedBuild
 import zed.rainxch.core.domain.repository.ExternalImportRepository
@@ -380,21 +382,17 @@ class PackageEventReceiver() :
             }
 
         val installedSigner = systemInfo.signingFingerprint
+        val observed =
+            app
+                .observeExternalInstall(
+                    versionName = systemInfo.versionName,
+                    versionCode = systemInfo.versionCode,
+                    signingFingerprint = installedSigner,
+                    installedAt = systemInfo.lastUpdateTime,
+                ).copy(isUpdateAvailable = newIsUpdateAvailable)
 
         repo.executeInTransaction {
-            repo.updateInstalledVersion(
-                packageName = packageName,
-                installedVersion = app.tagForObservedBuild(systemInfo.versionName, systemInfo.versionCode),
-                installedVersionName = systemInfo.versionName,
-                installedVersionCode = systemInfo.versionCode,
-                isUpdateAvailable = newIsUpdateAvailable,
-            )
-            // AutoUpdateWorker checks the signer only when one is stored, so an unreadable
-            // signer (null) must never erase it.
-            if (installedSigner != null && !installedSigner.equals(app.signingFingerprint, ignoreCase = true)) {
-                repo.updateSigningFingerprint(packageName, installedSigner)
-            }
-            repo.clearInstallBinding(packageName)
+            repo.updateApp(observed)
         }
 
         Logger.i {
@@ -441,34 +439,28 @@ class PackageEventReceiver() :
         repo: InstalledAppsRepository,
         systemInfo: SystemPackageInfo,
     ) {
-        if (!app.isInstalledAfterBinding(systemInfo)) {
+        val shouldUnbind =
+            app.isInstalledAfterBinding(systemInfo) ||
+                (app.boundAt == null && !app.hasInstallProvenance)
+        if (!shouldUnbind) {
             Logger.d {
                 "Broadcast touch with no version change: $packageName (v${systemInfo.versionName})"
             }
             return
         }
-        // A same-version install happened after our binding: it is foreign, so the provenance
-        // claim must go. Also clear the stale update flag before the backstop check, otherwise
-        // the UI shows one forced update for an install that may already be the latest build.
-        val installedSigner = systemInfo.signingFingerprint
-        repo.executeInTransaction {
-            repo.updateInstalledVersion(
-                packageName = packageName,
-                installedVersion = app.tagForObservedBuild(systemInfo.versionName, systemInfo.versionCode),
-                installedVersionName = systemInfo.versionName,
-                installedVersionCode = systemInfo.versionCode,
-                isUpdateAvailable = false,
+        val observed =
+            app.observeExternalInstall(
+                versionName = systemInfo.versionName,
+                versionCode = systemInfo.versionCode,
+                signingFingerprint = systemInfo.signingFingerprint,
+                installedAt = systemInfo.lastUpdateTime,
             )
-            // AutoUpdateWorker checks the signer only when one is stored, so an unreadable
-            // signer (null) must never erase it.
-            if (installedSigner != null && !installedSigner.equals(app.signingFingerprint, ignoreCase = true)) {
-                repo.updateSigningFingerprint(packageName, installedSigner)
-            }
-            repo.clearInstallBinding(packageName)
+        repo.executeInTransaction {
+            repo.updateApp(observed)
         }
         Logger.i {
-            "Dropped the binding for $packageName: a same-version install happened " +
-                "after the recorded binding"
+            "Dropped the binding for $packageName: a same-version external install was observed " +
+                "(boundAt=${systemInfo.lastUpdateTime}, updateAvailable=${observed.isUpdateAvailable})"
         }
         runBackfillBounded {
             try {

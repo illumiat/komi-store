@@ -1,5 +1,6 @@
 package zed.rainxch.core.data.download
 
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.network.AssetIdentity
 import java.io.File
 
@@ -96,8 +97,8 @@ object PartialOwnership {
         if (!partExists || partLength <= 0L) return PartialReuse.DISCARD
         if (meta == null) return PartialReuse.DISCARD
 
-        val onDiskDigest = meta.digest
-        val wantedDigest = incoming.digest
+        val onDiskDigest = ArtifactDigest.normalize(meta.digest)
+        val wantedDigest = ArtifactDigest.normalize(incoming.digest)
         if (onDiskDigest != null && wantedDigest != null) {
             return if (onDiskDigest == wantedDigest) PartialReuse.REUSE else PartialReuse.DISCARD
         }

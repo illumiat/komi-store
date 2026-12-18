@@ -51,7 +51,7 @@ class InstalledAppsUpdateCheckWindowTest {
                 releaseId = 200L,
                 assetId = 300L,
                 releasePublishedAt = OCT_1,
-                assetDigest = "sha256:staged",
+                assetDigest = "sha256:8d906d61f92c9696387e566ecee255b733c79536074173a8eab915bad2d1fa28",
                 versionCode = 200L,
             )
 
@@ -254,7 +254,7 @@ class InstalledAppsUpdateCheckWindowTest {
                     latestVersion = "nightly",
                     latestReleaseId = 100L,
                     latestAssetId = 1000L,
-                    latestAssetDigest = "sha256:old",
+                    latestAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                     latestReleasePublishedAt = OCT_24,
                     isUpdateAvailable = true,
                 ),
@@ -264,7 +264,14 @@ class InstalledAppsUpdateCheckWindowTest {
                     id = 200L,
                     tag = "nightly",
                     publishedAt = OCT_26,
-                    assets = listOf(testAsset(id = 2000L, tag = "nightly", digest = "sha256:new")),
+                    assets =
+                        listOf(
+                            testAsset(
+                                id = 2000L,
+                                tag = "nightly",
+                                digest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+                            ),
+                        ),
                 )
 
             val result = repo.recordRefreshedRelease(PKG, refreshed, refreshed.assets.single())
@@ -276,7 +283,7 @@ class InstalledAppsUpdateCheckWindowTest {
             // The pair the page shows is still recorded; only the update flag is withheld.
             assertEquals(200L, row.latestReleaseId)
             assertEquals(2000L, row.latestAssetId)
-            assertEquals("sha256:new", row.latestAssetDigest)
+            assertEquals("sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", row.latestAssetDigest)
         }
 
     @Test
@@ -352,12 +359,12 @@ class InstalledAppsUpdateCheckWindowTest {
     @Test
     fun a_forced_refresh_never_reads_or_hashes_the_installed_file() {
         val monitor = FakePackageMonitor(onLookup = { error("no device lookup") })
-        val verifier = FakeDigestVerifier(digest = "sha256:same")
+        val verifier = FakeDigestVerifier(digest = "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5")
         withRepo(packageMonitor = monitor, digestVerifier = verifier) { repo, db ->
             db.installedAppDao.insertApp(
                 testApp(installed = "2.0.0", installedCode = 200L).copy(
                     installedAssetId = 999L,
-                    installedAssetDigest = "sha256:same",
+                    installedAssetDigest = "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
                     installedReleasePublishedAt = "2026-09-01T00:00:00Z",
                     latestVersion = "1.5.0",
                     latestReleaseId = 150L,
@@ -369,7 +376,14 @@ class InstalledAppsUpdateCheckWindowTest {
                     id = 200L,
                     tag = "2.0.0",
                     publishedAt = OCT_1,
-                    assets = listOf(testAsset(id = 2000L, tag = "2.0.0", digest = "sha256:same")),
+                    assets =
+                        listOf(
+                            testAsset(
+                                id = 2000L,
+                                tag = "2.0.0",
+                                digest = "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+                            ),
+                        ),
                 )
 
             val result = repo.recordRefreshedRelease(PKG, release, release.assets.single())
@@ -386,7 +400,7 @@ class InstalledAppsUpdateCheckWindowTest {
     @Test
     fun recording_a_refreshed_release_for_a_pending_row_never_reads_the_device_or_hashes() {
         val monitor = FakePackageMonitor(onLookup = { error("no device lookup") })
-        val verifier = FakeDigestVerifier(digest = "sha256:same")
+        val verifier = FakeDigestVerifier(digest = "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5")
         withRepo(packageMonitor = monitor, digestVerifier = verifier) { repo, db ->
             db.installedAppDao.insertApp(
                 testApp(installed = "1.0.0", installedCode = 100L).copy(
@@ -437,7 +451,7 @@ class InstalledAppsUpdateCheckWindowTest {
 
     @Test
     fun a_check_uses_the_revision_it_read_before_the_evidence_work() {
-        val verifier = FakeDigestVerifier(digest = "sha256:new")
+        val verifier = FakeDigestVerifier(digest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437")
         val monitor = FakePackageMonitor(info = testPackageInfo(versionName = "nightly", versionCode = 23L))
         withRepo(packageMonitor = monitor, digestVerifier = verifier) { repo, db ->
             // A rolling tag reads as a pre-release, so the fed window has to keep those.
@@ -475,7 +489,7 @@ class InstalledAppsUpdateCheckWindowTest {
 
     @Test
     fun a_check_that_keeps_losing_reports_the_stored_outcome_instead_of_writing() {
-        val verifier = FakeDigestVerifier(digest = "sha256:new")
+        val verifier = FakeDigestVerifier(digest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437")
         val monitor = FakePackageMonitor(info = testPackageInfo(versionName = "nightly", versionCode = 23L))
         withRepo(packageMonitor = monitor, digestVerifier = verifier) { repo, db ->
             // A rolling tag reads as a pre-release, so the fed window has to keep those.
@@ -499,7 +513,7 @@ class InstalledAppsUpdateCheckWindowTest {
 
     @Test
     fun disabling_checks_during_a_check_prevents_retry_from_restoring_the_update_flag() {
-        val verifier = FakeDigestVerifier(digest = "sha256:new")
+        val verifier = FakeDigestVerifier(digest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437")
         val monitor = FakePackageMonitor(info = testPackageInfo(versionName = "nightly", versionCode = 23L))
         withRepo(packageMonitor = monitor, digestVerifier = verifier) { repo, db ->
             // A rolling tag reads as a pre-release, so the fed window has to keep those.
@@ -588,7 +602,7 @@ class InstalledAppsUpdateCheckWindowTest {
                 newTag = "2.0.0",
                 newReleaseId = 200L,
                 newAssetId = 2000L,
-                newAssetDigest = "sha256:new",
+                newAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                 newReleasePublishedAt = OCT_1,
                 newAssetName = "app.apk",
                 newAssetUrl = "https://example.test/2.0.0/app.apk",
@@ -646,13 +660,27 @@ class InstalledAppsUpdateCheckWindowTest {
                 id = 200L,
                 tag = "nightly",
                 publishedAt = OCT_26,
-                assets = listOf(testAsset(id = 2000L, tag = "nightly", digest = "sha256:new")),
+                assets =
+                    listOf(
+                        testAsset(
+                            id = 2000L,
+                            tag = "nightly",
+                            digest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
+                        ),
+                    ),
             ),
             testRelease(
                 id = 100L,
                 tag = "nightly",
                 publishedAt = OCT_24,
-                assets = listOf(testAsset(id = 1000L, tag = "nightly", digest = "sha256:old")),
+                assets =
+                    listOf(
+                        testAsset(
+                            id = 1000L,
+                            tag = "nightly",
+                            digest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
+                        ),
+                    ),
             ),
         )
 

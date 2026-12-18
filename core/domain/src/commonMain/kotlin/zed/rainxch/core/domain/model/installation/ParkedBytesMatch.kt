@@ -8,14 +8,13 @@ fun parkedBytesMatch(
     parkedFileHash: String?,
     releaseDigest: String?,
 ): Boolean {
-    if (installedHash == null) return false
-    val installed = normalizeDigest(installedHash)
+    if (ArtifactDigest.normalize(installedHash) == null) return false
     return when {
-        parkedDigest != null -> normalizeDigest(parkedDigest) == installed
-        parkedFileHash != null && normalizeDigest(parkedFileHash) == installed -> true
-        releaseDigest != null -> normalizeDigest(releaseDigest) == installed
+        ArtifactDigest.normalize(parkedDigest) != null -> ArtifactDigest.matches(parkedDigest, installedHash)
+        ArtifactDigest.matches(parkedFileHash, installedHash) -> true
+        ArtifactDigest.normalize(releaseDigest) != null -> ArtifactDigest.matches(releaseDigest, installedHash)
         else -> false
     }
 }
 
-fun normalizeDigest(raw: String): String = raw.substringAfter(':', raw).trim().lowercase()
+fun normalizeDigest(raw: String): String = ArtifactDigest.normalize(raw).orEmpty()

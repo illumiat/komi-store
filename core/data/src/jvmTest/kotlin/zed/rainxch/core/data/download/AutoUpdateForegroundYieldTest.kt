@@ -129,7 +129,7 @@ class AutoUpdateForegroundYieldTest {
                     AutoUpdateForegroundYieldPolicy.verifyDigestOrDirectRefetch(
                         appName = "DirectApp",
                         filePath = directBad.absolutePath,
-                        expectedDigest = "sha256:expected",
+                        expectedDigest = "sha256:cea23dd4b87e8b00d19fb9ccaaef93e97353c7353e2070f3baf05aeb3995dff4",
                         usedMirror = false,
                         digestVerifier = ContentMatchVerifier,
                         deleteFile = { File(it).delete() },
@@ -158,7 +158,7 @@ class AutoUpdateForegroundYieldTest {
                     AutoUpdateForegroundYieldPolicy.verifyDigestOrDirectRefetch(
                         appName = "MirrorApp",
                         filePath = mirrorBad.absolutePath,
-                        expectedDigest = "sha256:expected",
+                        expectedDigest = "sha256:cea23dd4b87e8b00d19fb9ccaaef93e97353c7353e2070f3baf05aeb3995dff4",
                         usedMirror = true,
                         digestVerifier = ContentMatchVerifier,
                         deleteFile = { File(it).delete() },
@@ -178,7 +178,7 @@ class AutoUpdateForegroundYieldTest {
                     AutoUpdateForegroundYieldPolicy.verifyDigestOrDirectRefetch(
                         appName = "MirrorApp2",
                         filePath = mirrorBad2.absolutePath,
-                        expectedDigest = "sha256:expected",
+                        expectedDigest = "sha256:cea23dd4b87e8b00d19fb9ccaaef93e97353c7353e2070f3baf05aeb3995dff4",
                         usedMirror = true,
                         digestVerifier = ContentMatchVerifier,
                         deleteFile = { File(it).delete() },

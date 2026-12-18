@@ -249,7 +249,7 @@ class InstalledAppsCheckAllTest {
                     }
                 }
             val verifier =
-                FakeDigestVerifier(digest = "sha256:same").apply {
+                FakeDigestVerifier(digest = "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5").apply {
                     onCompute = {
                         val probe = gateway.admit(egress, NetworkAttemptContext("op-hash", "tests", "probe"))
                         probeGranted.complete(probe is NetworkGateway.Admission.Grant)
@@ -329,7 +329,14 @@ class InstalledAppsCheckAllTest {
                 id = 100L,
                 tag = "1.0.0",
                 publishedAt = OCT_1,
-                assets = listOf(testAsset(id = 1000L, tag = "1.0.0", digest = "sha256:same")),
+                assets =
+                    listOf(
+                        testAsset(
+                            id = 1000L,
+                            tag = "1.0.0",
+                            digest = "sha256:0967115f2813a3541eaef77de9d9d5773f1c0c04314b0bbfe4ff3b3b1c55b5d5",
+                        ),
+                    ),
             ),
         )
 

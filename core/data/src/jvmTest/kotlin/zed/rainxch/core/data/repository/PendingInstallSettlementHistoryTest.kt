@@ -19,7 +19,7 @@ class PendingInstallSettlementHistoryTest {
                 db.installedAppDao.insertApp(
                     testApp(packageName = PKG, installed = "testbuild-20261211", installedCode = 23L).copy(
                         installedVersionName = "1.9.4",
-                        installedAssetDigest = "sha256:old",
+                        installedAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                         installedAssetUrl = "https://dl/20261211.apk",
                         boundAt = 1_000L,
                     ),
@@ -30,7 +30,7 @@ class PendingInstallSettlementHistoryTest {
                     newTag = "testbuild-20261218",
                     newReleaseId = 200L,
                     newAssetId = 201L,
-                    newAssetDigest = "sha256:new",
+                    newAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                     newReleasePublishedAt = "2026-12-18T00:00:00Z",
                     newAssetName = "androidApp-debug.apk",
                     newAssetUrl = "https://dl/20261218.apk",
@@ -46,12 +46,12 @@ class PendingInstallSettlementHistoryTest {
                 assertTrue(staged.isPendingInstall)
                 assertEquals("testbuild-20261211", staged.installedVersion)
                 assertEquals(23L, staged.installedVersionCode)
-                assertEquals("sha256:old", staged.installedAssetDigest)
+                assertEquals("sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4", staged.installedAssetDigest)
                 assertEquals(1_000L, staged.boundAt)
                 assertEquals("/tmp/testbuild-20261218.apk", staged.pendingInstallFilePath)
                 assertEquals("testbuild-20261218", staged.pendingInstallVersion)
                 assertEquals("androidApp-debug.apk", staged.pendingInstallAssetName)
-                assertEquals("sha256:new", staged.pendingInstallAssetDigest)
+                assertEquals("sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", staged.pendingInstallAssetDigest)
                 assertEquals(5_000L, staged.pendingInstallStartedAt)
                 assertEquals(23L, staged.pendingInstallVersionCode)
                 assertTrue(
@@ -74,7 +74,7 @@ class PendingInstallSettlementHistoryTest {
                 db.installedAppDao.insertApp(
                     testApp(packageName = PKG, installed = "testbuild-20261211", installedCode = 23L).copy(
                         installedVersionName = "1.9.4",
-                        installedAssetDigest = "sha256:old",
+                        installedAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                         installedAssetUrl = "https://dl/20261211.apk",
                         latestVersion = "testbuild-20261218",
                         latestAssetUrl = "https://dl/20261218.apk",
@@ -85,7 +85,7 @@ class PendingInstallSettlementHistoryTest {
                         pendingInstallAssetName = "androidApp-debug.apk",
                         pendingInstallReleaseId = 200L,
                         pendingInstallAssetId = 201L,
-                        pendingInstallAssetDigest = "sha256:new",
+                        pendingInstallAssetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                         pendingInstallStartedAt = 5_000L,
                         pendingInstallVersionCode = 23L,
                     ),
@@ -109,7 +109,7 @@ class PendingInstallSettlementHistoryTest {
                 val settled = repo.getAppByPackage(PKG)!!
                 assertFalse(settled.isPendingInstall)
                 assertEquals("testbuild-20261218", settled.installedVersion)
-                assertEquals("sha256:new", settled.installedAssetDigest)
+                assertEquals("sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", settled.installedAssetDigest)
                 assertEquals("https://dl/20261218.apk", settled.installedAssetUrl)
                 assertNull(settled.pendingInstallAssetDigest)
                 assertNull(settled.pendingInstallStartedAt)

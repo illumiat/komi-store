@@ -117,7 +117,7 @@ internal class UpdateGateway(
             }
 
             is Selection.Found -> {
-                if (input.forced == null && windowRegressesStoredRelease(input.snapshot.app, selection.release)) {
+                if (input.forced == null && windowRegressesStoredRelease(input.snapshot.app, selection.release, selection.asset)) {
                     logger.debug(
                         "No progress for ${input.snapshot.app.packageName}: the window is older than " +
                             "the stored release ${input.snapshot.app.latestVersion}",
@@ -140,11 +140,16 @@ internal class UpdateGateway(
         val write =
             if (judgement.gaps.isEmpty()) {
                 UpdateWrite.Known(
-                    match = ReleaseMatch(selected.release, selected.asset),
+                    match = ReleaseMatch(selected.release, judgement.effectiveAsset),
                     verdict = judgement.verdict,
                     outcome = judgement.outcome,
                     backfilledPublishedAt = judgement.backfilledPublishedAt,
                     provenDigest = judgement.provenDigest,
+                    provenInstalledAt = judgement.provenInstalledAt,
+                    provenAssetName = judgement.provenAssetName,
+                    localOnlyDigest = judgement.localOnlyDigest,
+                    localOnlyInstalledAt = judgement.localOnlyInstalledAt,
+                    claimedVariant = judgement.claimedVariant,
                 )
             } else {
                 UpdateWrite.Unverified(judgement.outcome)
@@ -169,60 +174,150 @@ internal class UpdateGateway(
         selected: Selection.Found,
     ): CheckEvaluation {
         val app = input.snapshot.app
-        val resolvedBinding =
-            if (input.canReadInstalledFile) {
-                resolveInstalledBinding(
-                    app = app,
-                    releases = input.releases,
-                    matchedRelease = selected.release,
-                    matchedAsset = selected.asset,
-                    packageMonitor = packageMonitor,
-                    verifier = digestVerifier,
-                )
-            } else {
-                ResolvedInstalledBinding(storedInstalledBinding(app))
-            }
+        val resolvedBinding = resolveBindingFor(input, selected)
         val bound = resolvedBinding.bound
+        val unboundEvidence = inspectUnboundFor(input, selected, bound)
+        val claimed = unboundEvidence as? UnboundSameTagEvidence.ClaimedAsset
+        val effectiveAsset = claimed?.asset ?: selected.asset
         val selfAttestedDigest =
-            if (input.canReadInstalledFile) {
-                selfAttestedDigest(
-                    app = app,
-                    matchedRelease = selected.release,
-                    matchedAsset = selected.asset,
-                    bound = bound,
-                    packageMonitor = packageMonitor,
-                    digestVerifier = digestVerifier,
-                )
-            } else {
-                null
+            when (unboundEvidence) {
+                is UnboundSameTagEvidence.ClaimedAsset -> unboundEvidence.digest
+                is UnboundSameTagEvidence.LocalMismatch -> unboundEvidence.digest
+                else -> null
             }
         val evidence =
             buildUpdateEvidence(
                 app = app,
                 matchedRelease = selected.release,
-                matchedAsset = selected.asset,
+                matchedAsset = effectiveAsset,
                 bound = bound,
                 selfAttestedDigest = selfAttestedDigest,
                 canReadInstalledFile = input.canReadInstalledFile,
+                unboundBytesDiffer = unboundEvidence is UnboundSameTagEvidence.SizeMismatch,
             )
         val verdict = UpdateVerdict.decide(evidence)
         val gaps = UpdateEvidenceAssessment.gaps(evidence)
-        val outcome = outcomeOf(app, selected, verdict, gaps)
-        logUpdateCheck(
-            logger = logger,
+        val effectiveSelection = if (effectiveAsset === selected.asset) selected else selected.copy(asset = effectiveAsset)
+        val outcome = outcomeOf(app, effectiveSelection, verdict, gaps)
+        logUpdateCheck(logger, app, selected.release, bound, selfAttestedDigest, outcome)
+        return assembleCheckEvaluation(
             app = app,
             release = selected.release,
-            bound = bound,
-            selfAttestedDigest = selfAttestedDigest,
+            effectiveAsset = effectiveAsset,
+            verdict = verdict,
+            gaps = gaps,
             outcome = outcome,
+            resolvedBinding = resolvedBinding,
+            unboundEvidence = unboundEvidence,
         )
+    }
+
+    private suspend fun resolveBindingFor(
+        input: Attempt,
+        selected: Selection.Found,
+    ): ResolvedInstalledBinding {
+        val app = input.snapshot.app
+        return if (input.canReadInstalledFile) {
+            resolveInstalledBinding(
+                app = app,
+                releases = input.releases,
+                matchedRelease = selected.release,
+                matchedAsset = selected.asset,
+                packageMonitor = packageMonitor,
+                verifier = digestVerifier,
+                logger = logger,
+            )
+        } else {
+            ResolvedInstalledBinding(storedInstalledBinding(app))
+        }
+    }
+
+    private suspend fun inspectUnboundFor(
+        input: Attempt,
+        selected: Selection.Found,
+        bound: UpdateVerdict.BoundRelease?,
+    ): UnboundSameTagEvidence =
+        if (input.canReadInstalledFile) {
+            inspectUnboundSameTagInstall(
+                app = input.snapshot.app,
+                matchedRelease = selected.release,
+                matchedAsset = selected.asset,
+                bound = bound,
+                installer = installer,
+                packageMonitor = packageMonitor,
+                digestVerifier = digestVerifier,
+                logger = logger,
+            )
+        } else {
+            UnboundSameTagEvidence.None
+        }
+
+    @Suppress("LongParameterList")
+    private fun assembleCheckEvaluation(
+        app: InstalledAppEntity,
+        release: GithubRelease,
+        effectiveAsset: GithubAsset,
+        verdict: UpdateVerdict.Decision,
+        gaps: List<EvidenceGap>,
+        outcome: UpdateCheckResult,
+        resolvedBinding: ResolvedInstalledBinding,
+        unboundEvidence: UnboundSameTagEvidence,
+    ): CheckEvaluation {
+        val claimed = unboundEvidence as? UnboundSameTagEvidence.ClaimedAsset
+        val localMismatch = unboundEvidence as? UnboundSameTagEvidence.LocalMismatch
         return CheckEvaluation(
+            effectiveAsset = effectiveAsset,
             verdict = verdict,
             gaps = gaps,
             outcome = outcome,
             backfilledPublishedAt = resolvedBinding.backfilledPublishedAt,
-            provenDigest = resolvedBinding.confirmedDigest ?: selfAttestedDigest?.takeIf { it == selected.asset.digest },
+            provenDigest = resolvedBinding.confirmedDigest ?: claimed?.digest,
+            provenInstalledAt =
+                if (resolvedBinding.confirmedDigest != null) {
+                    resolvedBinding.provenInstalledAt
+                } else {
+                    claimed?.installedAt
+                },
+            provenAssetName = claimed?.asset?.name,
+            localOnlyDigest = resolvedBinding.localOnlyDigest ?: localMismatch?.digest,
+            localOnlyInstalledAt =
+                if (resolvedBinding.localOnlyDigest != null) {
+                    resolvedBinding.provenInstalledAt
+                } else {
+                    localMismatch?.installedAt
+                },
+            claimedVariant = deriveClaimedVariantPin(app, release, claimed),
         )
+    }
+
+    private fun deriveClaimedVariantPin(
+        app: InstalledAppEntity,
+        release: GithubRelease,
+        claimed: UnboundSameTagEvidence.ClaimedAsset?,
+    ): ClaimedVariantPin? {
+        val hasExistingPin =
+            app.preferredAssetVariant != null ||
+                app.preferredAssetTokens != null ||
+                app.assetGlobPattern != null ||
+                app.pickedAssetIndex != null
+        val siblings = claimed?.installableSiblings.orEmpty()
+        val fp =
+            if (claimed == null || hasExistingPin || siblings.size <= 1) {
+                null
+            } else {
+                AssetVariant.fingerprintFromPickedAsset(claimed.asset.name, siblings.size, release.tagName)
+            }
+        return if (claimed != null && fp != null) {
+            ClaimedVariantPin(
+                variant = fp.variant,
+                tokens = AssetVariant.serializeTokens(fp.tokens),
+                glob = fp.glob,
+                pickedIndex = siblings.indexOfFirst { s -> s.id == claimed.asset.id }.takeIf { idx -> idx >= 0 },
+                siblingCount = siblings.size,
+            )
+        } else {
+            null
+        }
     }
 
     // The fence moved under this attempt: another writer owns the revision. The stale decision is
@@ -407,7 +502,10 @@ internal class UpdateGateway(
                 snapshot = fresh,
                 releases =
                     if (forced == null && !fresh.app.includePreReleases) {
-                        releases.filterNot { it.isEffectivelyPreRelease() }
+                        releases.filter { release ->
+                            !release.isEffectivelyPreRelease() ||
+                                VersionMath.isExactSameVersion(release.tagName, fresh.app.installedVersion)
+                        }
                     } else {
                         releases
                     },
@@ -417,11 +515,17 @@ internal class UpdateGateway(
 
     // What one attempt decided, before the fence decides whether it may be written.
     private data class CheckEvaluation(
+        val effectiveAsset: GithubAsset,
         val verdict: UpdateVerdict.Decision,
         val gaps: List<EvidenceGap>,
         val outcome: UpdateCheckResult,
         val backfilledPublishedAt: String? = null,
         val provenDigest: String? = null,
+        val provenInstalledAt: Long? = null,
+        val provenAssetName: String? = null,
+        val localOnlyDigest: String? = null,
+        val localOnlyInstalledAt: Long? = null,
+        val claimedVariant: ClaimedVariantPin? = null,
     )
 }
 
@@ -445,12 +549,23 @@ private sealed interface Selection {
 internal fun windowRegressesStoredRelease(
     app: InstalledAppEntity,
     matched: GithubRelease,
+    matchedAsset: GithubAsset? = null,
 ): Boolean {
     val storedPublishedAt = VersionMath.publishedAtOrNull(app.latestReleasePublishedAt)
     val sameRelease = app.latestReleaseId != null && app.latestReleaseId == matched.id
-    return storedPublishedAt != null &&
-        !sameRelease &&
-        VersionMath.isPublishedAtAfter(storedPublishedAt, matched.publishedAt)
+    val sameReleaseAssetRegressed =
+        sameRelease &&
+            app.latestAssetId != null &&
+            app.latestAssetId > 0L &&
+            matchedAsset != null &&
+            matchedAsset.id > 0L &&
+            matchedAsset.id < app.latestAssetId
+    return sameReleaseAssetRegressed ||
+        (
+            storedPublishedAt != null &&
+                !sameRelease &&
+                VersionMath.isPublishedAtAfter(storedPublishedAt, matched.publishedAt)
+        )
 }
 
 internal fun storedResult(app: InstalledAppEntity): UpdateCheckResult =

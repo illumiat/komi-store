@@ -40,7 +40,7 @@ class SyncInstalledAppsUseCaseParkTest {
                 pendingInstallVersionCode = 200L,
                 pendingInstallReleaseId = 7L,
                 pendingInstallAssetId = 8L,
-                pendingInstallAssetDigest = "sha256:abc",
+                pendingInstallAssetDigest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 pendingInstallStartedAt = 1_000L,
             )
         val repo = RecordingInstalledAppsRepository(listOf(parked))
@@ -340,9 +340,9 @@ class SyncInstalledAppsUseCaseParkTest {
                 isPendingInstall = true,
             ).copy(
                 pendingInstallVersion = "testbuild-all-prs-20261218",
-                installedAssetDigest = "sha256:old20261211",
+                installedAssetDigest = "sha256:7d5181a337284df2f09cbdd577b891627b76020abf25a3f2f32ffb74d7df8607",
                 pendingInstallAssetId = 897592740L,
-                pendingInstallAssetDigest = "sha256:new20261218",
+                pendingInstallAssetDigest = "sha256:a87b590a317e864177479247689fe9082106e52d7e65dbb6b738f1d29432d7d4",
                 pendingInstallVersionCode = 23L,
                 pendingInstallStartedAt = null,
             )

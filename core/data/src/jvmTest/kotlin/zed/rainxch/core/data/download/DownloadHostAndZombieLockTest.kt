@@ -193,7 +193,12 @@ class DownloadHostAndZombieLockTest {
             val dir = Files.createTempDirectory("komi-dl-shutdown").toFile()
             try {
                 val metaFile = File(dir, PartialNaming.meta("desktop.dmg"))
-                val identity = PartialIdentity(assetId = 77L, digest = "sha256:abc", size = 10_000L)
+                val identity =
+                    PartialIdentity(
+                        assetId = 77L,
+                        digest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                        size = 10_000L,
+                    )
                 val registry = DesktopShutdownFlushRegistry(registerRuntimeHook = false)
 
                 registry.onStreamOpened("fast-stream") {

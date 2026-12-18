@@ -21,6 +21,7 @@ fun InstalledApp.confirmInstall(
 ): InstalledApp {
     val timestampTrackedTag = VersionMath.isTimestampTrackedTag(tag)
     val previousSnapshotCode = latestVersionCode
+    val canonicalDigest = ArtifactDigest.canonical(assetDigest)
 
     val installedSide =
         versionName.takeIf {
@@ -33,41 +34,50 @@ fun InstalledApp.confirmInstall(
         latestVersionCode != null && latestVersionCode > 0L && versionCode < latestVersionCode
     val isUpdateStillAvailable = targetVersionStillNewer || landedCodeBelowTarget
     val latestIsSkipped = VersionMath.isExactSameVersion(latestVersion, skippedReleaseTag)
+    val rebuildStillPending =
+        sameTagRebuildStillPending(
+            landedTag = tag,
+            landedReleaseId = releaseId,
+            landedAssetId = assetId,
+            landedDigest = canonicalDigest,
+        )
+    val finalUpdateAvailable =
+        when {
+            latestIsSkipped -> false
+            !timestampTrackedTag -> isUpdateStillAvailable || rebuildStillPending
+            landedCodeBelowTarget -> true
+            else -> rebuildStillPending
+        }
 
-    return copy(
-        installedVersion = tag,
-        installedAssetName = assetName,
-        installedAssetUrl = assetUrl,
-        installedVersionName = versionName,
-        installedVersionCode = versionCode,
-        installedReleaseId = releaseId,
-        installedAssetId = assetId,
-        installedAssetDigest = assetDigest,
-        installedReleasePublishedAt = releasePublishedAt,
-        boundAt = at,
-        isUpdateAvailable =
-            when {
-                latestIsSkipped -> false
-                !timestampTrackedTag -> isUpdateStillAvailable
-                landedCodeBelowTarget -> true
-                else -> false
-            },
-        latestVersionCode =
-            if (timestampTrackedTag || isUpdateStillAvailable) previousSnapshotCode else versionCode,
-        isPendingInstall = false,
-        lastUpdatedAt = at,
-        lastCheckedAt = at,
-        signingFingerprint = signingFingerprint ?: this.signingFingerprint,
-        pendingInstallFilePath = null,
-        pendingInstallVersion = null,
-        pendingInstallAssetName = null,
-        pendingInstallReleaseId = null,
-        pendingInstallAssetId = null,
-        pendingInstallAssetDigest = null,
-        pendingInstallReleasePublishedAt = null,
-        pendingInstallStartedAt = null,
-        pendingInstallVersionCode = null,
-    )
+    return clearInstall()
+        .copy(
+            installedVersion = tag,
+            installedAssetName = assetName,
+            installedAssetUrl = assetUrl,
+            installedVersionName = versionName,
+            installedVersionCode = versionCode,
+            installedReleaseId = releaseId,
+            installedAssetId = assetId,
+            installedAssetDigest = canonicalDigest,
+            installedReleasePublishedAt = releasePublishedAt,
+            boundAt = at,
+            isUpdateAvailable = finalUpdateAvailable,
+            latestVersionCode =
+                if (timestampTrackedTag || isUpdateStillAvailable || rebuildStillPending) previousSnapshotCode else versionCode,
+            lastUpdatedAt = at,
+            lastCheckedAt = at,
+            signingFingerprint = signingFingerprint ?: this.signingFingerprint,
+            pendingInstallFilePath = null,
+            pendingInstallVersion = null,
+            pendingInstallAssetName = null,
+        ).withAdvancedLatestAssetIfLanded(
+            updateStillAvailable = finalUpdateAvailable,
+            landedReleaseId = releaseId,
+            landedAssetId = assetId,
+            landedDigest = canonicalDigest,
+            landedAssetName = assetName,
+            landedAssetUrl = assetUrl,
+        )
 }
 
 fun InstalledApp.settleInstallFromSystem(
@@ -79,31 +89,115 @@ fun InstalledApp.settleInstallFromSystem(
     val settledTheStoredTag =
         !snapshotCodeIsKnown &&
             VersionMath.isExactSameVersion(reached.resolvedTag, latestVersion)
-    return settled.copy(
-        isPendingInstall = false,
-        installedVersion = reached.resolvedTag,
-        installedVersionName = reached.versionName,
-        installedVersionCode = reached.versionCode,
-        isUpdateAvailable =
-            if (settledTheStoredTag) {
-                // A rolling tag keeps one tag across builds, so only the asset identity can
-                // tell the stored build apart. The row records no installed size.
-                VersionMath.assetBuildChanged(
-                    matchedReleaseId = latestReleaseId,
-                    matchedAssetId = latestAssetId,
-                    matchedDigest = latestAssetDigest,
-                    matchedSize = latestAssetSize,
-                    storedReleaseId = settled.installedReleaseId,
-                    storedAssetId = settled.installedAssetId,
-                    storedDigest = settled.installedAssetDigest,
-                    storedSize = null,
-                )
-            } else {
-                updateFlagAgainstSnapshot(reached.versionCode, reached.versionName)
-            },
-        lastUpdatedAt = at,
-        boundAt = at,
-    )
+    val rebuildStillPending =
+        sameTagRebuildStillPending(
+            landedTag = reached.resolvedTag,
+            landedReleaseId = settled.installedReleaseId,
+            landedAssetId = settled.installedAssetId,
+            landedDigest = settled.installedAssetDigest,
+        )
+    val finalUpdateAvailable =
+        if (settledTheStoredTag) {
+            rebuildStillPending
+        } else {
+            updateFlagAgainstSnapshot(reached.versionCode, reached.versionName) || rebuildStillPending
+        }
+    return settled
+        .copy(
+            isPendingInstall = false,
+            installedVersion = reached.resolvedTag,
+            installedVersionName = reached.versionName,
+            installedVersionCode = reached.versionCode,
+            isUpdateAvailable = finalUpdateAvailable,
+            lastUpdatedAt = at,
+            boundAt = at,
+        ).withAdvancedLatestAssetIfLanded(
+            updateStillAvailable = finalUpdateAvailable,
+            landedReleaseId = settled.installedReleaseId,
+            landedAssetId = settled.installedAssetId,
+            landedDigest = ArtifactDigest.canonical(settled.installedAssetDigest),
+            landedAssetName = settled.installedAssetName,
+            landedAssetUrl = settled.installedAssetUrl,
+        )
+}
+
+@Suppress("ReturnCount")
+private fun InstalledApp.sameTagRebuildStillPending(
+    landedTag: String,
+    landedReleaseId: Long?,
+    landedAssetId: Long?,
+    landedDigest: String?,
+): Boolean {
+    if (!detectAssetRebuildsInRelease) return false
+    if (VersionMath.isExactSameVersion(latestVersion, skippedReleaseTag)) return false
+    if (!VersionMath.isExactSameVersion(landedTag, latestVersion)) return false
+    val assetIdDelta = sameReleaseAssetIdDelta(landedReleaseId, landedAssetId)
+    if (assetIdDelta != null && assetIdDelta < 0L) return false
+
+    val landedCanonical = ArtifactDigest.canonical(landedDigest)
+    val latestCanonical = ArtifactDigest.canonical(latestAssetDigest)
+    return when {
+        landedCanonical != null && latestCanonical != null -> {
+            landedCanonical != latestCanonical
+        }
+
+        assetIdDelta != null -> {
+            assetIdDelta > 0L
+        }
+
+        latestVersionCode == null || latestVersionCode <= 0L -> {
+            VersionMath.assetBuildChanged(
+                matchedReleaseId = latestReleaseId,
+                matchedAssetId = latestAssetId,
+                matchedDigest = latestCanonical,
+                matchedSize = latestAssetSize,
+                storedReleaseId = landedReleaseId,
+                storedAssetId = landedAssetId,
+                storedDigest = landedCanonical,
+                storedSize = null,
+            )
+        }
+
+        else -> {
+            false
+        }
+    }
+}
+
+private fun InstalledApp.sameReleaseAssetIdDelta(
+    landedReleaseId: Long?,
+    landedAssetId: Long?,
+): Long? {
+    val sameRelease = latestReleaseId != null && landedReleaseId == latestReleaseId
+    val latestId = latestAssetId?.takeIf { it > 0L }
+    val landedId = landedAssetId?.takeIf { it > 0L }
+    return if (sameRelease && latestId != null && landedId != null) latestId - landedId else null
+}
+
+@Suppress("LongParameterList")
+private fun InstalledApp.withAdvancedLatestAssetIfLanded(
+    updateStillAvailable: Boolean,
+    landedReleaseId: Long?,
+    landedAssetId: Long?,
+    landedDigest: String?,
+    landedAssetName: String?,
+    landedAssetUrl: String?,
+): InstalledApp {
+    val advance =
+        !updateStillAvailable &&
+            landedReleaseId != null &&
+            latestReleaseId == landedReleaseId &&
+            (latestAssetId == null || (landedAssetId != null && landedAssetId >= latestAssetId))
+    return if (advance) {
+        copy(
+            latestAssetId = landedAssetId ?: latestAssetId,
+            latestAssetDigest = landedDigest ?: latestAssetDigest,
+            latestAssetName = landedAssetName ?: latestAssetName,
+            latestAssetUrl = landedAssetUrl ?: latestAssetUrl,
+        )
+    } else {
+        this
+    }
 }
 
 // The device runs the parked build byte for byte even when the version number did not
@@ -158,11 +252,13 @@ fun InstalledApp.withSettledInstallIdentity(
                 installedValue = installedAssetId,
             ),
         installedAssetDigest =
-            resolveSettledField(
-                parkedBuildLanded = parkedBuildLanded,
-                recordedBuildStands = recordedBuildStands,
-                pendingValue = pendingInstallAssetDigest,
-                installedValue = installedAssetDigest,
+            ArtifactDigest.canonical(
+                resolveSettledField(
+                    parkedBuildLanded = parkedBuildLanded,
+                    recordedBuildStands = recordedBuildStands,
+                    pendingValue = pendingInstallAssetDigest,
+                    installedValue = installedAssetDigest,
+                ),
             ),
         installedAssetName = resolveSettledAssetName(targetVersionLanded, recordedBuildStands, matchesLatestTag),
         installedAssetUrl = resolveSettledAssetUrl(targetVersionLanded, recordedBuildStands, matchesLatestTag),
@@ -241,7 +337,13 @@ val InstalledApp.hasPendingIdentity: Boolean
     get() =
         pendingInstallReleaseId != null ||
             pendingInstallAssetId != null ||
-            pendingInstallAssetDigest != null
+            ArtifactDigest.canonical(pendingInstallAssetDigest) != null
+
+val InstalledApp.hasInstallProvenance: Boolean
+    get() =
+        installedReleaseId != null ||
+            installedAssetId != null ||
+            ArtifactDigest.canonical(installedAssetDigest) != null
 
 // Only a proven binding can be invalidated by a timestamp: NULL means the row predates
 // provenance tracking, so a legacy row keeps its binding.
@@ -372,10 +474,7 @@ private fun InstalledApp.parkedTagIsAmbiguous(): Boolean {
 }
 
 private fun InstalledApp.hasParkedAssetConflict(): Boolean {
-    val pendingDigest = pendingInstallAssetDigest?.let(::normalizeDigest)
-    val installedDigest = installedAssetDigest?.let(::normalizeDigest)
-    val digestConflict =
-        pendingDigest != null && installedDigest != null && pendingDigest != installedDigest
+    val digestConflict = ArtifactDigest.contradicts(pendingInstallAssetDigest, installedAssetDigest)
     val assetIdConflict =
         pendingInstallAssetId != null &&
             installedAssetId != null &&
@@ -401,9 +500,7 @@ private fun InstalledApp.isSettledRetainedMatch(): Boolean =
         VersionMath.isExactSameVersion(pendingInstallVersion, installedVersion)
 
 private fun InstalledApp.hasSameParkedIdentity(): Boolean {
-    val pendingDigest = pendingInstallAssetDigest?.let(::normalizeDigest)
-    val installedDigest = installedAssetDigest?.let(::normalizeDigest)
-    val sameDigest = pendingDigest != null && pendingDigest == installedDigest
+    val sameDigest = ArtifactDigest.matches(pendingInstallAssetDigest, installedAssetDigest)
     val sameRelease =
         pendingInstallReleaseId != null && pendingInstallReleaseId == installedReleaseId
     return sameDigest || sameRelease
@@ -473,10 +570,7 @@ fun InstalledApp.tagForObservedBuild(
     val snapshotTag = latestVersion?.takeIf { it.isNotBlank() }
     if (snapshotTag == null) return installedVersion
 
-    val installedDigest = installedAssetDigest
-    val latestDigest = latestAssetDigest
-    val digestContradicts =
-        installedDigest != null && latestDigest != null && installedDigest != latestDigest
+    val digestContradicts = ArtifactDigest.contradicts(installedAssetDigest, latestAssetDigest)
     val codeProvesSnapshot =
         latestVersionCode != null && latestVersionCode > 0L && versionCode == latestVersionCode
     val nameProvesSnapshot =
@@ -539,21 +633,25 @@ fun InstalledApp.observeExternalInstall(
     versionName: String?,
     versionCode: Long,
     signingFingerprint: String? = null,
+    installedAt: Long? = null,
 ): InstalledApp {
-    val adoptedTag = tagForObservedBuild(versionName, versionCode)
-    return copy(
+    val unbound =
+        copy(
+            installedReleaseId = null,
+            installedAssetId = null,
+            installedAssetDigest = null,
+            installedReleasePublishedAt = null,
+            installedAssetName = null,
+            installedAssetUrl = null,
+            boundAt = installedAt,
+        )
+    val adoptedTag = unbound.tagForObservedBuild(versionName, versionCode)
+    return unbound.copy(
         installedVersion = adoptedTag,
         installedVersionName = versionName,
         installedVersionCode = versionCode,
         signingFingerprint = signingFingerprint ?: this.signingFingerprint,
-        installedReleaseId = null,
-        installedAssetId = null,
-        installedAssetDigest = null,
-        installedReleasePublishedAt = null,
-        installedAssetName = null,
-        installedAssetUrl = null,
-        boundAt = null,
-        isUpdateAvailable = updateFlagAgainstSnapshot(versionCode, versionName ?: adoptedTag),
+        isUpdateAvailable = unbound.updateFlagAgainstSnapshot(versionCode, versionName ?: adoptedTag),
     )
 }
 
@@ -569,7 +667,7 @@ fun InstalledApp.stageInstall(
         isPendingInstall = true,
         pendingInstallReleaseId = releaseId,
         pendingInstallAssetId = assetId,
-        pendingInstallAssetDigest = assetDigest,
+        pendingInstallAssetDigest = ArtifactDigest.canonical(assetDigest),
         pendingInstallReleasePublishedAt = releasePublishedAt,
         pendingInstallStartedAt = startedAt,
         pendingInstallVersionCode = pendingInstallVersionCode,
