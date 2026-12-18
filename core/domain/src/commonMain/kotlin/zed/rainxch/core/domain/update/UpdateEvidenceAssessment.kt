@@ -1,5 +1,6 @@
 package zed.rainxch.core.domain.update
 
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.update.EvidenceField
 import zed.rainxch.core.domain.model.update.EvidenceGap
 import zed.rainxch.core.domain.utils.VersionMath
@@ -62,11 +63,15 @@ object UpdateEvidenceAssessment {
     }
 
     private fun digestComparisonAvailable(evidence: UpdateVerdict.Evidence): Boolean =
-        evidence.matched.assetDigest != null &&
+        evidence.unboundBytesDiffer ||
+            evidence.bound?.bytesProvenDifferent == true ||
             (
-                evidence.bound?.assetDigest != null ||
-                    evidence.selfAttestedDigest != null ||
-                    evidence.stored.latestAssetDigest != null
+                ArtifactDigest.normalize(evidence.matched.assetDigest) != null &&
+                    (
+                        ArtifactDigest.normalize(evidence.bound?.assetDigest) != null ||
+                            ArtifactDigest.normalize(evidence.selfAttestedDigest) != null ||
+                            ArtifactDigest.normalize(evidence.stored.latestAssetDigest) != null
+                    )
             )
 
     private fun artifactEvidenceMissing(
@@ -84,10 +89,12 @@ object UpdateEvidenceAssessment {
             !evidence.bound?.releasePublishedAt.isNullOrBlank()
 
     private fun hasArtifactEvidence(evidence: UpdateVerdict.Evidence): Boolean =
-        evidence.matched.assetDigest != null ||
+        ArtifactDigest.normalize(evidence.matched.assetDigest) != null ||
             evidence.matched.assetId != null ||
-            evidence.stored.latestAssetDigest != null ||
+            ArtifactDigest.normalize(evidence.stored.latestAssetDigest) != null ||
             evidence.stored.latestAssetId != null ||
-            evidence.bound?.assetDigest != null ||
-            evidence.bound?.assetId != null
+            ArtifactDigest.normalize(evidence.bound?.assetDigest) != null ||
+            evidence.bound?.assetId != null ||
+            evidence.unboundBytesDiffer ||
+            evidence.bound?.bytesProvenDifferent == true
 }

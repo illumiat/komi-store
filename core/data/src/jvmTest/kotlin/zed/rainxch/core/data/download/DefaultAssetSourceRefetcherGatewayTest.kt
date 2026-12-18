@@ -236,7 +236,7 @@ class DefaultAssetSourceRefetcherGatewayTest {
                     "size": 2048,
                     "browser_download_url": "https://github.com/acme/app/releases/download/v2.0.0/app.apk",
                     "download_count": 5,
-                    "digest": "sha256:abcd"
+                    "digest": "sha256:88d4266fd4e6338d13b845fcf289579d209c897823b9217da3e161936f031589"
                   }
                 ]
               }

@@ -1,5 +1,6 @@
 package zed.rainxch.core.domain.update
 
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.utils.VersionMath
 
 object UpdateVerdict {
@@ -39,6 +40,7 @@ object UpdateVerdict {
         val assetId: Long?,
         val assetDigest: String?,
         val releasePublishedAt: String?,
+        val bytesProvenDifferent: Boolean = false,
     )
 
     data class Evidence(
@@ -48,6 +50,7 @@ object UpdateVerdict {
         val skippedTag: String?,
         val bound: BoundRelease? = null,
         val selfAttestedDigest: String? = null,
+        val unboundBytesDiffer: Boolean = false,
         // A Details refresh names a release but cannot read the installed file, so it cannot
         // prove an unbound, same-tag release is a different build from the one on the device.
         val canReadInstalledFile: Boolean = true,
@@ -90,8 +93,7 @@ object UpdateVerdict {
                 )
         val skipSupersededByNewBuild =
             matchesSkipped &&
-                VersionMath.isTimestampTrackedTag(matched.tag) &&
-                (publishedAtAdvanced || identityAdvanced)
+                ((VersionMath.isTimestampTrackedTag(matched.tag) && publishedAtAdvanced) || identityAdvanced)
         val skipHolds = matchesSkipped && !skipSupersededByNewBuild
         val skipBecameStale =
             skipSupersededByNewBuild ||
@@ -174,12 +176,12 @@ object UpdateVerdict {
 
         // Different installed bytes report; equal bytes keep the other paths from reporting a
         // rebuild the device already runs. Null leaves the decision to those paths.
-        val tagNeedsSelfAttestation =
-            timestampTracked || VersionMath.detectScheme(matched.tag) == VersionMath.Scheme.Unknown
-        val hasBothDigests = selfAttestedDigest != null && matched.assetDigest != null
         val selfAttestedSameFile =
-            if (hasBothDigests && sameTag && tagNeedsSelfAttestation) {
-                selfAttestedDigest == matched.assetDigest
+            if (sameTag &&
+                ArtifactDigest.normalize(selfAttestedDigest) != null &&
+                ArtifactDigest.normalize(matched.assetDigest) != null
+            ) {
+                ArtifactDigest.matches(selfAttestedDigest, matched.assetDigest)
             } else {
                 null
             }
@@ -192,6 +194,7 @@ object UpdateVerdict {
         // byte-for-byte the asset being offered, no tag comparison can turn it into an update.
         val boundMatchesInstalledFile =
             bound != null &&
+                !bound.bytesProvenDifferent &&
                 isSameFile(
                     installedAssetId = bound.assetId,
                     installedAssetDigest = bound.assetDigest,
@@ -203,28 +206,35 @@ object UpdateVerdict {
         // cannot see it, and it is the one stable-tag case where the timestamp decides.
         val installedBytesDiffer =
             bound != null &&
-                VersionMath.assetBuildChanged(
-                    matchedReleaseId = null,
-                    matchedAssetId = matched.assetId,
-                    matchedDigest = matched.assetDigest,
-                    matchedSize = null,
-                    storedReleaseId = null,
-                    storedAssetId = bound.assetId,
-                    storedDigest = bound.assetDigest,
-                    storedSize = null,
+                (
+                    bound.bytesProvenDifferent ||
+                        VersionMath.assetBuildChanged(
+                            matchedReleaseId = null,
+                            matchedAssetId = matched.assetId,
+                            matchedDigest = matched.assetDigest,
+                            matchedSize = null,
+                            storedReleaseId = null,
+                            storedAssetId = bound.assetId,
+                            storedDigest = bound.assetDigest,
+                            storedSize = null,
+                        )
                 )
         // A forge can rebuild an asset inside the same release (same tag, same release id, same
         // publishedAt) and only the asset identity moves. Asset ids are monotonic, so a newer
         // asset id on the same release is a rebuild even when the timestamp is equal. The bytes
         // are the primary proof: an installed digest that differs from the resolved one is a
         // different build whatever the timestamps say.
-        val installedDigestDiffers =
-            bound?.assetDigest != null &&
-                matched.assetDigest != null &&
-                bound.assetDigest != matched.assetDigest
+        val installedDigestDiffers = ArtifactDigest.contradicts(bound?.assetDigest, matched.assetDigest)
         // The stored latest release is an observation, not proof of what the device installed.
         val sameInstalledRelease =
             matched.releaseId != null && matched.releaseId == installed.releaseId
+        val sameReleaseAssetRegressed =
+            sameInstalledRelease &&
+                matched.assetId != null &&
+                matched.assetId > 0L &&
+                bound?.assetId != null &&
+                bound.assetId > 0L &&
+                matched.assetId < bound.assetId
         val sameReleaseAssetAdvanced =
             sameInstalledRelease &&
                 matched.assetId != null &&
@@ -236,7 +246,22 @@ object UpdateVerdict {
                 bound != null &&
                 installedBytesDiffer &&
                 sameInstalledRelease &&
-                (installedDigestDiffers || sameReleaseAssetAdvanced)
+                (bound.bytesProvenDifferent || installedDigestDiffers || sameReleaseAssetAdvanced)
+        val unboundReleaseDigestRebuild =
+            detectAssetRebuilds &&
+                sameTag &&
+                bound != null &&
+                installed.releaseId == null &&
+                (bound.bytesProvenDifferent || installedDigestDiffers)
+        val recreatedReleaseWithoutTimestamp =
+            detectAssetRebuilds &&
+                sameTag &&
+                bound != null &&
+                matched.releaseId != null &&
+                installed.releaseId != null &&
+                matched.releaseId > installed.releaseId &&
+                (matched.publishedAt.isNullOrBlank() || bound.releasePublishedAt.isNullOrBlank()) &&
+                (bound.bytesProvenDifferent || installedDigestDiffers)
         val assetVersionOrder =
             if (detectAssetRebuilds && sameTag) {
                 orderAssetVersions(installed.assetName, matched.assetName)
@@ -273,10 +298,16 @@ object UpdateVerdict {
                     false
                 }
 
-                // Proven same-release rebuild: the asset identity or digest moved while the
-                // installed release and tag stayed put. A filename that moved backwards must not
-                // hide bytes the verdict already proved new.
-                sameReleaseTrackedRebuild -> {
+                // Stale cache returned an older assetId inside the same release: never offer a
+                // downgrade back to the older asset.
+                sameReleaseAssetRegressed -> {
+                    false
+                }
+
+                // Proven same-release or digest-only rebuild: the asset identity or digest moved
+                // while the tag stayed put. A filename that moved backwards must not hide bytes
+                // the verdict already proved new.
+                sameReleaseTrackedRebuild || unboundReleaseDigestRebuild || recreatedReleaseWithoutTimestamp -> {
                     true
                 }
 
@@ -289,7 +320,7 @@ object UpdateVerdict {
                     true
                 }
 
-                selfAttestedSameFile == false && detectAssetRebuilds -> {
+                (selfAttestedSameFile == false || (sameTag && evidence.unboundBytesDiffer)) && detectAssetRebuilds -> {
                     true
                 }
 
@@ -347,8 +378,10 @@ object UpdateVerdict {
         matchedAssetId: Long?,
         matchedAssetDigest: String?,
     ): Boolean {
-        if (installedAssetDigest != null && matchedAssetDigest != null) {
-            return installedAssetDigest == matchedAssetDigest
+        val installedNormalized = ArtifactDigest.normalize(installedAssetDigest)
+        val matchedNormalized = ArtifactDigest.normalize(matchedAssetDigest)
+        if (installedNormalized != null && matchedNormalized != null) {
+            return installedNormalized == matchedNormalized
         }
         return installedAssetId != null && matchedAssetId != null && installedAssetId == matchedAssetId
     }

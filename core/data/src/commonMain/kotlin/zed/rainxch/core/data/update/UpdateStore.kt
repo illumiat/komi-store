@@ -13,10 +13,12 @@ import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.UpdateApplyOutcome
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.update.UpdateAvailability
 import zed.rainxch.core.domain.model.update.UpdateCheckResult
 import zed.rainxch.core.domain.model.update.UpdateReason
 import zed.rainxch.core.domain.update.UpdateVerdict
+import zed.rainxch.core.domain.utils.VersionMath
 
 // The row a check judges, together with the fence revision it read in the same transaction.
 // Reading both at once is what stops a write that lands during the network call from being
@@ -32,8 +34,16 @@ internal data class ReleaseMatch(
     val asset: GithubAsset,
 )
 
-// What a check decided, ready to commit under the revision its snapshot carried. The two
-// provenance fields are repairs the evidence proved but must only land together with the write.
+internal data class ClaimedVariantPin(
+    val variant: String?,
+    val tokens: String?,
+    val glob: String?,
+    val pickedIndex: Int?,
+    val siblingCount: Int?,
+)
+
+// What a check decided, ready to commit under the revision its snapshot carried. The provenance
+// fields are repairs the evidence proved but must only land together with the write.
 internal sealed interface UpdateWrite {
     data class Known(
         val match: ReleaseMatch,
@@ -41,6 +51,11 @@ internal sealed interface UpdateWrite {
         val outcome: UpdateCheckResult,
         val backfilledPublishedAt: String? = null,
         val provenDigest: String? = null,
+        val provenInstalledAt: Long? = null,
+        val provenAssetName: String? = null,
+        val localOnlyDigest: String? = null,
+        val localOnlyInstalledAt: Long? = null,
+        val claimedVariant: ClaimedVariantPin? = null,
     ) : UpdateWrite
 
     data class Unverified(
@@ -322,9 +337,8 @@ internal class UpdateStore(
         val matchedRelease = write.match.release
         val matchedAsset = write.match.asset
         val verdict = write.verdict
-
-        val latestVersionCode =
-            if (matchedRelease.tagName == app.latestVersion) app.latestVersionCode else null
+        val canonicalMatchedDigest = ArtifactDigest.canonical(matchedAsset.digest)
+        val latestVersionCode = resolveLatestVersionCode(app, matchedRelease, matchedAsset, canonicalMatchedDigest)
 
         val now = System.currentTimeMillis()
         val written =
@@ -337,7 +351,7 @@ internal class UpdateStore(
                 assetSize = matchedAsset.size,
                 releaseId = matchedRelease.id,
                 assetId = matchedAsset.id,
-                assetDigest = matchedAsset.digest,
+                assetDigest = canonicalMatchedDigest,
                 releaseNotes = matchedRelease.description ?: "",
                 timestamp = now,
                 latestVersionName = matchedRelease.tagName,
@@ -375,6 +389,26 @@ internal class UpdateStore(
         return true
     }
 
+    private fun resolveLatestVersionCode(
+        app: InstalledAppEntity,
+        matchedRelease: GithubRelease,
+        matchedAsset: GithubAsset,
+        canonicalMatchedDigest: String?,
+    ): Long? {
+        val assetChanged =
+            VersionMath.assetBuildChanged(
+                matchedReleaseId = matchedRelease.id,
+                matchedAssetId = matchedAsset.id,
+                matchedDigest = canonicalMatchedDigest,
+                matchedSize = matchedAsset.size,
+                storedReleaseId = app.latestReleaseId,
+                storedAssetId = app.latestAssetId,
+                storedDigest = app.latestAssetDigest,
+                storedSize = app.latestAssetSize,
+            )
+        return if (matchedRelease.tagName == app.latestVersion && !assetChanged) app.latestVersionCode else null
+    }
+
     // The tag and the identity of the installed build move together or not at all. A proven digest
     // rebinds every provenance field; a row that proves nothing but carries no identity at all may
     // still adopt the tag; anything else only backfills the publish time the window resolved.
@@ -388,28 +422,23 @@ internal class UpdateStore(
         shouldAdoptTag: Boolean,
         now: Long,
     ) {
-        val matchedDigest = matchedAsset.digest
+        val storedInstalledDigest = ArtifactDigest.canonical(app.installedAssetDigest)
+        val provenDigest = ArtifactDigest.canonical(write.provenDigest)
         val verifiedDigest =
-            write.provenDigest ?: matchedDigest?.takeIf {
-                app.installedAssetDigest != null && app.installedAssetDigest == it
+            provenDigest ?: ArtifactDigest.canonical(matchedAsset.digest)?.takeIf {
+                storedInstalledDigest != null && storedInstalledDigest == it
             }
+        val localOnlyDigest = ArtifactDigest.canonical(write.localOnlyDigest)
         when {
-            write.provenDigest != null || (shouldAdoptTag && verifiedDigest != null) -> {
-                installedAppsDao.adoptMatchedTagWithIdentity(
-                    packageName = app.packageName,
-                    installedVersion = matchedRelease.tagName,
-                    installedVersionName = app.installedVersionName,
-                    installedVersionCode = app.installedVersionCode,
-                    releaseId = matchedRelease.id,
-                    assetId = matchedAsset.id,
-                    digest = verifiedDigest!!,
-                    publishedAt = matchedRelease.publishedAt,
-                    boundAt = now,
-                )
+            provenDigest != null || (shouldAdoptTag && verifiedDigest != null) -> {
+                applyProvenIdentity(app, write, matchedRelease, matchedAsset, verifiedDigest!!, now)
             }
 
-            shouldAdoptTag && app.installedAssetId == null &&
-                app.installedAssetDigest == null && app.installedReleaseId == null -> {
+            localOnlyDigest != null -> {
+                applyLocalOnlyDigest(app.packageName, localOnlyDigest, write)
+            }
+
+            shouldAdoptTag && hasNoStoredIdentity(app, storedInstalledDigest) -> {
                 installedAppsDao.adoptMatchedTag(
                     app = app,
                     matchedTag = matchedRelease.tagName,
@@ -422,6 +451,59 @@ internal class UpdateStore(
             }
         }
     }
+
+    @Suppress("LongParameterList")
+    private suspend fun applyProvenIdentity(
+        app: InstalledAppEntity,
+        write: UpdateWrite.Known,
+        matchedRelease: GithubRelease,
+        matchedAsset: GithubAsset,
+        verifiedDigest: String,
+        now: Long,
+    ) {
+        installedAppsDao.adoptMatchedTagWithIdentity(
+            packageName = app.packageName,
+            installedVersion = matchedRelease.tagName,
+            installedVersionName = app.installedVersionName,
+            installedVersionCode = app.installedVersionCode,
+            releaseId = matchedRelease.id,
+            assetId = matchedAsset.id,
+            digest = verifiedDigest,
+            publishedAt = matchedRelease.publishedAt,
+            boundAt = write.provenInstalledAt ?: app.boundAt ?: now,
+            assetName = write.provenAssetName ?: matchedAsset.name,
+        )
+        write.claimedVariant?.let { pin ->
+            installedAppsDao.updatePreferredVariant(
+                packageName = app.packageName,
+                variant = pin.variant,
+                tokens = pin.tokens,
+                glob = pin.glob,
+                pickedIndex = pin.pickedIndex,
+                siblingCount = pin.siblingCount,
+            )
+        }
+    }
+
+    private suspend fun applyLocalOnlyDigest(
+        packageName: String,
+        localOnlyDigest: String,
+        write: UpdateWrite.Known,
+    ) {
+        installedAppsDao.setLocalInstalledDigest(
+            packageName = packageName,
+            digest = localOnlyDigest,
+            boundAt = write.localOnlyInstalledAt,
+        )
+        if (write.backfilledPublishedAt != null) {
+            installedAppsDao.setInstalledReleasePublishedAt(packageName, write.backfilledPublishedAt)
+        }
+    }
+
+    private fun hasNoStoredIdentity(
+        app: InstalledAppEntity,
+        storedInstalledDigest: String?,
+    ): Boolean = app.installedAssetId == null && storedInstalledDigest == null && app.installedReleaseId == null
 }
 
 // Adoption may rewrite the tag only when the stored identity does not contradict the release it
@@ -429,14 +511,12 @@ internal class UpdateStore(
 internal fun identityContradicts(
     app: InstalledAppEntity,
     matchedAsset: GithubAsset,
-): Boolean =
-    (
-        app.installedAssetDigest != null &&
-            matchedAsset.digest != null &&
-            app.installedAssetDigest != matchedAsset.digest
-    ) ||
+): Boolean {
+    val storedDigest = ArtifactDigest.canonical(app.installedAssetDigest)
+    return ArtifactDigest.contradicts(storedDigest, matchedAsset.digest) ||
         (
-            app.installedAssetDigest == null &&
+            storedDigest == null &&
                 app.installedAssetId != null &&
                 app.installedAssetId != matchedAsset.id
         )
+}

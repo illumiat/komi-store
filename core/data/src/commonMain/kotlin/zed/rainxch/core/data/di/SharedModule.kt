@@ -318,6 +318,9 @@ val coreModule =
                 clientProvider = get(),
                 logger = get(),
                 gateway = get(),
+                tokenStore = get(),
+                backendApiClient = get(),
+                forgejoClientRegistry = get(),
             )
         }
 

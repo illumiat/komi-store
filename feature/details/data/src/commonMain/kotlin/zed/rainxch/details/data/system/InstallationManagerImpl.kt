@@ -4,9 +4,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.apk.ApkPackageInfo
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.stageInstall
+import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.repository.FavouritesRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
@@ -21,6 +23,7 @@ import zed.rainxch.details.domain.system.InstallationManager
 import kotlin.time.Clock.System
 import kotlin.time.ExperimentalTime
 
+@Suppress("LongParameterList")
 class InstallationManagerImpl(
     private val installer: Installer,
     private val installedAppsRepository: InstalledAppsRepository,
@@ -28,6 +31,7 @@ class InstallationManagerImpl(
     private val tweaksRepository: TweaksRepository,
     private val packageMonitor: PackageMonitor,
     private val logger: KomiStoreLogger,
+    private val digestVerifier: DigestVerifier? = null,
 ) : InstallationManager {
     override suspend fun validateApk(
         filePath: String,
@@ -78,16 +82,26 @@ class InstallationManagerImpl(
             val repo = params.repo
             val now = System.now().toEpochMilliseconds()
             val pending = params.isPendingInstall
+            val resolvedDigest = resolveDigestForParams(params.assetDigest, params.downloadedFilePath, apkInfo.packageName)
+            val resolvedParams =
+                if (resolvedDigest == params.assetDigest) params else params.copy(assetDigest = resolvedDigest)
+            val settledAt =
+                if (pending) {
+                    now
+                } else {
+                    safeLastUpdateTime(apkInfo.packageName) ?: now
+                }
             val existing = installedAppsRepository.getAppByPackage(apkInfo.packageName)
             val installedApp =
                 if (existing != null && pending) {
-                    stageOnExistingApp(existing, params)
+                    stageOnExistingApp(existing, resolvedParams)
                 } else {
                     buildFreshInstalledApp(
-                        params = params,
+                        params = resolvedParams,
                         existing = existing,
                         defaultIncludePreReleases = readDefaultIncludePreReleases(),
                         now = now,
+                        boundAt = settledAt,
                     )
                 }
 
@@ -167,10 +181,12 @@ class InstallationManagerImpl(
         existing: InstalledApp?,
         defaultIncludePreReleases: Boolean,
         now: Long,
+        boundAt: Long,
     ): InstalledApp {
         val apkInfo = params.apkInfo
         val repo = params.repo
         val pending = params.isPendingInstall
+        val canonicalDigest = ArtifactDigest.canonical(params.assetDigest)
         val fingerprint =
             AssetVariant.fingerprintFromPickedAsset(
                 pickedAssetName = params.assetName,
@@ -192,7 +208,7 @@ class InstallationManagerImpl(
                 installedAssetUrl = params.assetUrl.takeUnless { pending },
                 installedReleaseId = params.releaseId.takeUnless { pending },
                 installedAssetId = params.assetId.takeUnless { pending },
-                installedAssetDigest = params.assetDigest.takeUnless { pending },
+                installedAssetDigest = canonicalDigest.takeUnless { pending },
                 installedReleasePublishedAt = params.releasePublishedAt.takeUnless { pending },
                 latestVersion = null,
                 latestAssetName = null,
@@ -209,7 +225,7 @@ class InstallationManagerImpl(
                 systemArchitecture = installer.detectSystemArchitecture().name,
                 fileExtension = params.assetName.substringAfterLast('.', ""),
                 isPendingInstall = pending,
-                boundAt = if (pending) null else now,
+                boundAt = if (pending) null else boundAt,
                 installedVersionName = apkInfo.versionName.takeUnless { pending },
                 installedVersionCode = if (pending) 0L else apkInfo.versionCode,
                 latestVersionName = null,
@@ -227,12 +243,14 @@ class InstallationManagerImpl(
     }
 
     override suspend fun updateInstalledAppVersion(params: UpdateInstalledAppParams) {
+        val resolvedDigest =
+            resolveDigestForParams(params.assetDigest, params.downloadedFilePath, params.apkInfo.packageName)
         installedAppsRepository.updateAppVersion(
             packageName = params.apkInfo.packageName,
             newTag = params.releaseTag,
             newReleaseId = params.releaseId,
             newAssetId = params.assetId,
-            newAssetDigest = params.assetDigest,
+            newAssetDigest = resolvedDigest,
             newReleasePublishedAt = params.releasePublishedAt,
             newAssetName = params.assetName,
             newAssetUrl = params.assetUrl,
@@ -243,5 +261,45 @@ class InstallationManagerImpl(
             pendingInstallFilePath = params.pendingInstallFilePath,
             startedAt = params.startedAt,
         )
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun safeLastUpdateTime(packageName: String): Long? =
+        try {
+            packageMonitor.getInstalledPackageInfo(packageName)?.lastUpdateTime
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun resolveDigestForParams(
+        rawDigest: String?,
+        downloadedFilePath: String?,
+        packageName: String,
+    ): String? {
+        val canonicalRaw = ArtifactDigest.canonical(rawDigest)
+        val verifier = digestVerifier
+        return when {
+            canonicalRaw != null -> {
+                canonicalRaw
+            }
+
+            downloadedFilePath == null || verifier == null -> {
+                null
+            }
+
+            else -> {
+                try {
+                    ArtifactDigest.canonical(verifier.computeSha256(downloadedFilePath))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    logger.warn("Could not compute fallback digest for $packageName: ${e.message}")
+                    null
+                }
+            }
+        }
     }
 }

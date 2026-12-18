@@ -5,14 +5,21 @@ import zed.rainxch.core.data.scheduling.NetworkGateway
 import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.system.DownloadOrchestrator
+import zed.rainxch.core.domain.system.DownloadSpec
 
 data class AutoUpdateBatchOutcome(
     val successfulApps: List<String>,
     val failedApps: List<String>,
     val yieldedToForeground: Boolean,
     val remainingApps: List<String>,
+)
+
+data class VerifiedAutoUpdateDownload(
+    val filePath: String,
+    val refreshedSpec: DownloadSpec? = null,
 )
 
 // Coordinates background auto-update batches so foreground UI work or manual downloads are
@@ -101,22 +108,151 @@ class AutoUpdateForegroundYieldPolicy(
             digestVerifier: DigestVerifier,
             deleteFile: (String) -> Unit,
             directRefetch: suspend () -> String?,
-        ): String {
-            if (expectedDigest == null) return filePath
-            val initialMismatch = digestVerifier.verify(filePath, expectedDigest) ?: return filePath
+        ): String =
+            verifyDigestWithSourceRefetch(
+                appName = appName,
+                filePath = filePath,
+                expectedDigest = expectedDigest,
+                usedMirror = usedMirror,
+                digestVerifier = digestVerifier,
+                deleteFile = deleteFile,
+                refetchOutcome = { AssetRefetchOutcome.Unchanged },
+                directRefetch = { _ -> directRefetch() },
+            ).filePath
+
+        @Suppress("LongParameterList", "ReturnCount")
+        suspend fun verifyDigestWithSourceRefetch(
+            appName: String,
+            filePath: String,
+            expectedDigest: String?,
+            usedMirror: Boolean,
+            digestVerifier: DigestVerifier,
+            deleteFile: (String) -> Unit,
+            refetchOutcome: suspend () -> AssetRefetchOutcome,
+            directRefetch: suspend (DownloadSpec?) -> String?,
+        ): VerifiedAutoUpdateDownload {
+            val canonicalExpected =
+                ArtifactDigest.canonical(expectedDigest)
+                    ?: return VerifiedAutoUpdateDownload(filePath = filePath)
+            val initialMismatch =
+                digestVerifier.verify(filePath, canonicalExpected)
+                    ?: return VerifiedAutoUpdateDownload(filePath = filePath)
+
+            return when (val outcome = refetchOutcome()) {
+                is AssetRefetchOutcome.Moved -> {
+                    verifyMovedAutoUpdateAsset(
+                        appName = appName,
+                        filePath = filePath,
+                        movedSpec = outcome.spec,
+                        digestVerifier = digestVerifier,
+                        deleteFile = deleteFile,
+                        directRefetch = directRefetch,
+                    )
+                }
+
+                AssetRefetchOutcome.Unchanged -> {
+                    verifyUnchangedAutoUpdateAsset(
+                        appName = appName,
+                        filePath = filePath,
+                        canonicalExpected = canonicalExpected,
+                        initialMismatch = initialMismatch,
+                        usedMirror = usedMirror,
+                        digestVerifier = digestVerifier,
+                        deleteFile = deleteFile,
+                        directRefetch = directRefetch,
+                    )
+                }
+
+                is AssetRefetchOutcome.Unverifiable -> {
+                    verifyUnverifiableAutoUpdateAsset(
+                        appName = appName,
+                        filePath = filePath,
+                        canonicalExpected = canonicalExpected,
+                        outcome = outcome,
+                        usedMirror = usedMirror,
+                        digestVerifier = digestVerifier,
+                        deleteFile = deleteFile,
+                        directRefetch = directRefetch,
+                    )
+                }
+            }
+        }
+
+        @Suppress("LongParameterList", "ReturnCount")
+        private suspend fun verifyMovedAutoUpdateAsset(
+            appName: String,
+            filePath: String,
+            movedSpec: DownloadSpec,
+            digestVerifier: DigestVerifier,
+            deleteFile: (String) -> Unit,
+            directRefetch: suspend (DownloadSpec?) -> String?,
+        ): VerifiedAutoUpdateDownload {
+            val movedDigest = ArtifactDigest.canonical(movedSpec.asset.digest)
+            if (movedDigest != null && digestVerifier.verify(filePath, movedDigest) == null) {
+                return VerifiedAutoUpdateDownload(filePath = filePath, refreshedSpec = movedSpec)
+            }
+            deleteFile(filePath)
+            val directPath =
+                directRefetch(movedSpec)
+                    ?: error("Direct refetch file missing after upstream rebuild for $appName")
+            if (movedDigest != null) {
+                val directMismatch = digestVerifier.verify(directPath, movedDigest)
+                if (directMismatch != null) {
+                    deleteFile(directPath)
+                    error("Asset digest verification failed after direct refetch for $appName: $directMismatch")
+                }
+            }
+            return VerifiedAutoUpdateDownload(filePath = directPath, refreshedSpec = movedSpec)
+        }
+
+        @Suppress("LongParameterList")
+        private suspend fun verifyUnchangedAutoUpdateAsset(
+            appName: String,
+            filePath: String,
+            canonicalExpected: String,
+            initialMismatch: String,
+            usedMirror: Boolean,
+            digestVerifier: DigestVerifier,
+            deleteFile: (String) -> Unit,
+            directRefetch: suspend (DownloadSpec?) -> String?,
+        ): VerifiedAutoUpdateDownload {
             deleteFile(filePath)
             if (!usedMirror) {
                 error("Asset digest verification failed for $appName, blocking auto-update: $initialMismatch")
             }
             val directPath =
-                directRefetch()
+                directRefetch(null)
                     ?: error("Direct refetch file missing after digest mismatch for $appName")
-            val directMismatch = digestVerifier.verify(directPath, expectedDigest)
+            val directMismatch = digestVerifier.verify(directPath, canonicalExpected)
             if (directMismatch != null) {
                 deleteFile(directPath)
                 error("Asset digest verification failed after direct refetch for $appName: $directMismatch")
             }
-            return directPath
+            return VerifiedAutoUpdateDownload(filePath = directPath)
+        }
+
+        @Suppress("LongParameterList")
+        private suspend fun verifyUnverifiableAutoUpdateAsset(
+            appName: String,
+            filePath: String,
+            canonicalExpected: String,
+            outcome: AssetRefetchOutcome.Unverifiable,
+            usedMirror: Boolean,
+            digestVerifier: DigestVerifier,
+            deleteFile: (String) -> Unit,
+            directRefetch: suspend (DownloadSpec?) -> String?,
+        ): VerifiedAutoUpdateDownload {
+            deleteFile(filePath)
+            if (usedMirror) {
+                val directPath = directRefetch(null)
+                if (directPath != null && digestVerifier.verify(directPath, canonicalExpected) == null) {
+                    return VerifiedAutoUpdateDownload(filePath = directPath)
+                }
+                if (directPath != null) deleteFile(directPath)
+            }
+            error(
+                "Unable to verify latest release checksum for $appName (${outcome.failureCode.wireName})",
+            )
         }
     }
 }

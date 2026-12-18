@@ -596,4 +596,4 @@ class DefaultDownloadOrchestratorParkTest {
     }
 }
 
-private const val PARKED_DIGEST = "sha256:parked"
+private const val PARKED_DIGEST = "sha256:bbe7d3d2e328e1f6bfda920a268b216d1e22bf41bd028cdf6162bfcd2b826178"

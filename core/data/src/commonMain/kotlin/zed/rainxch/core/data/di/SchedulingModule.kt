@@ -211,6 +211,7 @@ internal fun Module.registerScheduling() {
             updateTasks = get(),
             logger = get(),
             diagnosticReporter = get(),
+            packageMonitor = get(),
         )
     }
 }

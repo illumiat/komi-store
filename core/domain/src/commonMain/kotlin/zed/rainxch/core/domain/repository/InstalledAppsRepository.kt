@@ -100,6 +100,11 @@ interface InstalledAppsRepository {
 
     suspend fun clearInstallBinding(packageName: String)
 
+    suspend fun anchorInstallTimestampIfUnset(
+        packageName: String,
+        installedAt: Long,
+    ) {}
+
     suspend fun updateApp(app: InstalledApp)
 
     // Install facts that must read and rewrite the row inside one transaction: a caller-side

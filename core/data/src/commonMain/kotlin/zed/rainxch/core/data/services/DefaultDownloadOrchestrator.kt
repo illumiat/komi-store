@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import zed.rainxch.core.data.data_source.TokenStore
+import zed.rainxch.core.data.download.AssetRefetchOutcome
 import zed.rainxch.core.data.download.AssetSourceGoneException
 import zed.rainxch.core.data.download.AssetSourceRefetcher
 import zed.rainxch.core.data.download.DownloadAttemptSnapshot
@@ -32,6 +33,7 @@ import zed.rainxch.core.data.network.ProxyManager
 import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.model.account.github.GithubAsset
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.DownloadProgress
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.InstalledApp
@@ -330,7 +332,7 @@ class DefaultDownloadOrchestrator(
             it.copy(filePath = filePath, progressPercent = 100)
         }
 
-        val verifiedPath =
+        val verified =
             verifyDigestOrRefetch(
                 spec = spec,
                 effectiveSpec = effectiveSpec,
@@ -339,8 +341,44 @@ class DefaultDownloadOrchestrator(
                 id = id,
             ) ?: return null
 
-        return VerifiedDownload(spec = effectiveSpec, filePath = verifiedPath)
+        val canonicalDigest =
+            ArtifactDigest.canonical(verified.spec.asset.digest)
+                ?: computeTemporaryDigestSafely(verified.filePath, spec.packageName)
+        val finalSpec =
+            if (canonicalDigest == verified.spec.asset.digest) {
+                verified.spec
+            } else {
+                verified.spec.copy(asset = verified.spec.asset.copy(digest = canonicalDigest))
+            }
+        updateEntry(spec.packageName, onlyId = id) {
+            it.copy(
+                filePath = verified.filePath,
+                progressPercent = 100,
+                downloadUrl = finalSpec.asset.downloadUrl,
+                assetSize = finalSpec.asset.size,
+                totalBytes = finalSpec.asset.size.takeIf { size -> size > 0L } ?: it.totalBytes,
+                assetId = finalSpec.asset.id,
+                assetDigest = finalSpec.asset.digest,
+                releaseTag = finalSpec.releaseTag,
+                releaseId = finalSpec.releaseId,
+            )
+        }
+
+        return VerifiedDownload(spec = finalSpec, filePath = verified.filePath)
     }
+
+    private suspend fun computeTemporaryDigestSafely(
+        filePath: String,
+        packageName: String,
+    ): String? =
+        try {
+            ArtifactDigest.canonical(digestVerifier.computeSha256(filePath))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(e) { "Orchestrator: could not hash temporary download for $packageName" }
+            null
+        }
 
     private suspend fun streamProgress(
         packageName: String,
@@ -470,8 +508,8 @@ class DefaultDownloadOrchestrator(
         scopedName: String,
         initialFilePath: String,
         id: String,
-    ): String? {
-        val expectedDigest = effectiveSpec.asset.digest
+    ): VerifiedDownload? {
+        val expectedDigest = ArtifactDigest.canonical(effectiveSpec.asset.digest)
         val mismatch =
             if (expectedDigest != null) {
                 digestVerifier.verify(initialFilePath, expectedDigest)
@@ -480,7 +518,7 @@ class DefaultDownloadOrchestrator(
                 null
             }
         return if (mismatch == null) {
-            initialFilePath
+            VerifiedDownload(spec = effectiveSpec, filePath = initialFilePath)
         } else {
             Logger.w {
                 "Orchestrator: digest mismatch for ${spec.asset.name} ($mismatch); " +
@@ -514,7 +552,7 @@ class DefaultDownloadOrchestrator(
         effectiveSpec: DownloadSpec,
         scopedName: String,
         id: String,
-    ): String? {
+    ): VerifiedDownload? {
         val error = IOException("Checksum mismatch for ${spec.asset.name}; direct refetch disabled by routing policy")
         DownloadDiagnostics.reportTransferFailed(
             reporter = diagnosticReporter,
@@ -533,50 +571,115 @@ class DefaultDownloadOrchestrator(
         return null
     }
 
+    @Suppress("CyclomaticComplexMethod", "LongMethod", "ReturnCount")
     private suspend fun refetchAfterDigestMismatch(
         spec: DownloadSpec,
         effectiveSpec: DownloadSpec,
         scopedName: String,
         failedFilePath: String,
         id: String,
-    ): String? {
-        discardCorruptDownload(failedFilePath, scopedName, effectiveSpec.targetDirSnapshot)
+    ): VerifiedDownload? {
+        val refetchOutcome =
+            try {
+                assetSourceRefetcher.refetchOutcome(effectiveSpec)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w(e) { "Orchestrator: asset metadata refetch failed for ${spec.asset.name}" }
+                AssetRefetchOutcome.Unverifiable(FailureCode.NetworkUnreachable, e.message)
+            }
+        val targetSpec =
+            when (refetchOutcome) {
+                is AssetRefetchOutcome.Moved -> {
+                    val movedSpec = refetchOutcome.spec.copy(targetDirSnapshot = effectiveSpec.targetDirSnapshot)
+                    val movedDigest = ArtifactDigest.canonical(movedSpec.asset.digest)
+                    if (movedDigest != null && digestVerifier.verify(failedFilePath, movedDigest) == null) {
+                        return VerifiedDownload(spec = movedSpec, filePath = failedFilePath)
+                    }
+                    movedSpec
+                }
+
+                AssetRefetchOutcome.Unchanged,
+                is AssetRefetchOutcome.Unverifiable,
+                -> {
+                    effectiveSpec
+                }
+            }
+        val unverifiableCode = (refetchOutcome as? AssetRefetchOutcome.Unverifiable)?.failureCode
+        discardCorruptDownload(failedFilePath, scopedName, targetSpec.targetDirSnapshot)
         if (!ProxyManager.isDirectAllowed(TrafficKind.RELEASE_ASSET)) {
-            return failDisallowedDirectDigestMismatch(spec, effectiveSpec, scopedName, id)
+            if (unverifiableCode != null) {
+                markFailed(
+                    spec.packageName,
+                    "Unable to verify latest release checksum (${unverifiableCode.wireName})",
+                    onlyId = id,
+                )
+                return null
+            }
+            return failDisallowedDirectDigestMismatch(spec, targetSpec, scopedName, id)
         }
         updateEntry(spec.packageName, onlyId = id) {
-            it.copy(progressPercent = 0, bytesDownloaded = 0L)
+            it.copy(
+                progressPercent = 0,
+                bytesDownloaded = 0L,
+                downloadUrl = targetSpec.asset.downloadUrl,
+                assetSize = targetSpec.asset.size,
+                totalBytes = targetSpec.asset.size.takeIf { size -> size > 0L } ?: it.totalBytes,
+                assetId = targetSpec.asset.id,
+                assetDigest = targetSpec.asset.digest,
+                releaseTag = targetSpec.releaseTag,
+                releaseId = targetSpec.releaseId,
+            )
         }
-        val sourceUrl = authenticatedGithubAssetUrl(effectiveSpec) ?: effectiveSpec.asset.downloadUrl
+        val sourceUrl = authenticatedGithubAssetUrl(targetSpec) ?: targetSpec.asset.downloadUrl
         val identity =
             AssetIdentity(
-                assetId = effectiveSpec.asset.id,
-                digest = effectiveSpec.asset.digest,
-                size = effectiveSpec.asset.size,
+                assetId = targetSpec.asset.id,
+                digest = targetSpec.asset.digest,
+                size = targetSpec.asset.size,
             )
         try {
             val flow =
-                effectiveSpec.targetDirSnapshot?.let { downloader.download(sourceUrl, scopedName, true, identity, it) }
+                targetSpec.targetDirSnapshot?.let { downloader.download(sourceUrl, scopedName, true, identity, it) }
                     ?: downloader.download(sourceUrl, scopedName, bypassMirror = true, identity = identity)
             streamProgress(spec.packageName, id, flow)
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
             Logger.e(t) { "Orchestrator: source re-fetch failed for ${spec.asset.name}" }
-            markFailed(spec.packageName, t.message, onlyId = id)
+            val failureMessage =
+                if (unverifiableCode != null) {
+                    "Unable to verify latest release checksum (${unverifiableCode.wireName})"
+                } else {
+                    t.message
+                }
+            markFailed(spec.packageName, failureMessage, onlyId = id)
             return null
         }
         val refetchedPath =
             (
-                effectiveSpec.targetDirSnapshot?.let { downloader.getDownloadedFilePath(scopedName, it) }
+                targetSpec.targetDirSnapshot?.let { downloader.getDownloadedFilePath(scopedName, it) }
                     ?: downloader.getDownloadedFilePath(scopedName)
             ) ?: error("Downloaded file missing after re-fetch: $scopedName")
         val stillMismatched =
-            effectiveSpec.asset.digest?.let { digestVerifier.verify(refetchedPath, it) }
+            ArtifactDigest.canonical(targetSpec.asset.digest)?.let { digestVerifier.verify(refetchedPath, it) }
         return if (stillMismatched != null) {
             Logger.w {
                 "Orchestrator: digest still mismatched after the source re-fetch for " +
                     "${spec.asset.name}: $stillMismatched"
+            }
+            if (unverifiableCode != null) {
+                try {
+                    java.io.File(refetchedPath).delete()
+                } catch (e: Exception) {
+                    Logger.w(e) { "Orchestrator: failed to delete unverified download $refetchedPath" }
+                }
+                markFailed(
+                    spec.packageName,
+                    "Unable to verify latest release checksum (${unverifiableCode.wireName})",
+                    onlyId = id,
+                )
+                return null
             }
             runCatching { java.io.File(refetchedPath).delete() }
             markFailed(
@@ -589,7 +692,7 @@ class DefaultDownloadOrchestrator(
             updateEntry(spec.packageName, onlyId = id) {
                 it.copy(filePath = refetchedPath, progressPercent = 100)
             }
-            refetchedPath
+            VerifiedDownload(spec = targetSpec, filePath = refetchedPath)
         }
     }
 
@@ -706,38 +809,11 @@ class DefaultDownloadOrchestrator(
     ): Boolean =
         try {
             val app = installedAppsRepository.getAppByPackage(spec.packageName)
-            val apkInfo =
-                if (app != null) {
-                    installer.getApkInfoExtractor().extractPackageInfo(filePath)
-                } else {
-                    null
-                }
+            val apkInfo = app?.let { installer.getApkInfoExtractor().extractPackageInfo(filePath) }
             if (app == null || apkInfo == null || apkInfo.packageName != spec.packageName) {
                 false
             } else {
-                val releaseId = spec.releaseId
-                installedAppsRepository.updateApp(
-                    app
-                        .stageInstall(
-                            releaseId = releaseId,
-                            assetId = spec.asset.id.takeIf { it > 0L },
-                            assetDigest = spec.asset.digest,
-                            releasePublishedAt =
-                                app.latestReleasePublishedAt.takeIf { releaseId != null && app.latestReleaseId == releaseId },
-                            startedAt = startedAt,
-                            pendingInstallVersionCode = apkInfo.versionCode.takeIf { it > 0L },
-                        ).copy(
-                            pendingInstallFilePath = filePath,
-                            pendingInstallVersion = spec.releaseTag,
-                            pendingInstallAssetName = spec.asset.name,
-                        ).withLatestSnapshot(
-                            version = spec.releaseTag,
-                            assetName = spec.asset.name,
-                            assetUrl = spec.asset.downloadUrl,
-                            versionName = apkInfo.versionName,
-                            versionCode = apkInfo.versionCode,
-                        ),
-                )
+                installedAppsRepository.updateApp(buildParkedInstallApp(app, spec, apkInfo, filePath, startedAt))
                 true
             }
         } catch (e: CancellationException) {
@@ -747,6 +823,56 @@ class DefaultDownloadOrchestrator(
             false
         }
 
+    private fun buildParkedInstallApp(
+        app: zed.rainxch.core.domain.model.installation.InstalledApp,
+        spec: DownloadSpec,
+        apkInfo: zed.rainxch.core.domain.model.apk.ApkPackageInfo,
+        filePath: String,
+        startedAt: Long,
+    ): zed.rainxch.core.domain.model.installation.InstalledApp {
+        val releaseId = spec.releaseId
+        val resolvedAssetId = spec.asset.id.takeIf { it > 0L }
+        val resolvedDigest =
+            ArtifactDigest.canonical(spec.asset.digest)
+                ?: ArtifactDigest.canonical(app.pendingInstallAssetDigest).takeIf {
+                    app.pendingInstallFilePath == filePath
+                }
+        val parked =
+            app
+                .stageInstall(
+                    releaseId = releaseId,
+                    assetId = resolvedAssetId,
+                    assetDigest = resolvedDigest,
+                    releasePublishedAt =
+                        app.latestReleasePublishedAt.takeIf { releaseId != null && app.latestReleaseId == releaseId },
+                    startedAt = startedAt,
+                    pendingInstallVersionCode = apkInfo.versionCode.takeIf { it > 0L },
+                ).copy(
+                    pendingInstallFilePath = filePath,
+                    pendingInstallVersion = spec.releaseTag,
+                    pendingInstallAssetName = spec.asset.name,
+                ).withLatestSnapshot(
+                    version = spec.releaseTag,
+                    assetName = spec.asset.name,
+                    assetUrl = spec.asset.downloadUrl,
+                    versionName = apkInfo.versionName,
+                    versionCode = apkInfo.versionCode,
+                )
+        val existingLatestAssetId = app.latestAssetId
+        val canAdvanceAsset =
+            existingLatestAssetId == null || (resolvedAssetId != null && resolvedAssetId >= existingLatestAssetId)
+        return if (releaseId != null && app.latestReleaseId == releaseId && canAdvanceAsset) {
+            parked.copy(
+                latestReleaseId = releaseId,
+                latestAssetId = resolvedAssetId ?: parked.latestAssetId,
+                latestAssetDigest = resolvedDigest ?: parked.latestAssetDigest,
+                latestAssetSize = spec.asset.size.takeIf { it > 0L } ?: parked.latestAssetSize,
+            )
+        } else {
+            parked
+        }
+    }
+
     private suspend fun parkForUser(
         spec: DownloadSpec,
         filePath: String,
@@ -754,14 +880,8 @@ class DefaultDownloadOrchestrator(
         id: String,
     ) {
         val downloadedDigest =
-            try {
-                digestVerifier.computeSha256(filePath)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.w(e) { "Orchestrator: could not hash the parked file for ${spec.packageName}" }
-                null
-            }
+            ArtifactDigest.canonical(spec.asset.digest)
+                ?: computeTemporaryDigestSafely(filePath, spec.packageName)
         val releasePublishedAt = parkedReleasePublishedAt(spec)
         val parkedVersionCode = parkedVersionCode(filePath, spec.packageName)
         try {
@@ -1561,14 +1681,7 @@ class DefaultDownloadOrchestrator(
             val row = tryNonCancel { installedAppsRepository.getAppByPackage(packageName) }
             if (row != null && (row.isPendingInstall || row.hasPendingIdentity)) {
                 val apkInfo = extractApkInfoOrNull(filePath, packageName)
-                val needsSystemFallback =
-                    apkInfo == null || (apkInfo.versionCode <= 0L && row.pendingInstallVersionCode == null)
-                val sysInfo =
-                    if (needsSystemFallback) {
-                        tryNonCancel { packageMonitor?.getInstalledPackageInfo(packageName) }
-                    } else {
-                        null
-                    }
+                val sysInfo = tryNonCancel { packageMonitor?.getInstalledPackageInfo(packageName) }
                 val versionCode =
                     apkInfo?.versionCode?.takeIf { it > 0L }
                         ?: row.pendingInstallVersionCode?.takeIf { it > 0L }
@@ -1621,11 +1734,30 @@ class DefaultDownloadOrchestrator(
             val packageName = apkInfo.packageName
             val isPending = outcome != InstallOutcome.COMPLETED
             val now = Clock.System.now().toEpochMilliseconds()
+            val settledAt =
+                if (isPending) {
+                    now
+                } else {
+                    tryNonCancel { packageMonitor?.getInstalledPackageInfo(packageName)?.lastUpdateTime } ?: now
+                }
+            val entryDigest = ArtifactDigest.canonical(entry.assetDigest)
             val existing = installedAppsRepository.getAppByPackage(packageName)
             if (existing != null) {
                 if (entry.packageName != packageName) {
+                    val resolvedExistingDigest =
+                        entryDigest ?: ArtifactDigest.canonical(existing.pendingInstallAssetDigest).takeIf {
+                            existing.pendingInstallFilePath == filePath
+                        }
                     installedAppsRepository.updateApp(
-                        buildAdoptedUpdate(existing, entry, apkInfo, filePath, isPending, handoffStartedAt, now),
+                        buildAdoptedUpdate(
+                            existing,
+                            entry.copy(assetDigest = resolvedExistingDigest),
+                            apkInfo,
+                            filePath,
+                            isPending,
+                            handoffStartedAt,
+                            settledAt,
+                        ),
                     )
                 }
                 return
@@ -1665,14 +1797,14 @@ class DefaultDownloadOrchestrator(
                     installedVersionCode = if (isPending) 0L else apkInfo.versionCode,
                     installedReleaseId = entry.releaseId.takeUnless { isPending },
                     installedAssetId = entry.assetId.takeIf { !isPending && it > 0L },
-                    installedAssetDigest = entry.assetDigest.takeUnless { isPending },
-                    boundAt = now.takeUnless { isPending },
+                    installedAssetDigest = entryDigest.takeUnless { isPending },
+                    boundAt = settledAt.takeUnless { isPending },
                     pendingInstallFilePath = filePath.takeIf { isPending },
                     pendingInstallVersion = entry.releaseTag.takeIf { isPending },
                     pendingInstallAssetName = entry.assetName.takeIf { isPending },
                     pendingInstallReleaseId = entry.releaseId.takeIf { isPending },
                     pendingInstallAssetId = entry.assetId.takeIf { isPending && it > 0L },
-                    pendingInstallAssetDigest = entry.assetDigest.takeIf { isPending },
+                    pendingInstallAssetDigest = entryDigest.takeIf { isPending },
                     pendingInstallStartedAt = handoffStartedAt.takeIf { isPending },
                     pendingInstallVersionCode = apkInfo.versionCode.takeIf { isPending },
                     sourceHost = entry.sourceHost,

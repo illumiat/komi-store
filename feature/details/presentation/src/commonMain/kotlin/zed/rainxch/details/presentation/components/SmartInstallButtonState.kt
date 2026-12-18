@@ -1,6 +1,7 @@
 package zed.rainxch.details.presentation.components
 
 import zed.rainxch.core.domain.model.account.github.GithubAsset
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.utils.VersionMath
 import zed.rainxch.details.presentation.DetailsState
@@ -18,6 +19,13 @@ internal data class SmartInstallButtonState(
     val isAwaitingReleaseData: Boolean,
 )
 
+private data class LiveSameTagBuildSignal(
+    val matchesInstalled: Boolean = false,
+    val regressedAsset: Boolean = false,
+    val hasRebuildUpdate: Boolean = false,
+    val storedUnboundUpdate: Boolean = false,
+)
+
 internal fun resolveSmartInstallCtaState(
     state: DetailsState,
     primaryAsset: GithubAsset?,
@@ -26,56 +34,148 @@ internal fun resolveSmartInstallCtaState(
     val isInstalled = installedApp != null && !installedApp.isPendingInstall
     val isUpdateAvailable = installedApp?.isUpdateAvailable == true && !installedApp.isPendingInstall
     val normInstalled = installedApp?.installedVersion?.trim()?.takeIf { it.isNotBlank() }
-    val normSelected =
-        state.selectedRelease
-            ?.tagName
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-    val displaySelected =
-        normSelected?.let { tag ->
-            VersionMath.normalizeVersion(tag).takeIf { it.isNotBlank() } ?: tag
-        }
-    val selectedIsLatestRelease = VersionMath.isExactSameVersion(normSelected, installedApp?.latestVersion)
-    val installedForCompare = installedApp?.takeIf { isInstalled }
+    val selectedRelease = state.selectedRelease
+    val normSelected = selectedRelease?.tagName?.trim()?.takeIf { it.isNotBlank() }
+    val displaySelected = normSelected?.let(::formatDisplayVersion)
+    val selectedIsLatest = VersionMath.isExactSameVersion(normSelected, installedApp?.latestVersion)
+    val liveSignal =
+        resolveLiveSignal(
+            installedApp = installedApp.takeIf { isInstalled },
+            normInstalled = normInstalled,
+            normSelected = normSelected,
+            selectedReleaseId = selectedRelease?.id,
+            primaryAsset = primaryAsset,
+            selectedIsLatest = selectedIsLatest,
+        )
     val isSameVersionInstalled =
-        if (installedForCompare != null && normInstalled != null && normSelected != null) {
-            computeSameVersionInstalled(
-                installedApp = installedForCompare,
-                normInstalled = normInstalled,
-                normSelected = normSelected,
-                selectedIsLatestRelease = selectedIsLatestRelease,
-            )
-        } else {
-            false
+        computeSameVersionInstalled(
+            installedApp = installedApp.takeIf { isInstalled },
+            normInstalled = normInstalled,
+            normSelected = normSelected,
+            selectedIsLatestRelease = selectedIsLatest,
+            liveSignal = liveSignal,
+        )
+    val showUpdateAffordance =
+        when {
+            liveSignal.matchesInstalled || liveSignal.regressedAsset -> false
+            liveSignal.hasRebuildUpdate -> true
+            else -> isUpdateAvailable && selectedIsLatest
         }
     val phase = state.sectionsLoad.phase
     val deferredLoadPending = primaryAsset == null && phase != SectionsLoadPhase.Loaded
-    val deferredLoadReady = deferredLoadPending && phase != SectionsLoadPhase.Loading
-    val isAwaitingReleaseData =
-        primaryAsset == null &&
-            state.areSectionsPending &&
-            phase != SectionsLoadPhase.Deferred &&
-            phase != SectionsLoadPhase.Failed
     return SmartInstallButtonState(
         isInstalled = isInstalled,
         normInstalled = normInstalled,
         normSelected = normSelected,
         displaySelected = displaySelected,
         isSameVersionInstalled = isSameVersionInstalled,
-        showUpdateAffordance = isUpdateAvailable && selectedIsLatestRelease,
+        showUpdateAffordance = showUpdateAffordance,
         deferredLoadPending = deferredLoadPending,
-        deferredLoadReady = deferredLoadReady,
-        isAwaitingReleaseData = isAwaitingReleaseData,
+        deferredLoadReady = deferredLoadPending && phase != SectionsLoadPhase.Loading,
+        isAwaitingReleaseData = isAwaitingReleaseData(primaryAsset, state.areSectionsPending, phase),
     )
 }
 
-private fun computeSameVersionInstalled(
+private fun formatDisplayVersion(tag: String): String = VersionMath.normalizeVersion(tag).takeIf { it.isNotBlank() } ?: tag
+
+private fun isAwaitingReleaseData(
+    primaryAsset: GithubAsset?,
+    areSectionsPending: Boolean,
+    phase: SectionsLoadPhase,
+): Boolean =
+    primaryAsset == null &&
+        areSectionsPending &&
+        phase != SectionsLoadPhase.Deferred &&
+        phase != SectionsLoadPhase.Failed
+
+@Suppress("LongParameterList")
+private fun resolveLiveSignal(
+    installedApp: InstalledApp?,
+    normInstalled: String?,
+    normSelected: String?,
+    selectedReleaseId: Long?,
+    primaryAsset: GithubAsset?,
+    selectedIsLatest: Boolean,
+): LiveSameTagBuildSignal =
+    if (installedApp != null && normInstalled != null && normSelected != null) {
+        if (VersionMath.isExactSameVersion(normInstalled, normSelected)) {
+            evaluateLiveSameTagBuild(
+                installedApp = installedApp,
+                normSelected = normSelected,
+                selectedReleaseId = selectedReleaseId,
+                primaryAsset = primaryAsset,
+                selectedIsLatestRelease = selectedIsLatest,
+            )
+        } else {
+            LiveSameTagBuildSignal()
+        }
+    } else {
+        LiveSameTagBuildSignal()
+    }
+
+private fun evaluateLiveSameTagBuild(
     installedApp: InstalledApp,
-    normInstalled: String,
+    normSelected: String,
+    selectedReleaseId: Long?,
+    primaryAsset: GithubAsset?,
+    selectedIsLatestRelease: Boolean,
+): LiveSameTagBuildSignal {
+    val installedDigest = ArtifactDigest.canonical(installedApp.installedAssetDigest)
+    val primaryDigest = ArtifactDigest.canonical(primaryAsset?.digest)
+    val assetIdDelta = sameReleaseAssetIdDelta(installedApp, selectedReleaseId, primaryAsset?.id)
+    val regressedAsset = assetIdDelta != null && assetIdDelta < 0L
+    val matchesInstalled = installedDigest != null && installedDigest == primaryDigest
+    val rebuildsEnabled =
+        installedApp.detectAssetRebuildsInRelease &&
+            !VersionMath.isExactSameVersion(normSelected, installedApp.skippedReleaseTag)
+    val buildMovedForward =
+        (installedDigest != null && primaryDigest != null && installedDigest != primaryDigest) ||
+            (assetIdDelta != null && assetIdDelta > 0L)
+    val hasRebuildUpdate = rebuildsEnabled && !regressedAsset && !matchesInstalled && buildMovedForward
+    val storedUnboundUpdate =
+        installedApp.installedAssetId == null &&
+            installedDigest == null &&
+            installedApp.isUpdateAvailable &&
+            selectedIsLatestRelease
+    return LiveSameTagBuildSignal(
+        matchesInstalled = matchesInstalled,
+        regressedAsset = regressedAsset,
+        hasRebuildUpdate = hasRebuildUpdate,
+        storedUnboundUpdate = storedUnboundUpdate,
+    )
+}
+
+private fun sameReleaseAssetIdDelta(
+    installedApp: InstalledApp,
+    selectedReleaseId: Long?,
+    primaryAssetId: Long?,
+): Long? {
+    val sameRelease = selectedReleaseId != null && selectedReleaseId == installedApp.installedReleaseId
+    val installedId = installedApp.installedAssetId?.takeIf { it > 0L }
+    val liveId = primaryAssetId?.takeIf { it > 0L }
+    return if (sameRelease && installedId != null && liveId != null) liveId - installedId else null
+}
+
+private fun computeSameVersionInstalled(
+    installedApp: InstalledApp?,
+    normInstalled: String?,
+    normSelected: String?,
+    selectedIsLatestRelease: Boolean,
+    liveSignal: LiveSameTagBuildSignal,
+): Boolean =
+    when {
+        installedApp == null || normInstalled == null || normSelected == null -> false
+        !VersionMath.isExactSameVersion(normInstalled, normSelected) -> false
+        liveSignal.matchesInstalled || liveSignal.regressedAsset -> true
+        liveSignal.hasRebuildUpdate || liveSignal.storedUnboundUpdate -> false
+        else -> !updateOverridesSameTag(installedApp, normSelected, selectedIsLatestRelease)
+    }
+
+private fun updateOverridesSameTag(
+    installedApp: InstalledApp,
     normSelected: String,
     selectedIsLatestRelease: Boolean,
 ): Boolean {
-    if (!VersionMath.isExactSameVersion(normInstalled, normSelected)) return false
     val selectedIsTimestampTracked =
         VersionMath.isTimestampTrackedTag(normSelected) ||
             VersionMath.detectScheme(normSelected) == VersionMath.Scheme.Unknown
@@ -90,9 +190,7 @@ private fun computeSameVersionInstalled(
             storedDigest = installedApp.installedAssetDigest,
             storedSize = null,
         )
-    val updateOverridesSameTag =
-        (selectedIsTimestampTracked || latestBuildDiffers) &&
-            installedApp.isUpdateAvailable &&
-            selectedIsLatestRelease
-    return !updateOverridesSameTag
+    return (selectedIsTimestampTracked || latestBuildDiffers) &&
+        installedApp.isUpdateAvailable &&
+        selectedIsLatestRelease
 }

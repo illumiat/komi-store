@@ -47,6 +47,7 @@ internal class GatewayWindowFetcher(
             repo = app.repoName,
             includePreReleases = app.includePreReleases,
             perPage = RELEASE_WINDOW,
+            installedVersion = app.installedVersion,
         )
     },
     private val forgejoFetch: suspend (String, InstalledAppEntity) -> Result<List<ReleaseNetwork>> = { host, app ->
@@ -371,7 +372,10 @@ internal class GatewayWindowFetcher(
             }
         val releases = result.getOrNull()
         if (releases != null) {
-            return HopOutcome(AdapterSignal.Ok, HopResult.Releases(releases.toReleaseWindow(app.includePreReleases)))
+            return HopOutcome(
+                AdapterSignal.Ok,
+                HopResult.Releases(releases.toReleaseWindow(app.includePreReleases, app.installedVersion)),
+            )
         }
         val error = result.exceptionOrNull()
         val signal =
@@ -404,7 +408,10 @@ internal class GatewayWindowFetcher(
             }
         val releases = result.getOrNull()
         if (releases != null) {
-            return HopOutcome(AdapterSignal.Ok, HopResult.Releases(releases.toReleaseWindow(app.includePreReleases)))
+            return HopOutcome(
+                AdapterSignal.Ok,
+                HopResult.Releases(releases.toReleaseWindow(app.includePreReleases, app.installedVersion)),
+            )
         }
         val error = result.exceptionOrNull()
         val signal =

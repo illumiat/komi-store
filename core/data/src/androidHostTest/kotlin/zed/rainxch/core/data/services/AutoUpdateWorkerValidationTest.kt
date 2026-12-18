@@ -304,7 +304,10 @@ class AutoUpdateWorkerValidationTest {
                     payload = RELEASE_BYTES.toByteArray(),
                     deliveredFile = delivered,
                 )
-            val initialApp = installedApp(digest = "sha256:old-digest").copy(latestReleaseId = 100L)
+            val initialApp =
+                installedApp(
+                    digest = "sha256:bea30cd896c8e18c5976aa81486673b0dfa608448ca7e2096d6adc1685c7c820",
+                ).copy(latestReleaseId = 100L)
             val repo = RecordingInstalledAppsRepository(initialApp)
             startAutoUpdateKoin(
                 repo = repo,

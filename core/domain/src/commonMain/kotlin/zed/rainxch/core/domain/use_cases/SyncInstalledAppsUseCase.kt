@@ -13,6 +13,7 @@ import zed.rainxch.core.domain.model.installation.PendingInstallResolution
 import zed.rainxch.core.domain.model.installation.SystemPackageInfo
 import zed.rainxch.core.domain.model.installation.bindingStatusAgainst
 import zed.rainxch.core.domain.model.installation.deviceChangeAgainst
+import zed.rainxch.core.domain.model.installation.hasInstallProvenance
 import zed.rainxch.core.domain.model.installation.hasPendingIdentity
 import zed.rainxch.core.domain.model.installation.isInstalledAfterBinding
 import zed.rainxch.core.domain.model.installation.observeExternalInstall
@@ -344,23 +345,13 @@ class SyncInstalledAppsUseCase(
     private suspend fun syncVersion(app: InstalledApp, systemInfo: SystemPackageInfo?) {
         try {
             val local = systemInfo ?: return
+            val hasPending = app.isPendingInstall || app.hasPendingIdentity
+            val installedAfterBinding = !hasPending && app.isInstalledAfterBinding(local)
+            val binding = app.bindingStatusAgainst(local)
+            val change = app.deviceChangeAgainst(local)
 
-            val current =
-                if (!app.isPendingInstall && !app.hasPendingIdentity && app.isInstalledAfterBinding(local)) {
-                    installedAppsRepository.clearInstallBinding(app.packageName)
-                    logger.info(
-                        "Dropped the install binding for ${app.packageName}: " +
-                            "an install happened after the recorded settlement",
-                    )
-                    app.withoutBinding()
-                } else {
-                    app
-                }
-
-            val binding = current.bindingStatusAgainst(local)
-            val change = current.deviceChangeAgainst(local)
-
-            if (binding is BindingStatus.Intact && change == DeviceChange.NONE) {
+            if (!installedAfterBinding && binding is BindingStatus.Intact && change == DeviceChange.NONE) {
+                installedAppsRepository.anchorUnboundRowIfNeeded(app, local, hasPending)
                 logger.debug("Binding intact and unchanged for ${app.packageName}; no write")
                 return
             }
@@ -373,30 +364,8 @@ class SyncInstalledAppsUseCase(
                 )
             }
 
-            if (change != DeviceChange.NONE) {
-                val observed = current.observeExternalInstall(
-                    versionName = local.versionName,
-                    versionCode = local.versionCode,
-                    signingFingerprint = local.signingFingerprint,
-                )
-                installedAppsRepository.updateApp(observed)
-
-                val action =
-                    when (change) {
-                        DeviceChange.DOWNGRADE -> "downgrade"
-                        DeviceChange.SIGNER_CHANGE ->
-                            "signer change " +
-                                "(stored=${app.signingFingerprint} now=${local.signingFingerprint})"
-                        DeviceChange.NONE,
-                        DeviceChange.VERSION_CHANGE,
-                        -> "external update"
-                    }
-                logger.info(
-                    "Detected $action for ${app.packageName}: " +
-                        "DB v${app.installedVersionName}(${app.installedVersionCode}) → " +
-                        "System v${local.versionName}(${local.versionCode}), " +
-                        "binding=${binding::class.simpleName}, updateAvailable=${observed.isUpdateAvailable}",
-                )
+            if (installedAfterBinding || change != DeviceChange.NONE) {
+                installedAppsRepository.applyObservedExternalChange(app, local, binding, change, logger)
             }
         } catch (e: CancellationException) {
             throw e
@@ -462,13 +431,44 @@ class SyncInstalledAppsUseCase(
     )
 }
 
-private fun InstalledApp.withoutBinding(): InstalledApp =
-    copy(
-        installedReleaseId = null,
-        installedAssetId = null,
-        installedAssetDigest = null,
-        installedReleasePublishedAt = null,
-        installedAssetName = null,
-        installedAssetUrl = null,
-        boundAt = null,
+private suspend fun InstalledAppsRepository.anchorUnboundRowIfNeeded(
+    app: InstalledApp,
+    local: SystemPackageInfo,
+    hasPending: Boolean,
+) {
+    val installedAt = local.lastUpdateTime ?: return
+    if (!hasPending && app.boundAt == null && !app.hasInstallProvenance) {
+        anchorInstallTimestampIfUnset(app.packageName, installedAt)
+    }
+}
+
+private suspend fun InstalledAppsRepository.applyObservedExternalChange(
+    app: InstalledApp,
+    local: SystemPackageInfo,
+    binding: BindingStatus,
+    change: DeviceChange,
+    logger: KomiStoreLogger,
+) {
+    val observed =
+        app.observeExternalInstall(
+            versionName = local.versionName,
+            versionCode = local.versionCode,
+            signingFingerprint = local.signingFingerprint,
+            installedAt = local.lastUpdateTime,
+        )
+    updateApp(observed)
+    val action =
+        when (change) {
+            DeviceChange.DOWNGRADE -> "downgrade"
+            DeviceChange.SIGNER_CHANGE ->
+                "signer change (stored=${app.signingFingerprint} now=${local.signingFingerprint})"
+            DeviceChange.NONE -> "same-version external reinstall"
+            DeviceChange.VERSION_CHANGE -> "external update"
+        }
+    logger.info(
+        "Detected $action for ${app.packageName}: " +
+            "DB v${app.installedVersionName}(${app.installedVersionCode}) → " +
+            "System v${local.versionName}(${local.versionCode}), " +
+            "binding=${binding::class.simpleName}, updateAvailable=${observed.isUpdateAvailable}",
     )
+}

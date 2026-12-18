@@ -187,7 +187,11 @@ internal class InstalledAppsWindowCheckRunner(
                 recordUnmatched = false,
                 operationId = newDiagnosticOperationId(),
             ) { app ->
-                releases.toUpdateCheckWindow(includePreReleases = app.includePreReleases, limit = RELEASE_WINDOW)
+                releases.toUpdateCheckWindow(
+                    includePreReleases = app.includePreReleases,
+                    limit = RELEASE_WINDOW,
+                    installedVersion = app.installedVersion,
+                )
             }
         }
     }
@@ -232,6 +236,7 @@ internal class InstalledAppsWindowCheckRunner(
                         app.repoName,
                         app.includePreReleases,
                         RELEASE_WINDOW,
+                        app.installedVersion,
                     ).getOrThrow()
                 }
             }
@@ -375,7 +380,7 @@ private suspend fun fetchForgejoWindow(
             ) {
                 client.getReleases(app.repoOwner, app.repoName, perPage = RELEASE_WINDOW)
             }.getOrThrow()
-    return releases.toReleaseWindow(app.includePreReleases)
+    return releases.toReleaseWindow(app.includePreReleases, app.installedVersion)
 }
 
 private fun upToDateResult(): UpdateCheckResult = UpdateCheckResult(UpdateAvailability.UpToDate, UpdateReason.UP_TO_DATE)

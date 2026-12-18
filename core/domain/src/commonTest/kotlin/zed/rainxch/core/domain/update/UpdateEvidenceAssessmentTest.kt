@@ -57,8 +57,8 @@ class UpdateEvidenceAssessmentTest {
                 evidence(
                     matchedTag = "nightly",
                     matchedPublishedAt = null,
-                    matchedAssetDigest = "sha256:aaa",
-                    selfAttestedDigest = "sha256:aaa",
+                    matchedAssetDigest = "sha256:9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0",
+                    selfAttestedDigest = "sha256:9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0",
                 ),
             )
 

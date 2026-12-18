@@ -33,7 +33,7 @@ class InstalledAppUpdatesTest {
                 tag = "2.0.0",
                 releaseId = 7L,
                 assetId = 8L,
-                assetDigest = "sha256:abc",
+                assetDigest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 releasePublishedAt = "2026-10-01T00:00:00Z",
                 assetName = "app-2.0.0.apk",
                 assetUrl = "https://dl/app-2.0.0.apk",
@@ -52,7 +52,7 @@ class InstalledAppUpdatesTest {
             app().stageInstall(
                 releaseId = 7L,
                 assetId = 8L,
-                assetDigest = "sha256:abc",
+                assetDigest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 startedAt = 1_234L,
                 pendingInstallVersionCode = 200L,
             )
@@ -91,7 +91,7 @@ class InstalledAppUpdatesTest {
             baseline.stageInstall(
                 releaseId = 900L,
                 assetId = 901L,
-                assetDigest = "sha256:staged",
+                assetDigest = "sha256:8d906d61f92c9696387e566ecee255b733c79536074173a8eab915bad2d1fa28",
                 startedAt = 5_000L,
                 pendingInstallVersionCode = 200L,
             )
@@ -164,7 +164,7 @@ class InstalledAppUpdatesTest {
                 isPendingInstall = true,
                 pendingInstallReleaseId = 7L,
                 pendingInstallAssetId = 8L,
-                pendingInstallAssetDigest = "sha256:abc",
+                pendingInstallAssetDigest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 pendingInstallReleasePublishedAt = "2026-10-01T00:00:00Z",
             )
 
@@ -193,7 +193,7 @@ class InstalledAppUpdatesTest {
                 pendingInstallVersionCode = 3041L,
                 pendingInstallReleaseId = 99L,
                 pendingInstallAssetId = 88L,
-                pendingInstallAssetDigest = "sha256:abc",
+                pendingInstallAssetDigest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 pendingInstallStartedAt = 1_000L,
             )
 
@@ -212,7 +212,7 @@ class InstalledAppUpdatesTest {
         val settled = adopted.settleInstallFromSystem(reached)
 
         assertEquals(99L, settled.installedReleaseId)
-        assertEquals("sha256:abc", settled.installedAssetDigest)
+        assertEquals("sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", settled.installedAssetDigest)
         assertEquals("app-3.apk", settled.installedAssetName)
     }
 
@@ -222,7 +222,7 @@ class InstalledAppUpdatesTest {
             app(isPendingInstall = true).copy(
                 pendingInstallReleaseId = 7L,
                 pendingInstallAssetId = 8L,
-                pendingInstallAssetDigest = "sha256:abc",
+                pendingInstallAssetDigest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 pendingInstallAssetName = "app-2.0.0.apk",
             )
 
@@ -267,10 +267,10 @@ class InstalledAppUpdatesTest {
         snapshotCode: Long? = null,
         snapshotReleaseId: Long? = 7_001L,
         snapshotAssetId: Long? = 7_002L,
-        snapshotDigest: String? = "sha256:nightly",
+        snapshotDigest: String? = "sha256:2a3b62b53ddb9f167b63d22202a360811ba78df015021f704d01ee9abad4169c",
         storedReleaseId: Long? = 7_001L,
         storedAssetId: Long? = 7_002L,
-        storedDigest: String? = "sha256:nightly",
+        storedDigest: String? = "sha256:2a3b62b53ddb9f167b63d22202a360811ba78df015021f704d01ee9abad4169c",
     ): InstalledApp =
         app(
             installedVersion = "testbuild-all-prs-20261025u",
@@ -311,10 +311,10 @@ class InstalledAppUpdatesTest {
             app().copy(
                 installedVersion = "1.0.0",
                 installedVersionCode = 100L,
-                installedAssetDigest = "sha256:installed",
+                installedAssetDigest = "sha256:a51a6c19a1ffc7416827e89adf20749d23ad42452c396cf7e627409f2896922c",
                 latestVersion = "2.0.0",
                 latestVersionCode = 200L,
-                latestAssetDigest = "sha256:latest",
+                latestAssetDigest = "sha256:5e1e2bcac305958b27077ca136f35f0abae7cf38c9af678f7d220ed0cb51d4f8",
             )
 
         assertEquals("1.0.0", app.tagForObservedBuild("2.0.0", 200L))
@@ -603,7 +603,7 @@ class InstalledAppUpdatesTest {
             app().stageInstall(
                 releaseId = 701L,
                 assetId = 702L,
-                assetDigest = "sha256:new",
+                assetDigest = "sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437",
                 startedAt = 1L,
                 pendingInstallVersionCode = 200L,
             )
@@ -612,7 +612,7 @@ class InstalledAppUpdatesTest {
         assertEquals(100L, result.installedVersionCode)
         assertEquals("/data/parked.apk", result.pendingInstallFilePath)
         assertEquals("2.0.0", result.pendingInstallVersion)
-        assertEquals("sha256:new", result.pendingInstallAssetDigest)
+        assertEquals("sha256:11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437", result.pendingInstallAssetDigest)
     }
 
     @Test
@@ -658,7 +658,7 @@ class InstalledAppUpdatesTest {
                 .copy(
                     installedReleaseId = 7001L,
                     installedAssetId = 7002L,
-                    installedAssetDigest = "sha256:x",
+                    installedAssetDigest = "sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
                 ).settleInstallFromSystem(
                     PendingInstallResolution.Reached(
                         resolvedTag = "2.0.0",
@@ -693,7 +693,7 @@ class InstalledAppUpdatesTest {
                 .copy(
                     installedReleaseId = 7001L,
                     installedAssetId = 7002L,
-                    installedAssetDigest = "sha256:x",
+                    installedAssetDigest = "sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
                 ).settleInstallFromSystem(
                     PendingInstallResolution.Reached(
                         resolvedTag = "2.0.0",
@@ -737,7 +737,7 @@ class InstalledAppUpdatesTest {
         assertEquals("testbuild-all-prs-20261201", settled.installedVersion)
         assertEquals(7_001L, settled.installedReleaseId)
         assertEquals(7_002L, settled.installedAssetId)
-        assertEquals("sha256:nightly", settled.installedAssetDigest)
+        assertEquals("sha256:2a3b62b53ddb9f167b63d22202a360811ba78df015021f704d01ee9abad4169c", settled.installedAssetDigest)
         assertFalse(settled.isUpdateAvailable)
     }
 
@@ -745,10 +745,10 @@ class InstalledAppUpdatesTest {
     fun settling_the_stored_tag_with_a_new_digest_keeps_the_flag() {
         val settled =
             settleRollingTagPark(
-                parkedRollingTagBuild(snapshotDigest = "sha256:rebuilt"),
+                parkedRollingTagBuild(snapshotDigest = "sha256:9ae832844d70dd5a06b8c70f3f4f68bbe1c907b116d378c9654b217d4a7b6b4c"),
             )
 
-        assertEquals("sha256:nightly", settled.installedAssetDigest)
+        assertEquals("sha256:2a3b62b53ddb9f167b63d22202a360811ba78df015021f704d01ee9abad4169c", settled.installedAssetDigest)
         assertTrue(settled.isUpdateAvailable)
     }
 
@@ -835,7 +835,7 @@ class InstalledAppUpdatesTest {
             app().copy(
                 installedReleaseId = 7001L,
                 installedAssetId = 7002L,
-                installedAssetDigest = "sha256:abc",
+                installedAssetDigest = "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                 installedReleasePublishedAt = "2026-08-01T00:00:00Z",
                 installedAssetName = "app-1.0.0.apk",
                 installedAssetUrl = "https://dl/app-1.0.0.apk",
@@ -898,7 +898,7 @@ class InstalledAppUpdatesTest {
             app().stageInstall(
                 releaseId = 7001L,
                 assetId = 7002L,
-                assetDigest = "sha256:aaa",
+                assetDigest = "sha256:9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0",
             )
         assertTrue(marked.isPendingInstall)
         assertEquals("/data/parked.apk", marked.pendingInstallFilePath)
@@ -934,7 +934,7 @@ class InstalledAppUpdatesTest {
                 .stageInstall(
                     releaseId = 7001L,
                     assetId = 7002L,
-                    assetDigest = "sha256:aaa",
+                    assetDigest = "sha256:9834876dcfb05cb167a5c24953eba58c4ac89b1adf57f28f2f9d09af107ee8f0",
                 ).withLatestSnapshot(
                     version = "3.0.0",
                     assetName = "a3",
@@ -1103,11 +1103,11 @@ class InstalledAppUpdatesTest {
     fun unhandedSameVersionCodeParkWithDifferentDigestReturnsKeep() {
         val unhanded =
             parkedRollingTagBuild(
-                storedDigest = "sha256:20261211",
-                snapshotDigest = "sha256:20261218",
+                storedDigest = "sha256:86a8224a64673908bb336eb52cd2cd061616c1c5fd195fbdf97ec7fca0966c37",
+                snapshotDigest = "sha256:f05cd591884778474ea9e1d6ae0493b061b749e21ec581377024c1eeaae92fff",
             ).copy(
                 pendingInstallVersion = "testbuild-all-prs-20261218",
-                pendingInstallAssetDigest = "sha256:20261218",
+                pendingInstallAssetDigest = "sha256:f05cd591884778474ea9e1d6ae0493b061b749e21ec581377024c1eeaae92fff",
                 pendingInstallStartedAt = null,
             )
         val resolution =

@@ -1,5 +1,6 @@
 package zed.rainxch.core.domain.utils
 
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import kotlin.time.Instant
 
 object VersionMath {
@@ -204,7 +205,11 @@ object VersionMath {
         storedDigest: String?,
         storedSize: Long?,
     ): Boolean {
-        if (matchedDigest != null && storedDigest != null) return matchedDigest != storedDigest
+        val matchedNormalized = ArtifactDigest.normalize(matchedDigest)
+        val storedNormalized = ArtifactDigest.normalize(storedDigest)
+        if (matchedNormalized != null && storedNormalized != null) {
+            return matchedNormalized != storedNormalized
+        }
         return releaseObjectChanged(
             matchedReleaseId = matchedReleaseId,
             matchedAssetId = matchedAssetId,
@@ -240,7 +245,11 @@ object VersionMath {
         storedDigest: String?,
         storedSize: Long?,
     ): Boolean {
-        if (matchedDigest != null && storedDigest != null) return matchedDigest != storedDigest
+        val matchedNormalized = ArtifactDigest.normalize(matchedDigest)
+        val storedNormalized = ArtifactDigest.normalize(storedDigest)
+        if (matchedNormalized != null && storedNormalized != null) {
+            return matchedNormalized != storedNormalized
+        }
         if (matchedSize != null && storedSize != null) return matchedSize != storedSize
         return false
     }

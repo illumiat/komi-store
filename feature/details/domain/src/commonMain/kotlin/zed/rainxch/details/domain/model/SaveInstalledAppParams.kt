@@ -21,4 +21,5 @@ data class SaveInstalledAppParams(
     val pendingInstallFilePath: String? = null,
     val startedAt: Long = System.currentTimeMillis(),
     val sourceHost: String? = null,
+    val downloadedFilePath: String? = pendingInstallFilePath,
 )

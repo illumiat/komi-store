@@ -117,7 +117,7 @@ class UpdateStoreTest {
             val app =
                 testApp().copy(
                     latestVersion = "1.0.0",
-                    latestAssetDigest = "sha256:old",
+                    latestAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                     skippedReleaseTag = "1.5.0",
                 )
             db.installedAppDao.insertApp(app)
@@ -132,7 +132,7 @@ class UpdateStoreTest {
 
             val row = assertNotNull(db.installedAppDao.getAppByPackage(app.packageName))
             assertEquals("1.0.0", row.latestVersion)
-            assertEquals("sha256:old", row.latestAssetDigest)
+            assertEquals("sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4", row.latestAssetDigest)
             assertEquals("1.5.0", row.skippedReleaseTag)
             assertEquals(1L, db.updateFenceDao.revisionOf(app.packageName))
             assertEquals(outcome, UpdateCheckMetadataCodec.decode(assertNotNull(row.updateCheckMetadataJson)))
@@ -173,7 +173,7 @@ class UpdateStoreTest {
                 testApp().copy(
                     installedReleaseId = 150L,
                     installedAssetId = 1500L,
-                    installedAssetDigest = "sha256:old",
+                    installedAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                     installedReleasePublishedAt = "2026-09-01T00:00:00Z",
                 )
             db.installedAppDao.insertApp(app)
@@ -182,7 +182,7 @@ class UpdateStoreTest {
                     match = provenReleaseMatch(),
                     verdict = updateAvailableVerdict(),
                     outcome = updateAvailableResult(),
-                    provenDigest = "sha256:aaaa",
+                    provenDigest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
                 )
             val snapshot = assertNotNull(store.snapshot(app.packageName))
 
@@ -192,7 +192,7 @@ class UpdateStoreTest {
             assertEquals("2.0.0", rebound.installedVersion)
             assertEquals(200L, rebound.installedReleaseId)
             assertEquals(2000L, rebound.installedAssetId)
-            assertEquals("sha256:aaaa", rebound.installedAssetDigest)
+            assertEquals("sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4", rebound.installedAssetDigest)
             assertEquals("2026-10-01T00:00:00Z", rebound.installedReleasePublishedAt)
             assertTrue(assertNotNull(rebound.boundAt) > 0L)
             assertEquals(1L, db.updateFenceDao.revisionOf(app.packageName))
@@ -202,7 +202,7 @@ class UpdateStoreTest {
                 testApp(packageName = "com.example.lost").copy(
                     installedReleaseId = 150L,
                     installedAssetId = 1500L,
-                    installedAssetDigest = "sha256:old",
+                    installedAssetDigest = "sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4",
                     installedReleasePublishedAt = "2026-09-01T00:00:00Z",
                 )
             db.installedAppDao.insertApp(loser)
@@ -215,7 +215,7 @@ class UpdateStoreTest {
             assertEquals("1.0.0", untouched.installedVersion)
             assertEquals(150L, untouched.installedReleaseId)
             assertEquals(1500L, untouched.installedAssetId)
-            assertEquals("sha256:old", untouched.installedAssetDigest)
+            assertEquals("sha256:cba06b5736faf67e54b07b561eae94395e774c517a7d910a54369e1263ccfbd4", untouched.installedAssetDigest)
             assertEquals("2026-09-01T00:00:00Z", untouched.installedReleasePublishedAt)
             assertNull(untouched.boundAt)
             assertNull(untouched.latestVersion)
@@ -382,7 +382,14 @@ class UpdateStoreTest {
                 id = 200L,
                 tag = "2.0.0",
                 publishedAt = "2026-10-01T00:00:00Z",
-                assets = listOf(testAsset(id = 2000L, tag = "2.0.0", digest = "sha256:aaaa")),
+                assets =
+                    listOf(
+                        testAsset(
+                            id = 2000L,
+                            tag = "2.0.0",
+                            digest = "sha256:61be55a8e2f6b4e172338bddf184d6dbee29c98853e0a0485ecee7f27b9af0b4",
+                        ),
+                    ),
             )
         return ReleaseMatch(release, release.assets.single())
     }

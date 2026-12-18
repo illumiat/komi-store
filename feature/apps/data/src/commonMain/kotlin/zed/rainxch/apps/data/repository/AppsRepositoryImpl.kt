@@ -433,6 +433,8 @@ class AppsRepositoryImpl(
                 repoInfo.latestReleaseTag ?: deviceApp.versionName ?: "unknown"
             }
 
+        val systemLastUpdateTime = packageMonitor.safeLastUpdateTime(deviceApp.packageName)
+
         val installedApp =
             InstalledApp(
                 packageName = deviceApp.packageName,
@@ -464,6 +466,7 @@ class AppsRepositoryImpl(
                 installedVersionName = deviceApp.versionName,
                 installedVersionCode = deviceApp.versionCode,
                 signingFingerprint = deviceApp.signingFingerprint,
+                boundAt = systemLastUpdateTime,
                 includePreReleases = globalPreRelease,
                 assetFilterRegex = normalizedFilter,
                 fallbackToOlderReleases = fallbackToOlderReleases,
@@ -823,6 +826,16 @@ class AppsRepositoryImpl(
         const val DIRECT_RELEASES_TIMEOUT_MS = 20_000L
     }
 }
+
+@Suppress("TooGenericExceptionCaught")
+private suspend fun PackageMonitor.safeLastUpdateTime(packageName: String): Long? =
+    try {
+        getInstalledPackageInfo(packageName)?.lastUpdateTime
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
 private fun HttpStatusException.toRateLimitExceptionOrNull(): RateLimitException? {
     if (!isRateLimitedResponse) return null
