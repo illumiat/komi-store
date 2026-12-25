@@ -31,13 +31,14 @@ private fun zed.rainxch.repopages.presentation.code.CodeControlHeader(mode: zed.
     - onCompareHeadChange: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.repopages.presentation.code.CollabHeaderBar(subTab: zed.rainxch.repopages.presentation.code.CollabSubTab, filter: zed.rainxch.repopages.domain.model.IssueState, openIssuesCount: kotlin.Int?, onSelectSubTab: kotlin.Function1<zed.rainxch.repopages.presentation.code.CollabSubTab, kotlin.Unit>, onSelectFilter: kotlin.Function1<zed.rainxch.repopages.domain.model.IssueState, kotlin.Unit>, onNewIssueClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.repopages.presentation.code.CollabHeaderBar(subTab: zed.rainxch.repopages.presentation.code.CollabSubTab, filter: zed.rainxch.repopages.domain.model.IssueState, exactCounts: zed.rainxch.repopages.domain.model.RepoCollaborationCounts?, fallbackOpenIssuesCount: kotlin.Int?, onSelectSubTab: kotlin.Function1<zed.rainxch.repopages.presentation.code.CollabSubTab, kotlin.Unit>, onSelectFilter: kotlin.Function1<zed.rainxch.repopages.domain.model.IssueState, kotlin.Unit>, onNewIssueClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - subTab: STABLE (class with no mutable properties)
     - filter: STABLE (class with no mutable properties)
-    - openIssuesCount: STABLE (class with no mutable properties)
+    - exactCounts: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - fallbackOpenIssuesCount: STABLE (class with no mutable properties)
     - onSelectSubTab: STABLE (function type)
     - onSelectFilter: STABLE (function type)
     - onNewIssueClick: STABLE (function type)

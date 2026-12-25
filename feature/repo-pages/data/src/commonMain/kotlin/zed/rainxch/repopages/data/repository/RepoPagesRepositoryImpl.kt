@@ -62,6 +62,7 @@ import zed.rainxch.repopages.domain.model.IssueComment
 import zed.rainxch.repopages.domain.model.IssueState
 import zed.rainxch.repopages.domain.model.IssuesPage
 import zed.rainxch.repopages.domain.model.ReactionKind
+import zed.rainxch.repopages.domain.model.RepoCollaborationCounts
 import zed.rainxch.repopages.domain.model.RepoCompareResult
 import zed.rainxch.repopages.domain.model.RepoFileContent
 import zed.rainxch.repopages.domain.model.RepoIssueDetail
@@ -107,6 +108,7 @@ class RepoPagesRepositoryImpl(
             networkRunner = networkRunner,
             gateway = gateway,
         )
+    private val openCountsFetcher = RepoOpenCountsFetcher({ httpClient }, forgejoClientRegistry, networkRunner, gateway)
 
     private suspend fun <T> hostHttp(
         sourceHost: String?,
@@ -441,6 +443,14 @@ class RepoPagesRepositoryImpl(
             }
         }
 
+    override suspend fun getOpenCollaborationCounts(
+        owner: String,
+        repo: String,
+        knownOpenIssuesCount: Int?,
+        sourceHost: String?,
+    ): Result<RepoCollaborationCounts> =
+        withContext(Dispatchers.IO) { openCountsFetcher.fetchOpenCounts(owner, repo, knownOpenIssuesCount, sourceHost) }
+
     override suspend fun listRefs(
         owner: String,
         repo: String,
@@ -761,7 +771,7 @@ private suspend fun decodeGithubRepoMeta(response: HttpResponse): Pair<Long, Rep
     }
 }
 
-private fun HttpStatusException.toRateLimitExceptionOrNull(): RateLimitException? {
+internal fun HttpStatusException.toRateLimitExceptionOrNull(): RateLimitException? {
     if (!isRateLimitedResponse) return null
     return RateLimitException(
         rateLimitInfo =

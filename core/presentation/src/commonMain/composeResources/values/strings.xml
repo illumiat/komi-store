@@ -1792,8 +1792,9 @@
     <string name="profile_about_feedback_title">About &amp; feedback</string>
     <string name="profile_about_feedback_subtitle">What's new, open-source licenses &amp; feedback</string>
     <string name="repo_pages_tab_issues">Issues</string>
-    <string name="repo_pages_tab_issues_count">Issues (%1$d)</string>
+    <string name="repo_pages_tab_issues_count">Issues (%1$s)</string>
     <string name="repo_pages_tab_pulls">PRs</string>
+    <string name="repo_pages_tab_pulls_count">PRs (%1$s)</string>
     <string name="repo_pages_tab_security">Security</string>
     <string name="repo_pages_state_open">Open</string>
     <string name="repo_pages_state_merged">Merged</string>

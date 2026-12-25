@@ -49,6 +49,7 @@ import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.rememberSceneResidencyContext
 import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
+import zed.rainxch.core.presentation.utils.formatCompactCount
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issues_empty_closed
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issues_empty_open
@@ -64,8 +65,10 @@ import zed.rainxch.githubstore.core.presentation.res.repo_pages_security_policy_
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_tab_issues
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_tab_issues_count
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_tab_pulls
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_tab_pulls_count
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_tab_security
 import zed.rainxch.repopages.domain.model.IssueState
+import zed.rainxch.repopages.domain.model.RepoCollaborationCounts
 import zed.rainxch.repopages.domain.model.RepoIssue
 import zed.rainxch.repopages.domain.model.RepoPullRequest
 import zed.rainxch.repopages.domain.model.SecurityOverview
@@ -82,6 +85,11 @@ import zed.rainxch.repopages.presentation.components.SegmentedCollabTile
 
 private val ISSUES_SLOT_MAX_WIDTH = 880.dp
 private const val PULLS_PER_PAGE = 30
+
+private fun isForgejoSourceHost(sourceHost: String?): Boolean {
+    val trimmed = sourceHost?.trim().orEmpty()
+    return trimmed.isNotEmpty() && !trimmed.equals("github.com", ignoreCase = true)
+}
 
 private enum class CollabSubTab {
     ISSUES,
@@ -133,7 +141,26 @@ fun RepoIssuesAndPullsPane(
     var newIssueTitle by remember { mutableStateOf("") }
     var newIssueBody by remember { mutableStateOf("") }
     var isCreatingIssue by remember { mutableStateOf(false) }
-    var reloadNonce by remember { mutableIntStateOf(0) }
+    var reloadNonce by remember(owner, repo, sourceHost) { mutableIntStateOf(0) }
+    var exactCounts by remember(owner, repo, sourceHost) { mutableStateOf<RepoCollaborationCounts?>(null) }
+    var countsFetchFailed by remember(owner, repo, sourceHost) { mutableStateOf(false) }
+
+    LaunchedEffect(owner, repo, sourceHost, reloadNonce, residencyContext) {
+        val knownCount = if (reloadNonce == 0) openIssuesCount else null
+        withContext(residencyContext) {
+            repository.getOpenCollaborationCounts(
+                owner = owner,
+                repo = repo,
+                knownOpenIssuesCount = knownCount,
+                sourceHost = sourceHost,
+            )
+        }.onSuccess { counts ->
+            exactCounts = counts
+            countsFetchFailed = false
+        }.onFailure {
+            countsFetchFailed = true
+        }
+    }
 
     LaunchedEffect(owner, repo, sourceHost, subTab, filter, reloadNonce, residencyContext) {
         when (subTab) {
@@ -236,10 +263,13 @@ fun RepoIssuesAndPullsPane(
 
     Column(modifier = modifier.fillMaxSize()) {
         KomiStageRail(maxWidth = ISSUES_SLOT_MAX_WIDTH, horizontalPadding = 16.dp) {
+            val fallbackOpenIssues =
+                if (countsFetchFailed && isForgejoSourceHost(sourceHost)) openIssuesCount else null
             CollabHeaderBar(
                 subTab = subTab,
                 filter = filter,
-                openIssuesCount = openIssuesCount,
+                exactCounts = exactCounts,
+                fallbackOpenIssuesCount = fallbackOpenIssues,
                 onSelectSubTab = { subTab = it },
                 onSelectFilter = { filter = it },
                 onNewIssueClick = { showNewIssueSheet = true },
@@ -332,20 +362,40 @@ fun RepoIssuesAndPullsPane(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun CollabHeaderBar(
     subTab: CollabSubTab,
     filter: IssueState,
-    openIssuesCount: Int?,
+    exactCounts: RepoCollaborationCounts?,
+    fallbackOpenIssuesCount: Int?,
     onSelectSubTab: (CollabSubTab) -> Unit,
     onSelectFilter: (IssueState) -> Unit,
     onNewIssueClick: () -> Unit,
 ) {
+    val showOpenCounts = filter == IssueState.OPEN
     val issuesLabel =
-        if (openIssuesCount != null && openIssuesCount > 0) {
-            stringResource(Res.string.repo_pages_tab_issues_count, openIssuesCount)
+        when {
+            showOpenCounts && exactCounts != null -> {
+                stringResource(Res.string.repo_pages_tab_issues_count, formatCompactCount(exactCounts.openIssues))
+            }
+
+            showOpenCounts && fallbackOpenIssuesCount != null -> {
+                stringResource(
+                    Res.string.repo_pages_tab_issues_count,
+                    formatCompactCount(fallbackOpenIssuesCount.coerceAtLeast(0)),
+                )
+            }
+
+            else -> {
+                stringResource(Res.string.repo_pages_tab_issues)
+            }
+        }
+    val pullsLabel =
+        if (showOpenCounts && exactCounts != null) {
+            stringResource(Res.string.repo_pages_tab_pulls_count, formatCompactCount(exactCounts.openPullRequests))
         } else {
-            stringResource(Res.string.repo_pages_tab_issues)
+            stringResource(Res.string.repo_pages_tab_pulls)
         }
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp),
@@ -363,7 +413,7 @@ private fun CollabHeaderBar(
                 items =
                     persistentListOf(
                         KomiSegmentedItem(value = CollabSubTab.ISSUES, title = issuesLabel),
-                        KomiSegmentedItem(value = CollabSubTab.PULLS, title = stringResource(Res.string.repo_pages_tab_pulls)),
+                        KomiSegmentedItem(value = CollabSubTab.PULLS, title = pullsLabel),
                         KomiSegmentedItem(value = CollabSubTab.SECURITY, title = stringResource(Res.string.repo_pages_tab_security)),
                     ),
                 modifier = Modifier.weight(1f),
