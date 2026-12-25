@@ -5,7 +5,23 @@
 //   ./gradlew :presentation:stabilityDump
 
 @Composable
-public fun zed.rainxch.profile.presentation.ProfileRoot(onNavigateToDevProfile: kotlin.Function1<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, onNavigateToStarredRepos: kotlin.Function0<kotlin.Unit>, onNavigateToFavouriteRepos: kotlin.Function0<kotlin.Unit>, onNavigateToRecentlyViewed: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>, onNavigateToAnnouncements: kotlin.Function0<kotlin.Unit>, onNavigateToTweaks: kotlin.Function0<kotlin.Unit>, onNavigateToAbout: kotlin.Function0<kotlin.Unit>, hasUnreadAnnouncements: kotlin.Boolean, viewModel: zed.rainxch.profile.presentation.ProfileViewModel): kotlin.Unit
+private fun zed.rainxch.profile.presentation.ProfileDialogs(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, onNavigateToHostTokens: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>, onNavigateToAbout: kotlin.Function0<kotlin.Unit>, onNavigateToLicenses: kotlin.Function0<kotlin.Unit>, onNavigateToFeedback: kotlin.Function0<kotlin.Unit>, onNavigateToRepository: kotlin.Function3<@[ParameterName(name = \, onNavigateToDevProfile: kotlin.Function1<@[ParameterName(name = \): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onAction: STABLE (function type)
+    - onNavigateToAuthentication: STABLE (function type)
+    - onNavigateToHostTokens: STABLE (function type)
+    - onNavigateToWhatsNew: STABLE (function type)
+    - onNavigateToAbout: STABLE (function type)
+    - onNavigateToLicenses: STABLE (function type)
+    - onNavigateToFeedback: STABLE (function type)
+    - onNavigateToRepository: STABLE (function type)
+    - onNavigateToDevProfile: STABLE (function type)
+
+@Composable
+public fun zed.rainxch.profile.presentation.ProfileRoot(onNavigateToDevProfile: kotlin.Function1<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, onNavigateToStarredRepos: kotlin.Function0<kotlin.Unit>, onNavigateToFavouriteRepos: kotlin.Function0<kotlin.Unit>, onNavigateToRecentlyViewed: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>, onNavigateToAnnouncements: kotlin.Function0<kotlin.Unit>, onNavigateToTweaks: kotlin.Function0<kotlin.Unit>, onNavigateToAbout: kotlin.Function0<kotlin.Unit>, hasUnreadAnnouncements: kotlin.Boolean, onNavigateToHostTokens: kotlin.Function0<kotlin.Unit>, onNavigateToInbox: kotlin.Function0<kotlin.Unit>, onNavigateToRepository: kotlin.Function3<@[ParameterName(name = \, onNavigateToLicenses: kotlin.Function0<kotlin.Unit>, onNavigateToFeedback: kotlin.Function0<kotlin.Unit>, unreadInboxCount: kotlin.Int, workspaceContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction1<zed.rainxch.profile.presentation.ProfileWorkspaceSection, kotlin.Unit>?, viewModel: zed.rainxch.profile.presentation.ProfileViewModel): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -19,10 +35,17 @@ public fun zed.rainxch.profile.presentation.ProfileRoot(onNavigateToDevProfile: 
     - onNavigateToTweaks: STABLE (function type)
     - onNavigateToAbout: STABLE (function type)
     - hasUnreadAnnouncements: STABLE (primitive type)
+    - onNavigateToHostTokens: STABLE (function type)
+    - onNavigateToInbox: STABLE (function type)
+    - onNavigateToRepository: STABLE (function type)
+    - onNavigateToLicenses: STABLE (function type)
+    - onNavigateToFeedback: STABLE (function type)
+    - unreadInboxCount: STABLE (primitive type)
+    - workspaceContent: STABLE (composable function type)
     - viewModel: UNSTABLE (has mutable properties or unstable members)
 
 @Composable
-public fun zed.rainxch.profile.presentation.ProfileScreen(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, hasUnreadAnnouncements: kotlin.Boolean): kotlin.Unit
+public fun zed.rainxch.profile.presentation.ProfileScreen(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, hasUnreadAnnouncements: kotlin.Boolean, unreadInboxCount: kotlin.Int, workspaceContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction1<zed.rainxch.profile.presentation.ProfileWorkspaceSection, kotlin.Unit>?, onNavigateToInbox: kotlin.Function0<kotlin.Unit>, onNavigateToStarredRepos: kotlin.Function0<kotlin.Unit>, onNavigateToFavouriteRepos: kotlin.Function0<kotlin.Unit>, onNavigateToRecentlyViewed: kotlin.Function0<kotlin.Unit>, onNavigateToAnnouncements: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -30,6 +53,14 @@ public fun zed.rainxch.profile.presentation.ProfileScreen(state: zed.rainxch.pro
     - onAction: STABLE (function type)
     - toastState: STABLE (marked @Stable or @Immutable)
     - hasUnreadAnnouncements: STABLE (primitive type)
+    - unreadInboxCount: STABLE (primitive type)
+    - workspaceContent: STABLE (composable function type)
+    - onNavigateToInbox: STABLE (function type)
+    - onNavigateToStarredRepos: STABLE (function type)
+    - onNavigateToFavouriteRepos: STABLE (function type)
+    - onNavigateToRecentlyViewed: STABLE (function type)
+    - onNavigateToAnnouncements: STABLE (function type)
+    - onNavigateToWhatsNew: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.profile.presentation.announcements.ActionRow(announcement: zed.rainxch.core.domain.model.announcement.Announcement, isAcknowledged: kotlin.Boolean, onCtaClick: kotlin.Function0<kotlin.Unit>, onDismissClick: kotlin.Function0<kotlin.Unit>, onAcknowledgeClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
@@ -120,6 +151,21 @@ private fun zed.rainxch.profile.presentation.announcements.severityAccent(severi
     - severity: STABLE (class with no mutable properties)
 
 @Composable
+internal fun zed.rainxch.profile.presentation.components.AboutAndFeedbackSheet(onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onAction: STABLE (function type)
+
+@Composable
+internal fun zed.rainxch.profile.presentation.components.AccountCredentialsSheet(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onAction: STABLE (function type)
+
+@Composable
 private fun zed.rainxch.profile.presentation.components.HeroIdentityCard(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -151,14 +197,14 @@ private fun zed.rainxch.profile.presentation.components.MetricDivider(): kotlin.
   params:
 
 @Composable
-private fun zed.rainxch.profile.presentation.components.MetricsStrip(repos: kotlin.Int?, followers: kotlin.Int?, following: kotlin.Int?, onReposClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.profile.presentation.components.MetricsStrip(repos: kotlin.Int?, followers: kotlin.Int?, following: kotlin.Int?, onMetricClick: kotlin.Function1<zed.rainxch.profile.presentation.ProfileSocialTab, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - repos: STABLE (class with no mutable properties)
     - followers: STABLE (class with no mutable properties)
     - following: STABLE (class with no mutable properties)
-    - onReposClick: STABLE (function type)
+    - onMetricClick: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.profile.presentation.components.PlaceholderLine(widthFraction: kotlin.Float, height: androidx.compose.ui.unit.Dp): kotlin.Unit
@@ -181,6 +227,27 @@ private fun zed.rainxch.profile.presentation.components.SignedOutContent(onActio
   skippable: true
   restartable: true
   params:
+    - onAction: STABLE (function type)
+
+@Composable
+internal fun zed.rainxch.profile.presentation.components.SocialListSheet(state: zed.rainxch.profile.presentation.ProfileState, tab: zed.rainxch.profile.presentation.ProfileSocialTab, onDismiss: kotlin.Function0<kotlin.Unit>, onRepoClick: kotlin.Function3<@[ParameterName(name = \, onUserClick: kotlin.Function1<@[ParameterName(name = \): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - tab: STABLE (class with no mutable properties)
+    - onDismiss: STABLE (function type)
+    - onRepoClick: STABLE (function type)
+    - onUserClick: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.profile.presentation.components.buildLibraryItems(state: zed.rainxch.profile.presentation.ProfileState, unreadInboxCount: kotlin.Int, isTwoPane: kotlin.Boolean, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.lists.KomiListItem>
+  skippable: false
+  restartable: false
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - unreadInboxCount: STABLE (primitive type)
+    - isTwoPane: STABLE (primitive type)
     - onAction: STABLE (function type)
 
 @Composable

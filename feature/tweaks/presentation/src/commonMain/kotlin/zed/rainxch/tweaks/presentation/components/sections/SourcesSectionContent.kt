@@ -33,7 +33,7 @@ fun SourcesSectionContent(
     SettingsGroup(modifier = modifier) {
         SettingsDrillRow(
             title = stringResource(Res.string.tweaks_sources_github_mirror_title),
-            subtitle = stringResource(Res.string.tweaks_sources_mirror_default),
+            subtitle = state.activeMirrorSummary.ifBlank { stringResource(Res.string.tweaks_sources_mirror_default) },
             onClick = onNavigateToMirrorPicker,
         )
         SettingsDrillRow(

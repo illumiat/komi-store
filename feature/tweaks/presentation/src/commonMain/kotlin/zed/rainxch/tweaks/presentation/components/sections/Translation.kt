@@ -86,7 +86,6 @@ fun translationSectionContent(
         SettingsRow(
             title = stringResource(Res.string.translation_auto_title),
             subtitle = stringResource(Res.string.translation_auto_subtitle),
-            last = !state.autoTranslateEnabled,
             trailing = {
                 KomiSwitch(
                     checked = state.autoTranslateEnabled,
@@ -95,7 +94,7 @@ fun translationSectionContent(
             },
         )
         if (state.autoTranslateEnabled) {
-            Column(modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 15.dp)) {
+            Column(modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
                 KomiText(
                     text = stringResource(Res.string.translation_auto_target_label),
                     role = KomiTextRole.Caption,
@@ -107,7 +106,30 @@ fun translationSectionContent(
                     onAction = onAction,
                 )
             }
+            SettingsRow(
+                title = "自动翻译列表卡片简介",
+                subtitle = "滚动停稳后批量翻译发现页与搜索页的 2 行仓库简介",
+                trailing = {
+                    KomiSwitch(
+                        checked = state.autoTranslateRepoCards,
+                        onCheckedChange = { onAction(TweaksAction.OnAutoTranslateRepoCardsToggled(it)) },
+                    )
+                },
+            )
         }
+        SettingsRow(
+            title = "清空本地翻译缓存",
+            subtitle = "删除数据库与内存中的已缓存译文",
+            last = true,
+            trailing = {
+                KomiButton(
+                    onClick = { onAction(TweaksAction.OnClearTranslationCache) },
+                    label = "清空",
+                    variant = KomiButtonVariant.Outline,
+                    size = KomiButtonSize.Sm,
+                )
+            },
+        )
     }
 }
 

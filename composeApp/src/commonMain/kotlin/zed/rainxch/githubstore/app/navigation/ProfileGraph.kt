@@ -1,6 +1,7 @@
 package zed.rainxch.githubstore.app.navigation
 
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -15,6 +16,7 @@ import zed.rainxch.core.presentation.locals.LocalAnimatedVisibilityScope
 import zed.rainxch.core.presentation.locals.LocalSharedTransitionScope
 import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.profile.presentation.ProfileRoot
+import zed.rainxch.tweaks.presentation.utils.TweaksDeepLinkBus
 
 fun NavGraphBuilder.profileGraph(
     navController: NavHostController,
@@ -32,41 +34,45 @@ fun NavGraphBuilder.profileGraph(
                 LocalAnimatedVisibilityScope provides this@composable,
                 LocalTabCardSlot provides tabCard?.slot(tabIdOf(GithubStoreGraph.ProfileGraph.ProfileScreen)),
             ) {
-                ProfileRoot(
-                    onNavigateToAuthentication = {
-                        navController.navigate(GithubStoreGraph.AuthenticationScreen)
-                    },
-                    onNavigateToStarredRepos = {
-                        navController.navigate(GithubStoreGraph.StarredReposScreen)
-                    },
-                    onNavigateToFavouriteRepos = {
-                        navController.navigate(GithubStoreGraph.FavouritesScreen)
-                    },
-                    onNavigateToRecentlyViewed = {
-                        navController.navigate(GithubStoreGraph.RecentlyViewedScreen)
-                    },
-                    onNavigateToDevProfile = { username ->
-                        navController.navigate(
-                            GithubStoreGraph.DeveloperProfileScreen(
-                                username,
-                            ),
-                        )
-                    },
-                    onNavigateToWhatsNew = {
-                        navController.navigate(GithubStoreGraph.WhatsNewHistoryScreen)
-                    },
-                    onNavigateToAnnouncements = {
-                        navController.navigate(GithubStoreGraph.AnnouncementsScreen)
-                    },
-                    onNavigateToTweaks = {
-                        navController.navigate(GithubStoreGraph.TweaksScreen)
-                    },
-                    onNavigateToAbout = {
-                        navController.navigate(GithubStoreGraph.AboutScreen)
-                    },
+                ProfileRouteContent(
+                    navController = navController,
                     hasUnreadAnnouncements = unreadCount > 0,
                 )
             }
         }
     }
+}
+
+@Composable
+private fun ProfileRouteContent(
+    navController: NavHostController,
+    hasUnreadAnnouncements: Boolean,
+) {
+    ProfileRoot(
+        onNavigateToAuthentication = { navController.navigate(GithubStoreGraph.AuthenticationScreen) },
+        onNavigateToStarredRepos = { navController.navigate(GithubStoreGraph.StarredReposScreen) },
+        onNavigateToFavouriteRepos = { navController.navigate(GithubStoreGraph.FavouritesScreen) },
+        onNavigateToRecentlyViewed = { navController.navigate(GithubStoreGraph.RecentlyViewedScreen) },
+        onNavigateToDevProfile = { username -> navController.navigate(GithubStoreGraph.DeveloperProfileScreen(username)) },
+        onNavigateToWhatsNew = { navController.navigate(GithubStoreGraph.WhatsNewHistoryScreen) },
+        onNavigateToAnnouncements = { navController.navigate(GithubStoreGraph.AnnouncementsScreen) },
+        onNavigateToTweaks = { navController.navigate(GithubStoreGraph.TweaksScreen) },
+        onNavigateToAbout = { navController.navigate(GithubStoreGraph.AboutScreen) },
+        onNavigateToHostTokens = { navController.navigate(GithubStoreGraph.HostTokensScreen) },
+        onNavigateToLicenses = { navController.navigate(GithubStoreGraph.LicensesScreen) },
+        onNavigateToFeedback = {
+            TweaksDeepLinkBus.requestOpenFeedback()
+            navController.navigate(GithubStoreGraph.TweaksScreen)
+        },
+        onNavigateToRepository = { owner, repo, sourceHost ->
+            navController.navigate(
+                GithubStoreGraph.DetailsScreen(
+                    owner = owner,
+                    repo = repo,
+                    sourceHost = sourceHost,
+                ),
+            )
+        },
+        hasUnreadAnnouncements = hasUnreadAnnouncements,
+    )
 }

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.isDesktop
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
@@ -194,7 +195,6 @@ fun appearanceSectionContent(
             SettingsRow(
                 title = stringResource(Res.string.content_width_title),
                 subtitle = stringResource(Res.string.content_width_description),
-                last = true,
                 trailing = {
                     KomiSegmented(
                         selected = state.contentWidth,
@@ -205,5 +205,25 @@ fun appearanceSectionContent(
                 },
             )
         }
+
+        SettingsRow(
+            title = "动画与动效强度",
+            subtitle = "调整页面过渡、弹性反馈与进度动效档位",
+            last = true,
+            trailing = {
+                KomiSegmented(
+                    selected = state.motionPreference,
+                    onSelect = { onAction(TweaksAction.OnMotionPreferenceSelected(it)) },
+                    size = KomiIconButtonSize.Sm,
+                    items =
+                        persistentListOf(
+                            KomiSegmentedItem(value = AppMotionPreference.SYSTEM, title = "系统"),
+                            KomiSegmentedItem(value = AppMotionPreference.FULL, title = "标准"),
+                            KomiSegmentedItem(value = AppMotionPreference.SUBTLE, title = "克制"),
+                            KomiSegmentedItem(value = AppMotionPreference.OFF, title = "关闭"),
+                        ),
+                )
+            },
+        )
     }
 }

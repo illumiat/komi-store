@@ -116,6 +116,7 @@ import zed.rainxch.search.presentation.SearchViewModel
 import zed.rainxch.starred.presentation.StarredReposRoot
 import zed.rainxch.starred.presentation.StarredReposViewModel
 import zed.rainxch.tweaks.presentation.TweaksRoot
+import zed.rainxch.tweaks.presentation.diagnostics.DiagnosticsRoot
 import zed.rainxch.tweaks.presentation.appinfo.AppInfoRoot
 import zed.rainxch.tweaks.presentation.hidden.HiddenRepositoriesRoot
 import zed.rainxch.tweaks.presentation.hosttokens.HostTokensRoot
@@ -943,7 +944,19 @@ private fun AppNavHost(
                             unfoldTabCard()
                             navController.navigate(GithubStoreGraph.HiddenRepositoriesScreen) { launchSingleTop = true }
                         },
+                        onNavigateToDiagnostics = {
+                            unfoldTabCard()
+                            navController.navigate(GithubStoreGraph.DiagnosticsScreen) { launchSingleTop = true }
+                        },
                     )
+                }
+            }
+        }
+
+        composable<GithubStoreGraph.DiagnosticsScreen> {
+            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                KomiPredictiveBackFrame {
+                    DiagnosticsRoot(onNavigateBack = { navController.popBackStack() })
                 }
             }
         }

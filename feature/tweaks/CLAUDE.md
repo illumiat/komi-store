@@ -34,7 +34,7 @@ Android: one scrolling column of Look & feel, Connectivity, Installs & updates, 
 
 ## Navigation
 
-`TweaksScreen`, `SkippedUpdatesScreen`, `HiddenRepositoriesScreen`, `HostTokensScreen`, `MirrorPickerScreen`, `AboutScreen` (opened from Profile and the desktop menu), `LicensesScreen` (from About).
+`TweaksScreen`, `DiagnosticsScreen`, `SkippedUpdatesScreen`, `HiddenRepositoriesScreen`, `HostTokensScreen`, `MirrorPickerScreen`, `AboutScreen` (opened from Profile and the desktop menu), `LicensesScreen` (from About).
 
 ## Notes
 

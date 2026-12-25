@@ -1,6 +1,7 @@
 package zed.rainxch.tweaks.presentation
 
 import zed.rainxch.core.domain.model.appearance.AccentId
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
@@ -358,4 +359,34 @@ sealed interface TweaksAction {
     data object OnClearArchiveDestination : TweaksAction
 
     data object OnExportCompletedDownloads : TweaksAction
+
+    data class OnSearchQueryChanged(
+        val query: String,
+    ) : TweaksAction
+
+    data class OnMobileSectionSelected(
+        val section: DesktopSection?,
+    ) : TweaksAction
+
+    data class OnMotionPreferenceSelected(
+        val preference: AppMotionPreference,
+    ) : TweaksAction
+
+    data class OnAutoTranslateRepoCardsToggled(
+        val enabled: Boolean,
+    ) : TweaksAction
+
+    data object OnClearTranslationCache : TweaksAction
+
+    data object OnAdvancedNetworkToggle : TweaksAction
+
+    data class OnInstallerPickerOpenChanged(
+        val open: Boolean,
+    ) : TweaksAction
+
+    data class OnAttributionPickerOpenChanged(
+        val open: Boolean,
+    ) : TweaksAction
+
+    data object OnDiagnosticsClick : TweaksAction
 }

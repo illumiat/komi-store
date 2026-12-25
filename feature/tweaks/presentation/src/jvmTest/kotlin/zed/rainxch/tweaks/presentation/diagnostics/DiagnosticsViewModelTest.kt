@@ -89,6 +89,35 @@ class DiagnosticsViewModelTest {
             assertEquals(emptyList(), viewModel.state.value.records)
         }
 
+    @Test
+    fun component_and_operation_id_filters_and_verbose_capture_window_work() =
+        runBlocking {
+            val management = FakeManagement()
+            val repo = FakeTweaksRepository(setOf(DiagnosticSeverity.WARN, DiagnosticSeverity.ERROR), 4L)
+            var now = 1_000_000L
+            val viewModel = DiagnosticsViewModel(management, NoopShareManager, repo.api, clockEpochMs = { now })
+            await { management.queries.get() > 0 }
+
+            viewModel.onSelectComponent("update")
+            await { management.lastQueryFilter?.component == "update" }
+            assertEquals("update", viewModel.state.value.selectedComponent)
+
+            viewModel.onOperationIdFilterChanged(" op-42 ")
+            await { management.lastQueryFilter?.operationId == "op-42" }
+            assertEquals("op-42", viewModel.state.value.operationIdFilter)
+
+            viewModel.onEnableVerboseCapture(15)
+            await { repo.savedVerboseUntil == 1_000_000L + 15L * 60_000L }
+            assertEquals(DiagnosticSeverity.DEBUG, management.status.value.captureThreshold)
+            assertEquals(1_000_000L + 15L * 60_000L, viewModel.state.value.verboseCaptureUntilEpochMs)
+
+            viewModel.onDisableVerboseCapture()
+            await {
+                viewModel.state.value.verboseCaptureUntilEpochMs == null &&
+                    management.status.value.captureThreshold == DiagnosticSeverity.WARN
+            }
+        }
+
     private suspend fun await(condition: () -> Boolean) {
         withTimeout(3_000) {
             while (!condition()) delay(5)
@@ -118,11 +147,14 @@ class DiagnosticsViewModelTest {
 
         @Volatile var lastExportFilter: DiagnosticFilter? = null
 
+        @Volatile var lastQueryFilter: DiagnosticFilter? = null
+
         override suspend fun query(
             filter: DiagnosticFilter,
             cursor: String?,
             limit: Int,
         ): DiagnosticPage {
+            lastQueryFilter = filter
             queries.incrementAndGet()
             return DiagnosticPage(emptyList(), nextCursor = null, hasMore = false)
         }
@@ -177,6 +209,8 @@ class DiagnosticsViewModelTest {
 
         @Volatile var savedCapacity: Long? = null
 
+        @Volatile var savedVerboseUntil: Long? = null
+
         @Suppress("UNCHECKED_CAST")
         val api: TweaksRepository =
             Proxy.newProxyInstance(
@@ -197,6 +231,7 @@ class DiagnosticsViewModelTest {
                     }
 
                     "setDiagnosticVerboseUntilEpochMs" -> {
+                        savedVerboseUntil = args[0] as Long?
                         verboseUntilFlow.value = args[0] as Long?
                         Unit
                     }

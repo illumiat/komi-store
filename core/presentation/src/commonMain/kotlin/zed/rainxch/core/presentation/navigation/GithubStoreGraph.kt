@@ -43,6 +43,9 @@ sealed interface GithubStoreGraph {
     data object TweaksScreen : GithubStoreGraph
 
     @Serializable
+    data object DiagnosticsScreen : GithubStoreGraph
+
+    @Serializable
     data object AboutScreen : GithubStoreGraph
 
     @Serializable

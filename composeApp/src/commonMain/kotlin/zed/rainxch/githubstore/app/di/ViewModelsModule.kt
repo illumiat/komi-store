@@ -45,7 +45,13 @@ val viewModelsModule =
     module {
         viewModelOf(::AppsViewModel)
         viewModelOf(::ExternalImportViewModel)
-        viewModelOf(::DiagnosticsViewModel)
+        viewModel {
+            DiagnosticsViewModel(
+                management = get(),
+                shareManager = get(),
+                tweaksRepository = get(),
+            )
+        }
         viewModelOf(::AuthenticationViewModel)
         viewModel { (args: GithubStoreGraph.DetailsScreen) ->
             DetailsViewModel(
@@ -129,7 +135,30 @@ val viewModelsModule =
             )
         }
         viewModelOf(::ProfileViewModel)
-        viewModelOf(::TweaksViewModel)
+        viewModel {
+            TweaksViewModel(
+                tweaksRepository = get(),
+                externalInstallerRepository = get(),
+                appVersionInfo = get(),
+                installerStatusProvider = get(),
+                proxyRepository = get(),
+                proxyTester = get(),
+                updateScheduleManager = get(),
+                seenReposRepository = get(),
+                logger = get(),
+                aggressiveOemDetector = get(),
+                cacheRepository = get(),
+                diagnosticSession = get(),
+                shareManager = get(),
+                updateTasks = get(),
+                downloadTargetResolver = getOrNull(),
+                downloadArchiveExporter = getOrNull(),
+                fileLocationsProvider = getOrNull(),
+                mirrorRepository = getOrNull(),
+                translationRepository = getOrNull(),
+                diagnosticManagement = getOrNull(),
+            )
+        }
         viewModelOf(::FeedbackViewModel)
         viewModelOf(::StarredReposViewModel)
         viewModelOf(::StarredPickerViewModel)

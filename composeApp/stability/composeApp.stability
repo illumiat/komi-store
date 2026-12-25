@@ -72,6 +72,14 @@ public fun zed.rainxch.githubstore.app.navigation.BottomNavigation(currentScreen
     - tabCard: STABLE (marked @Stable or @Immutable)
 
 @Composable
+private fun zed.rainxch.githubstore.app.navigation.ProfileRouteContent(navController: androidx.navigation.NavHostController, hasUnreadAnnouncements: kotlin.Boolean): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - navController: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - hasUnreadAnnouncements: STABLE (primitive type)
+
+@Composable
 private fun zed.rainxch.githubstore.app.navigation.rememberRailItems(hasUpdates: kotlin.Boolean, unreadAnnouncements: kotlin.Int): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.bars.KomiNavItem>
   skippable: false
   restartable: false

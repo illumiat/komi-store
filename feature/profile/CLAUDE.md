@@ -19,7 +19,8 @@ feature/profile/presentation/
 ## Notes
 
 - `ProfileState.session` is sealed (`Loading` / `SignedOut` / `SignedIn`) and seeded from `UserSessionRepository.lastKnownSession` (primed by `MainViewModel` at startup), so the screen opens in the last known state instead of signed-out.
-- Stars and Logout rows show only when signed in.
+- Account credentials (`HostTokensScreen`, Login/Logout) live inside the identity card header sheet; social counts (Repositories, Followers, Following) open real lists via `UserSessionRepository`.
+- `ProfileRoot` exposes a `workspaceContent` composable slot for `W >= 680dp` two-pane mode injected by `:composeApp` `ProfileGraph.kt` without adding horizontal feature dependencies.
 - `AnnouncementsViewModel` and `WhatsNewViewModel` are app-wide: created with `koinViewModel()` at the top of `AppNavigation` (and in `Main.kt` for the what's-new sheet), not inside a route. Their screens take state as parameters.
 - `AnnouncementsViewModel.unreadCount` drives the unread marker on the Profile row, the bottom nav and the desktop sidebar.
 - `WhatsNewViewModel.pendingEntry` feeds `WhatsNewSheet` (composeApp) once per version code; `markSeen()` persists `lastSeenWhatsNewVersionCode` in `TweaksRepository`. Entries come from `WhatsNewLoader` (impl in composeApp) and reload when the app language changes.
