@@ -195,12 +195,9 @@ private fun ClassicBottomBar(
             color = colors.surfaceContainerHigh,
             border = border,
             shadowElevation = FloatingBarElevation,
-            modifier = Modifier.fillMaxWidth().widthIn(max = FloatingBarMaxWidth),
+            modifier = Modifier.widthIn(max = FloatingBarMaxWidth).fillMaxWidth(),
         ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                propagateMinConstraints = false,
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 ClassicNavRow(
                     items = items,
                     selectedId = selectedId,
@@ -210,7 +207,6 @@ private fun ClassicBottomBar(
                     },
                     containerColor = Color.Transparent,
                     windowInsets = WindowInsets(0, 0, 0, 0),
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
