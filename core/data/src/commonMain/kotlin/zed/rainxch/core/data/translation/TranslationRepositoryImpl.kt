@@ -1,6 +1,7 @@
 package zed.rainxch.core.data.translation
 
 import io.ktor.client.HttpClient
+import io.ktor.http.Url
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -477,11 +478,7 @@ class TranslationRepositoryImpl internal constructor(
             TranslationProvider.LIBRE_TRANSLATE -> {
                 val configured = tweaksRepository.getLibreTranslateBaseUrl().first()
                 val baseUrl = configured.takeIf { it.isNotBlank() } ?: LIBRE_TRANSLATE_DEFAULT_URL
-                baseUrl
-                    .removePrefix("https://")
-                    .removePrefix("http://")
-                    .substringBefore('/')
-                    .ifBlank { "translate.disroot.org" }
+                extractUrlHost(baseUrl) ?: "translate.disroot.org"
             }
         }
 
@@ -553,3 +550,8 @@ class TranslationRepositoryImpl internal constructor(
         const val LIBRE_TRANSLATE_DEFAULT_URL = "https://translate.disroot.org"
     }
 }
+
+internal fun extractUrlHost(rawUrl: String): String? =
+    runCatching { Url(rawUrl.trim()).host.removeSurrounding("[", "]") }
+        .getOrNull()
+        ?.takeIf { it.isNotBlank() }

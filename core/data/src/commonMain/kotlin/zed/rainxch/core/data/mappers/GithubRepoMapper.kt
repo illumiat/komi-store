@@ -3,8 +3,19 @@ package zed.rainxch.core.data.mappers
 import zed.rainxch.core.data.dto.ForgejoRepoNetworkModel
 import zed.rainxch.core.data.dto.GithubOwnerNetworkModel
 import zed.rainxch.core.data.dto.GithubRepoNetworkModel
+import zed.rainxch.core.data.dto.RepoPermissionsNetworkModel
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
 import zed.rainxch.core.domain.model.account.github.GithubUser
+import zed.rainxch.core.domain.model.account.github.RepoPermissions
+
+fun RepoPermissionsNetworkModel.toDomain(): RepoPermissions =
+    RepoPermissions(
+        admin = admin,
+        maintain = maintain,
+        push = push,
+        triage = triage,
+        pull = pull,
+    )
 
 fun GithubOwnerNetworkModel.toGithubUser(): GithubUser =
     GithubUser(
@@ -30,6 +41,10 @@ fun GithubRepoNetworkModel.toSummary(): GithubRepoSummary =
         updatedAt = updatedAt,
         defaultBranch = defaultBranch,
         isFork = fork,
+        permissions = permissions?.toDomain(),
+        hasIssues = hasIssues,
+        hasPullRequests = hasPullRequests,
+        isArchived = archived,
     )
 
 fun ForgejoRepoNetworkModel.toSummary(sourceHost: String): GithubRepoSummary {
@@ -51,5 +66,9 @@ fun ForgejoRepoNetworkModel.toSummary(sourceHost: String): GithubRepoSummary {
         updatedAt = updatedAt.orEmpty(),
         pushedAt = pushedAt,
         sourceHost = normalizedHost,
+        permissions = permissions?.toDomain(),
+        hasIssues = hasIssues,
+        hasPullRequests = hasPullRequests,
+        isArchived = archived,
     )
 }

@@ -3,6 +3,7 @@ package zed.rainxch.core.data.network
 import io.ktor.client.HttpClient
 import io.ktor.client.call.HttpClientCall
 import io.ktor.client.call.replaceResponse
+import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.defaultRequest
@@ -35,6 +36,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import zed.rainxch.core.data.data_source.TokenStore
 import zed.rainxch.core.data.scheduling.AdapterSignal
 import zed.rainxch.core.data.scheduling.NetworkAttemptContext
 import zed.rainxch.core.data.scheduling.NetworkEgress
@@ -43,6 +45,7 @@ import zed.rainxch.core.data.scheduling.NetworkSource
 import zed.rainxch.core.data.scheduling.NetworkTrafficClass
 import zed.rainxch.core.data.scheduling.scheduleLeaseZombieMonitor
 import zed.rainxch.core.domain.model.settings.ProxyConfig
+import zed.rainxch.core.domain.repository.HostTokenRepository
 import zed.rainxch.core.domain.scheduling.BACKGROUND_RESIDENT_HEADER_VALUE
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.SCENE_TICKET_HEADER
@@ -65,6 +68,8 @@ class CoilHttpClientProvider private constructor(
         proxyConfigFlow: StateFlow<ProxyConfig>,
         gateway: NetworkGateway,
         appScope: CoroutineScope? = null,
+        tokenStore: TokenStore? = null,
+        hostTokenRepository: HostTokenRepository? = null,
     ) : this(
         boundClient =
             run {
@@ -73,7 +78,7 @@ class CoilHttpClientProvider private constructor(
                     proxyConfigFlow = proxyConfigFlow,
                     externalScope = appScope,
                 ) { config ->
-                    buildClient(config, gateway, settlementScope)
+                    buildClient(config, gateway, settlementScope, tokenStore, hostTokenRepository)
                 }
             },
     )
@@ -129,10 +134,16 @@ class CoilHttpClientProvider private constructor(
             gateway: NetworkGateway,
             @Suppress("UNUSED_PARAMETER")
             scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            tokenStore: TokenStore? = null,
+            hostTokenRepository: HostTokenRepository? = null,
         ): CoilHttpClientProvider {
-            val configured = baseClient.config { expectSuccess = false }
+            val configured =
+                baseClient.config {
+                    install(HttpRedirect) { checkHttpMethod = false }
+                    expectSuccess = false
+                }
             val settlementScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            installMediaGatewayInterceptor(configured, gateway, settlementScope)
+            installMediaGatewayInterceptor(configured, gateway, settlementScope, tokenStore, hostTokenRepository)
             return CoilHttpClientProvider(boundClient = ProxyBoundHttpClient.fixed(configured))
         }
 
@@ -140,6 +151,8 @@ class CoilHttpClientProvider private constructor(
             config: ProxyConfig,
             gateway: NetworkGateway,
             releaseScope: CoroutineScope,
+            tokenStore: TokenStore?,
+            hostTokenRepository: HostTokenRepository?,
         ): HttpClient =
             createPlatformHttpClient(
                 proxyConfig = config,
@@ -151,12 +164,13 @@ class CoilHttpClientProvider private constructor(
                     connectTimeoutMillis = CONNECT_TIMEOUT_MS
                     socketTimeoutMillis = SOCKET_TIMEOUT_MS
                 }
+                install(HttpRedirect) { checkHttpMethod = false }
                 defaultRequest {
                     header(HttpHeaders.UserAgent, "GithubStore/1.0 (KMP)")
                 }
                 expectSuccess = false
             }.also { created ->
-                installMediaGatewayInterceptor(created, gateway, releaseScope)
+                installMediaGatewayInterceptor(created, gateway, releaseScope, tokenStore, hostTokenRepository)
             }
 
         @Suppress("LongMethod", "ThrowsCount", "TooGenericExceptionCaught")
@@ -164,10 +178,13 @@ class CoilHttpClientProvider private constructor(
             client: HttpClient,
             gateway: NetworkGateway,
             releaseScope: CoroutineScope,
+            tokenStore: TokenStore? = null,
+            hostTokenRepository: HostTokenRepository? = null,
         ) {
             client.plugin(HttpSend).intercept { request ->
                 val residency = resolveAndStripResidency(request)
                 avatarSizedUrl(request.url.build())?.let { adjusted -> request.url.takeFrom(adjusted) }
+                applyMediaHopAuthHeaders(request, tokenStore, hostTokenRepository)
                 val host =
                     request.url.host
                         .lowercase()

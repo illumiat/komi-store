@@ -3,9 +3,11 @@ package zed.rainxch.core.data.network
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpRedirect
+import io.ktor.client.plugins.HttpSend
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.plugins.plugin
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -118,10 +120,17 @@ class ForgejoApiClient private constructor(
             baseUrl: String,
             proxyConfig: ProxyConfig,
             hostTokenRepository: HostTokenRepository,
-        ): HttpClient =
-            createPlatformHttpClient(proxyConfig).config {
-                configureForgejoClient(baseUrl, hostTokenRepository)
-            }
+        ): HttpClient {
+            val configuredHost =
+                baseUrl
+                    .removePrefix("https://")
+                    .removePrefix("http://")
+                    .substringBefore('/')
+            return createPlatformHttpClient(proxyConfig)
+                .config {
+                    configureForgejoClient(baseUrl, hostTokenRepository)
+                }.also { installForgejoRedirectAuthStrip(it, configuredHost) }
+        }
 
         fun createForTesting(
             host: String,
@@ -131,10 +140,26 @@ class ForgejoApiClient private constructor(
         ): ForgejoApiClient {
             val baseUrl = baseUrlFor(host)
             val configured =
-                baseClient.config {
-                    configureForgejoClient(baseUrl, hostTokenRepository)
-                }
+                baseClient
+                    .config {
+                        configureForgejoClient(baseUrl, hostTokenRepository)
+                    }.also { installForgejoRedirectAuthStrip(it, host) }
             return ForgejoApiClient(apiBaseUrl = baseUrl, httpClient = configured)
+        }
+
+        // Installed after HttpRedirect (inner HttpSend) so every redirect hop to external S3/CDN
+        // or same-host MinIO presigned URLs strips Authorization and Cookie headers.
+        private fun installForgejoRedirectAuthStrip(
+            client: HttpClient,
+            configuredHost: String,
+        ) {
+            client.plugin(HttpSend).intercept { request ->
+                if (!GithubAssetAuth.shouldAttachForgejoToken(request.url.build(), configuredHost)) {
+                    request.headers.remove(HttpHeaders.Authorization)
+                    request.headers.remove(HttpHeaders.Cookie)
+                }
+                execute(request)
+            }
         }
 
         // No Ktor-level retry: gateway routing owns all re-admission and re-attempts.

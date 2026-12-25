@@ -287,13 +287,15 @@ internal class GatewayCooldownAndFreezeTracker(
             )
         }
         val isAuthControl = egress.trafficClass == NetworkTrafficClass.AuthControl
+        val effectiveAffectsSharedHost =
+            affectsSharedHost && !isAuthControl && !isExcludedFromHostSnapshot(egress.credentialGroup)
         adapterCooldowns[cooldownKey(egress)] =
             AdapterCooldown(
                 untilMonotonicMs = nowMs + resolved.durationMs,
                 isAccountScoped = isAuthControl || egress.credentialGroup.contains(AUTH_MARKER),
             )
         publishAdapterCooldownSnapshot()
-        if (affectsSharedHost && !isAuthControl) {
+        if (effectiveAffectsSharedHost) {
             connectivity.markRateLimitedHost(egress.host)
             channelGate.onRateLimited(egress.host)
         }
@@ -364,6 +366,13 @@ internal class GatewayCooldownAndFreezeTracker(
     private companion object {
         const val GITHUB_API_HOST = "api.github.com"
         const val AUTH_MARKER = ":auth#"
-        val NON_SHARED_HOST_GROUP_PREFIXES = listOf("media:", "mirror-probe:", "auth:")
+        val NON_SHARED_HOST_GROUP_PREFIXES =
+            listOf(
+                "media:",
+                "mirror-probe:",
+                "auth:",
+                "github-search:",
+                "github-graphql:",
+            )
     }
 }

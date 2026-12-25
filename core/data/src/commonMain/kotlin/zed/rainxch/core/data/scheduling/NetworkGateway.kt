@@ -5,6 +5,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import zed.rainxch.core.domain.model.error.RateLimitResource
 import zed.rainxch.core.domain.scheduling.DynamicSourceProfile
 import zed.rainxch.core.domain.scheduling.DynamicSourceRegistrationResult
 import zed.rainxch.core.domain.scheduling.FailureCode
@@ -25,6 +26,14 @@ interface NetworkGateway : GatewayStatusObserver {
     fun currentMonotonicMs(): Long = 0L
 
     fun githubCredentialGroup(): String = "github-core:anon"
+
+    fun githubCredentialGroup(resource: RateLimitResource): String =
+        if (resource == RateLimitResource.CORE) {
+            githubCredentialGroup()
+        } else {
+            val suffix = CredentialGenerationTracker.credentialGenerationSuffix(githubCredentialGroup())
+            "${CredentialGenerationTracker.githubPrefixFor(resource)}:$suffix"
+        }
 
     fun forgejoCredentialGroup(host: String): String = "forgejo:${host.trim().lowercase()}:anon"
 

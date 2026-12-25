@@ -1577,6 +1577,17 @@ public fun zed.rainxch.core.presentation.components.overlays.KomiDropdown(entrie
     - trigger: STABLE (composable function type)
 
 @Composable
+public fun zed.rainxch.core.presentation.components.overlays.KomiImageLightbox(imageUrl: kotlin.String?, onDismiss: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, contentDescription: kotlin.String?, closeContentDescription: kotlin.String?): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - imageUrl: STABLE (class with no mutable properties)
+    - onDismiss: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - contentDescription: STABLE (class with no mutable properties)
+    - closeContentDescription: STABLE (class with no mutable properties)
+
+@Composable
 public fun zed.rainxch.core.presentation.components.overlays.KomiMenuList(entries: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.overlays.KomiMenuEntry>, onSelect: kotlin.Function1<zed.rainxch.core.presentation.components.overlays.KomiMenuItem, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, value: kotlin.String?): kotlin.Unit
   skippable: true
   restartable: true

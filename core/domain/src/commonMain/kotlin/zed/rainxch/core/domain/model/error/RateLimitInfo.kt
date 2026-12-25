@@ -5,6 +5,26 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+enum class RateLimitResource {
+    CORE,
+    SEARCH,
+    GRAPHQL,
+    BACKEND,
+    OTHER,
+    ;
+
+    companion object {
+        fun fromWire(raw: String?): RateLimitResource =
+            when (raw?.trim()?.lowercase()) {
+                null, "", "core" -> CORE
+                "search" -> SEARCH
+                "graphql" -> GRAPHQL
+                "backend" -> BACKEND
+                else -> OTHER
+            }
+    }
+}
+
 data class RateLimitInfo(
     val limit: Int,
     val remaining: Int,
@@ -14,6 +34,9 @@ data class RateLimitInfo(
     val serverDateHeader: String? = null,
     val retryAfterHeader: String? = null,
 ) {
+    val resourceBucket: RateLimitResource
+        get() = RateLimitResource.fromWire(resource)
+
     val isExhausted: Boolean
         get() = remaining == 0
 

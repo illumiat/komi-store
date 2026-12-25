@@ -650,7 +650,7 @@ internal object DownloadHopPolicy {
     ): NetworkEgress {
         val isBackground = currentCoroutineContext().isBackgroundRequestActive()
         val credentialGroup =
-            if (hop.includeAuth && GithubAssetAuth.isGithubHost(hop.url)) {
+            if (hop.includeAuth && GithubAssetAuth.shouldAttachGithubBearer(hop.url)) {
                 gateway?.githubCredentialGroup() ?: "download:${hop.host}"
             } else {
                 "download:${hop.host}"

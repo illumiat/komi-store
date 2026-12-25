@@ -19,4 +19,7 @@ data class ForgejoRepoNetworkModel(
     @SerialName("updated_at") val updatedAt: String? = null,
     @SerialName("pushed_at") val pushedAt: String? = null,
     @SerialName("open_issues_count") val openIssuesCount: Int = 0,
+    @SerialName("has_issues") val hasIssues: Boolean = true,
+    @SerialName("has_pull_requests") val hasPullRequests: Boolean = true,
+    @SerialName("permissions") val permissions: RepoPermissionsNetworkModel? = null,
 )

@@ -34,7 +34,7 @@ internal val OFFICIAL_GITHUB_HOSTS: Set<String> =
     setOf(
         "api.github.com",
         "github.com",
-        "raw.githubusercontent.com",
+        "uploads.github.com",
     )
 
 // Shared with parseStarredPage, so a page decodes the same way in both places.

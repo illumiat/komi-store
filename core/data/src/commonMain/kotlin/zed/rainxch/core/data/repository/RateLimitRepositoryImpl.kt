@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import zed.rainxch.core.domain.model.error.RateLimitInfo
+import zed.rainxch.core.domain.model.error.RateLimitResource
 import zed.rainxch.core.domain.repository.RateLimitRepository
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -15,11 +16,15 @@ class RateLimitRepositoryImpl(
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : RateLimitRepository {
     private val lock = Any()
-    private val activeWindows = HashMap<String, ActiveWindow>()
+    private val activeWindows = HashMap<RateLimitResource, ActiveWindow>()
+    private val infoByResource = HashMap<RateLimitResource, RateLimitInfo>()
     private var retryWindowSeq = 0L
 
     private val _rateLimitState = MutableStateFlow<RateLimitInfo?>(null)
     override val rateLimitState: StateFlow<RateLimitInfo?> = _rateLimitState.asStateFlow()
+
+    private val _rateLimitByResource = MutableStateFlow<Map<RateLimitResource, RateLimitInfo>>(emptyMap())
+    override val rateLimitByResource: StateFlow<Map<RateLimitResource, RateLimitInfo>> = _rateLimitByResource.asStateFlow()
 
     private val _rateLimitExhaustedEvent = MutableSharedFlow<RateLimitInfo>(extraBufferCapacity = EVENT_BUFFER_CAPACITY)
     override val rateLimitExhaustedEvent: SharedFlow<RateLimitInfo> = _rateLimitExhaustedEvent
@@ -30,20 +35,23 @@ class RateLimitRepositoryImpl(
     ) {
         val shouldEmit =
             synchronized(lock) {
-                _rateLimitState.value = rateLimitInfo
-                when {
-                    rateLimitInfo == null -> {
-                        false
-                    }
-
-                    !rateLimitInfo.isExhausted -> {
-                        activeWindows.remove(rateLimitInfo.resource)
-                        false
-                    }
-
-                    else -> {
-                        recordExhaustedWindowLocked(rateLimitInfo, notifyExhausted)
-                    }
+                if (rateLimitInfo == null) {
+                    infoByResource.remove(RateLimitResource.CORE)
+                    activeWindows.remove(RateLimitResource.CORE)
+                    publishSnapshotsLocked()
+                    false
+                } else {
+                    val bucket = rateLimitInfo.resourceBucket
+                    infoByResource[bucket] = rateLimitInfo
+                    val emit =
+                        if (!rateLimitInfo.isExhausted) {
+                            activeWindows.remove(bucket)
+                            false
+                        } else {
+                            recordExhaustedWindowLocked(bucket, rateLimitInfo, notifyExhausted)
+                        }
+                    publishSnapshotsLocked()
+                    emit
                 }
             }
         if (shouldEmit && rateLimitInfo != null) {
@@ -51,34 +59,53 @@ class RateLimitRepositoryImpl(
         }
     }
 
-    override fun getCurrentRateLimit(): RateLimitInfo? = _rateLimitState.value
+    override fun getCurrentRateLimit(): RateLimitInfo? = getRateLimit(RateLimitResource.CORE)
 
-    override fun isCurrentlyLimited(): Boolean =
+    override fun getRateLimit(resource: RateLimitResource): RateLimitInfo? = synchronized(lock) { infoByResource[resource] }
+
+    override fun isCurrentlyLimited(): Boolean = isCurrentlyLimited(RateLimitResource.CORE)
+
+    override fun isCurrentlyLimited(resource: RateLimitResource): Boolean =
         synchronized(lock) {
-            val info = _rateLimitState.value
+            val info = infoByResource[resource]
             when {
                 info == null || !info.isExhausted -> false
                 info.resetTimestamp > 0L -> info.isCurrentlyLimited()
-                else -> activeWindows[info.resource]?.retryAfterDeadline?.hasNotPassedNow() == true
+                else -> activeWindows[resource]?.retryAfterDeadline?.hasNotPassedNow() == true
             }
         }
 
     override fun clear() {
         synchronized(lock) {
             activeWindows.clear()
-            _rateLimitState.value = null
+            infoByResource.clear()
+            publishSnapshotsLocked()
         }
     }
 
+    override fun clearResource(resource: RateLimitResource) {
+        synchronized(lock) {
+            activeWindows.remove(resource)
+            infoByResource.remove(resource)
+            publishSnapshotsLocked()
+        }
+    }
+
+    private fun publishSnapshotsLocked() {
+        _rateLimitByResource.value = infoByResource.toMap()
+        _rateLimitState.value = infoByResource[RateLimitResource.CORE]
+    }
+
     private fun recordExhaustedWindowLocked(
+        bucket: RateLimitResource,
         info: RateLimitInfo,
         notifyExhausted: Boolean,
     ): Boolean {
-        val existing = activeWindows[info.resource]
+        val existing = activeWindows[bucket]
         val nextWindow =
             if (info.resetTimestamp > 0L) {
                 ActiveWindow(
-                    windowKey = "${info.resource}:reset:${info.resetTimestamp}",
+                    windowKey = "${bucket.name}:reset:${info.resetTimestamp}",
                     retryAfterDeadline = null,
                 )
             } else {
@@ -89,11 +116,11 @@ class RateLimitRepositoryImpl(
                         existing.windowKey
                     } else {
                         retryWindowSeq += 1L
-                        "${info.resource}:retry:$retryWindowSeq"
+                        "${bucket.name}:retry:$retryWindowSeq"
                     }
                 ActiveWindow(windowKey = key, retryAfterDeadline = newDeadline)
             }
-        activeWindows[info.resource] = nextWindow
+        activeWindows[bucket] = nextWindow
         return notifyExhausted && nextWindow.windowKey != existing?.windowKey
     }
 

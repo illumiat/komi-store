@@ -83,6 +83,7 @@ import zed.rainxch.core.domain.repository.ProxyRepository
 import zed.rainxch.core.domain.repository.RateLimitRepository
 import zed.rainxch.core.domain.repository.ReviewsRepository
 import zed.rainxch.core.domain.repository.SeenReposRepository
+import zed.rainxch.core.domain.repository.SharedEntityStateBus
 import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
@@ -366,6 +367,10 @@ val coreModule =
 
         single<DigestVerifier> {
             StreamDigestVerifier
+        }
+
+        single {
+            SharedEntityStateBus()
         }
 
         single<TranslationRepository> {

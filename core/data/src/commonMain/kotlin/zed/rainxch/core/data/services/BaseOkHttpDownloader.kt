@@ -337,7 +337,7 @@ abstract class BaseOkHttpDownloader(
             ?: OkHttpClientSupport.configureDownloadBuilder(OkHttpClient.Builder(), config).build()
 
     private suspend fun buildRequest(req: DownloadHttpRequest): Request {
-        val token = if (req.includeAuth && GithubAssetAuth.isGithubHost(req.url)) githubToken() else null
+        val token = if (req.includeAuth && GithubAssetAuth.shouldAttachGithubBearer(req.url)) githubToken() else null
         return OkHttpClientSupport.buildDownloadRequest(req, token)
     }
 

@@ -17,12 +17,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
@@ -246,14 +246,9 @@ internal class FollowingReleaseFeedFetcher(
             null
         }
 
-    private fun resolveGraphqlCredentialGroup(): String {
-        val coreGroup = gateway?.githubCredentialGroup() ?: return "github-graphql:auth#live"
-        return if (coreGroup.startsWith("github-core:")) {
-            "github-graphql:" + coreGroup.removePrefix("github-core:")
-        } else {
-            "github-graphql:auth#live"
-        }
-    }
+    private fun resolveGraphqlCredentialGroup(): String =
+        gateway?.githubCredentialGroup(zed.rainxch.core.domain.model.error.RateLimitResource.GRAPHQL)
+            ?: "github-graphql:auth#live"
 
     private companion object {
         const val OWNER = "FollowingReleaseFeed"
@@ -296,21 +291,26 @@ internal fun parseGithubGraphqlReleaseFeed(
     json: Json,
     body: String,
 ): List<ReleaseFeedItem> {
-    val root = json.parseToJsonElement(body).jsonObject
+    val root = json.parseToJsonElement(body) as? JsonObject ?: return emptyList()
+    val dataObj = root["data"] as? JsonObject
     val nodes =
-        root["data"]
-            ?.jsonObject
-            ?.get("viewer")
-            ?.jsonObject
-            ?.get("starredRepositories")
-            ?.jsonObject
-            ?.get("nodes")
-            ?.jsonArray
-            ?: return emptyList()
-
+        if (dataObj == null) {
+            val firstError =
+                (root["errors"] as? JsonArray)
+                    ?.firstOrNull()
+                    ?.let { it as? JsonObject }
+                    ?.stringField("message")
+            if (firstError != null) error("GitHub GraphQL error: $firstError")
+            null
+        } else {
+            (dataObj["viewer"] as? JsonObject)
+                ?.let { it["starredRepositories"] as? JsonObject }
+                ?.let { it["nodes"] as? JsonArray }
+        }
     return nodes
-        .mapNotNull { element -> parseGraphqlRepoNode(element as? JsonObject ?: return@mapNotNull null) }
-        .sortedByDescending { parseEpochMsOrZero(it.publishedAt) }
+        ?.mapNotNull { element -> parseGraphqlRepoNode(element as? JsonObject ?: return@mapNotNull null) }
+        ?.sortedByDescending { parseEpochMsOrZero(it.publishedAt) }
+        .orEmpty()
 }
 
 private fun parseGraphqlRepoNode(node: JsonObject): ReleaseFeedItem? {
@@ -337,7 +337,7 @@ private fun parseGraphqlRepoNode(node: JsonObject): ReleaseFeedItem? {
             repoId = repoId,
             repoName = repoName,
             ownerLogin = ownerLogin,
-            avatarUrl = ownerObj["avatarUrl"]?.jsonPrimitive?.content.orEmpty(),
+            avatarUrl = ownerObj.stringField("avatarUrl").orEmpty(),
             publishedAt = publishedAt,
             tagName = tagName,
         )
@@ -389,28 +389,17 @@ private fun buildGraphqlRepoSummary(
     )
 }
 
-private fun JsonObject.stringField(key: String): String? = this[key]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+private fun JsonObject.stringField(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
 
 private fun parseGraphqlAssets(release: JsonObject): List<ReleaseFeedAsset> {
     val assetNodes =
         (release["releaseAssets"] as? JsonObject)
-            ?.get("nodes")
-            ?.jsonArray
+            ?.let { it["nodes"] as? JsonArray }
             ?: return emptyList()
     return assetNodes.mapNotNull { element ->
         val obj = element as? JsonObject
-        val name =
-            obj
-                ?.get("name")
-                ?.jsonPrimitive
-                ?.content
-                ?.takeIf { it.isNotBlank() }
-        val url =
-            obj
-                ?.get("downloadUrl")
-                ?.jsonPrimitive
-                ?.content
-                ?.takeIf { it.isNotBlank() }
+        val name = obj?.stringField("name")
+        val url = obj?.stringField("downloadUrl")
         if (obj != null && name != null && url != null) {
             val size = obj["size"]?.jsonPrimitive?.longOrNull ?: 0L
             ReleaseFeedAsset(name = name, downloadUrl = url, size = size)

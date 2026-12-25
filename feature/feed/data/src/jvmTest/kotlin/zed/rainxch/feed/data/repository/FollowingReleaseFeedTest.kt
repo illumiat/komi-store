@@ -22,7 +22,9 @@ import zed.rainxch.core.domain.repository.HostTokenRepository
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FollowingReleaseFeedTest {
@@ -91,6 +93,23 @@ class FollowingReleaseFeedTest {
                 githubClient.close()
             }
         }
+
+    @Test
+    fun graphql_parser_treats_json_null_as_kotlin_null_and_handles_null_data_errors() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val items = parseGithubGraphqlReleaseFeed(json, GITHUB_GRAPHQL_NULL_FIELDS_RESPONSE)
+        assertEquals(1, items.size)
+        assertNull(items.single().repository.description)
+        assertNull(items.single().releaseName)
+        assertNull(items.single().repository.language)
+
+        assertFailsWith<IllegalStateException> {
+            parseGithubGraphqlReleaseFeed(
+                json,
+                """{"data": null, "errors": [{"message": "Resource not accessible by personal access token"}]}""",
+            )
+        }
+    }
 
     private fun mockGithubGraphqlClient(graphqlCalls: AtomicInteger): HttpClient =
         HttpClient(
@@ -190,6 +209,36 @@ class FollowingReleaseFeedTest {
                 "updated_at": "2026-12-22T00:00:00Z"
               }
             ]
+            """
+
+        const val GITHUB_GRAPHQL_NULL_FIELDS_RESPONSE =
+            """
+            {
+              "data": {
+                "viewer": {
+                  "starredRepositories": {
+                    "nodes": [
+                      {
+                        "databaseId": 300,
+                        "name": "minimal-app",
+                        "description": null,
+                        "stargazerCount": 5,
+                        "forkCount": 0,
+                        "primaryLanguage": null,
+                        "owner": { "login": "owner", "avatarUrl": null },
+                        "latestRelease": {
+                          "tagName": "v0.1.0",
+                          "name": null,
+                          "publishedAt": "2026-12-23T00:00:00Z",
+                          "isPrerelease": false,
+                          "releaseAssets": { "nodes": [] }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
             """
 
         const val FORGEJO_LATEST_RELEASE_JSON =

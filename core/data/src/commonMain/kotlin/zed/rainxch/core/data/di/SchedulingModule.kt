@@ -131,6 +131,8 @@ private fun Module.registerSceneAndMediaPolicies() {
             proxyConfigFlow = ProxyManager.configFlow(ProxyScope.DISCOVERY),
             gateway = get(),
             appScope = get(),
+            tokenStore = get(),
+            hostTokenRepository = get(),
         )
     }
 

@@ -189,6 +189,12 @@ class TranslationRepositoryTest {
                 errorClient.close()
             }
         }
+
+    @Test
+    fun extract_url_host_supports_custom_ports_and_ipv6() {
+        assertEquals("libre.internal", extractUrlHost("https://libre.internal:8443/translate"))
+        assertEquals("::1", extractUrlHost("http://[::1]:5000/translate"))
+    }
 }
 
 private object StubLocalizationManager : LocalizationManager {

@@ -7,6 +7,7 @@ import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.URLProtocol
 import io.ktor.http.authority
+import zed.rainxch.core.data.network.GithubAssetAuth
 import zed.rainxch.core.domain.model.account.HostNames
 import zed.rainxch.core.domain.repository.HostTokenRepository
 import kotlin.coroutines.cancellation.CancellationException
@@ -23,6 +24,7 @@ val HostTokenInterceptor =
             }
         onRequest { request, _ ->
             if (request.url.protocol != URLProtocol.HTTPS) return@onRequest
+            if (GithubAssetAuth.hasPresignedQuery(request.url.build())) return@onRequest
             if (!request.headers[HttpHeaders.Authorization].isNullOrBlank()) return@onRequest
             val host = HostNames.apiHostToTokenHost(request.url.authority)
             if (host.isBlank()) return@onRequest

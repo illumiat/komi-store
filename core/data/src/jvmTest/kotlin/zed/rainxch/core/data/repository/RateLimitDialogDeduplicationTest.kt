@@ -5,6 +5,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import zed.rainxch.core.domain.model.error.RateLimitInfo
+import zed.rainxch.core.domain.model.error.RateLimitResource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -59,22 +60,29 @@ class RateLimitDialogDeduplicationTest {
                 )
             repo.updateRateLimit(retryOnly, notifyExhausted = true)
             yield()
-            assertTrue(repo.isCurrentlyLimited(), "Active Retry-After window must report limited")
+            assertTrue(
+                repo.isCurrentlyLimited(RateLimitResource.BACKEND),
+                "Active Retry-After window must report limited for backend resource",
+            )
+            assertFalse(repo.isCurrentlyLimited(), "Backend 429 must not mark GitHub CORE slot as limited")
             assertEquals(1, emitted.size)
 
             timeSource += 15.seconds
             repo.updateRateLimit(retryOnly, notifyExhausted = true)
             yield()
-            assertTrue(repo.isCurrentlyLimited())
+            assertTrue(repo.isCurrentlyLimited(RateLimitResource.BACKEND))
             assertEquals(1, emitted.size, "Repeated 429 inside active Retry-After window must not re-emit")
 
             // Advance past the refreshed 30s deadline -> window genuinely expires.
             timeSource += 31.seconds
-            assertFalse(repo.isCurrentlyLimited(), "Retry-After window must expire after monotonic deadline")
+            assertFalse(
+                repo.isCurrentlyLimited(RateLimitResource.BACKEND),
+                "Retry-After window must expire after monotonic deadline",
+            )
 
             repo.updateRateLimit(retryOnly, notifyExhausted = true)
             yield()
-            assertTrue(repo.isCurrentlyLimited())
+            assertTrue(repo.isCurrentlyLimited(RateLimitResource.BACKEND))
             assertEquals(2, emitted.size, "New 429 after expiry must emit again")
             job.cancel()
         }
