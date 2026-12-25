@@ -53,12 +53,14 @@ fun FavouritesRoot(
     onNavigateToDetails: (repoId: Long, owner: String, repo: String, sourceHost: String?) -> Unit,
     onNavigateToDeveloperProfile: (username: String) -> Unit,
     onNavigateToImportStars: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: FavouritesViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     FavouritesScreen(
         state = state,
+        showBackButton = showBackButton,
         onAction = { action ->
             when (action) {
                 FavouritesAction.OnNavigateBackClick -> {
@@ -95,12 +97,14 @@ fun FavouritesRoot(
 fun FavouritesScreen(
     state: FavouritesState,
     onAction: (FavouritesAction) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     KomiScaffold(
         topBar = {
             FavouritesTopbar(
                 sortRule = state.sortRule,
                 hasRepos = state.favouriteRepositories.isNotEmpty(),
+                showBackButton = showBackButton,
                 onAction = onAction,
             )
         },
@@ -173,12 +177,13 @@ fun FavouritesScreen(
 private fun FavouritesTopbar(
     sortRule: FavouritesSortRule,
     hasRepos: Boolean,
+    showBackButton: Boolean = true,
     onAction: (FavouritesAction) -> Unit,
 ) {
     KomiTopBar(
         title = stringResource(Res.string.favourites),
         size = KomiTopBarSize.Compact,
-        onBack = { onAction(FavouritesAction.OnNavigateBackClick) },
+        onBack = if (showBackButton) ({ onAction(FavouritesAction.OnNavigateBackClick) }) else null,
         actions = {
             KomiIconButton(
                 icon = Icons.Rounded.PersonAdd,

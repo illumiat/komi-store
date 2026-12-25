@@ -88,13 +88,14 @@ public fun zed.rainxch.profile.presentation.announcements.AnnouncementCard(annou
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
-public fun zed.rainxch.profile.presentation.announcements.AnnouncementsScreen(state: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, onNavigateBack: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.profile.presentation.announcements.AnnouncementsScreen(state: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, onNavigateBack: kotlin.Function0<kotlin.Unit>, showBackButton: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
     - onAction: STABLE (function type)
     - onNavigateBack: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
 
 @Composable
 private fun zed.rainxch.profile.presentation.announcements.CategoryChip(category: zed.rainxch.core.domain.model.announcement.AnnouncementCategory): kotlin.Unit
@@ -368,10 +369,11 @@ public fun zed.rainxch.profile.presentation.whatsnew.WhatsNewEntryCard(entry: ze
     - entry: UNSTABLE (cross-module type without @Stable/@Immutable)
 
 @Composable
-public fun zed.rainxch.profile.presentation.whatsnew.WhatsNewHistoryScreen(entries: kotlin.collections.List<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>, onNavigateBack: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.profile.presentation.whatsnew.WhatsNewHistoryScreen(entries: kotlin.collections.List<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>, onNavigateBack: kotlin.Function0<kotlin.Unit>, showBackButton: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - entries: RUNTIME (requires runtime check)
     - onNavigateBack: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
 

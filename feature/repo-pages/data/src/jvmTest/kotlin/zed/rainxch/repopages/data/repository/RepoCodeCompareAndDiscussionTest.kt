@@ -16,6 +16,8 @@ import kotlinx.serialization.json.Json
 import zed.rainxch.core.data.network.ForgejoApiClient
 import zed.rainxch.core.data.network.ForgejoClientRegistry
 import zed.rainxch.core.data.network.GatewayNetworkRunner
+import zed.rainxch.core.data.network.GitHubClientProvider
+import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.HostToken
 import zed.rainxch.core.domain.model.account.TokenValidation
 import zed.rainxch.core.domain.model.account.github.RepoPermissions
@@ -205,6 +207,90 @@ class RepoCodeCompareAndDiscussionTest {
             }
         }
 
+    @Test
+    fun upload_resolves_repo_meta_for_track_a_and_issue_detail_only_fetches_pr_head_sha() =
+        runBlocking {
+            val pullsRequests = AtomicInteger(0)
+            val uploadsHostHits = AtomicInteger(0)
+            val client = mockRepoMetaAndIssueClient(pullsRequests, uploadsHostHits)
+            try {
+                val repo = RepoPagesRepositoryImpl(GitHubClientProvider.fixed(client), NoOpRepoPagesLogger)
+                val outcome =
+                    repo.uploadGithubAttachment(
+                        owner = "acme",
+                        repo = "komi",
+                        repoId = 0L,
+                        viewerLogin = "alice",
+                        permissions = null,
+                        attachment = AttachmentPayload("shot.png", "image/png", byteArrayOf(1, 2, 3)),
+                        confirmedAssetsRepo = false,
+                    )
+                assertIs<AttachmentUploadOutcome.Uploaded>(outcome)
+                assertEquals(1, uploadsHostHits.get(), "Push-enabled repo must resolve real meta and hit Track A")
+
+                val plainIssue = repo.getIssueDetail("acme", "komi", 1).getOrThrow()
+                assertFalse(plainIssue.isPullRequest)
+                assertEquals(null, plainIssue.headSha)
+                assertEquals(0, pullsRequests.get(), "Plain issue must not request /pulls/")
+
+                val prDetail = repo.getIssueDetail("acme", "komi", 2).getOrThrow()
+                assertTrue(prDetail.isPullRequest)
+                assertEquals("deadbeef123", prDetail.headSha)
+                assertEquals(1, pullsRequests.get())
+            } finally {
+                client.close()
+            }
+        }
+
+    private fun mockRepoMetaAndIssueClient(
+        pullsRequests: AtomicInteger,
+        uploadsHostHits: AtomicInteger,
+    ): HttpClient =
+        HttpClient(
+            MockEngine { request ->
+                val path = request.url.encodedPath
+                when {
+                    request.url.host == "uploads.github.com" -> {
+                        uploadsHostHits.incrementAndGet()
+                        val body = """{"url":"https://github.com/user-attachments/assets/a1"}"""
+                        respond(body, HttpStatusCode.Created, jsonHeaders())
+                    }
+
+                    path == "/repos/acme/komi" -> {
+                        respond("""{"id":4242,"permissions":{"push":true,"pull":true}}""", HttpStatusCode.OK, jsonHeaders())
+                    }
+
+                    path == "/repos/acme/komi/issues/1" -> {
+                        respond("""{"number":1,"title":"Plain issue","state":"open"}""", HttpStatusCode.OK, jsonHeaders())
+                    }
+
+                    path == "/repos/acme/komi/issues/2" -> {
+                        val prUrl = "https://api.github.com/repos/acme/komi/pulls/2"
+                        respond(
+                            """{"number":2,"title":"PR","state":"open","pull_request":{"url":"$prUrl"}}""",
+                            HttpStatusCode.OK,
+                            jsonHeaders(),
+                        )
+                    }
+
+                    path == "/repos/acme/komi/pulls/2" -> {
+                        pullsRequests.incrementAndGet()
+                        respond("""{"head":{"sha":"deadbeef123"}}""", HttpStatusCode.OK, jsonHeaders())
+                    }
+
+                    path.endsWith("/comments") -> {
+                        respond("[]", HttpStatusCode.OK, jsonHeaders())
+                    }
+
+                    else -> {
+                        respond("{}", HttpStatusCode.OK, jsonHeaders())
+                    }
+                }
+            },
+        ) {
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+
     private fun mockForgejoPublicFileClient(): HttpClient =
         HttpClient(
             MockEngine { request ->
@@ -391,4 +477,20 @@ private class EmptyHostTokenRepo : HostTokenRepository {
         host: String,
         token: String,
     ): Result<TokenValidation> = Result.success(TokenValidation(null, emptyList(), null))
+}
+
+private object NoOpRepoPagesLogger : KomiStoreLogger {
+    override fun debug(message: String) = Unit
+
+    override fun info(message: String) = Unit
+
+    override fun warn(
+        message: String,
+        throwable: Throwable?,
+    ) = Unit
+
+    override fun error(
+        message: String,
+        throwable: Throwable?,
+    ) = Unit
 }

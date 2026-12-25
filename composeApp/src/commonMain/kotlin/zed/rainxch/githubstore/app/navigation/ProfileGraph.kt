@@ -1,40 +1,44 @@
 package zed.rainxch.githubstore.app.navigation
 
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.navigation
-import kotlinx.coroutines.flow.StateFlow
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
+import zed.rainxch.core.domain.model.announcement.WhatsNewEntry
 import zed.rainxch.core.domain.navigation.KomiResolvedTarget
 import zed.rainxch.core.presentation.components.bars.KomiTabCardState
 import zed.rainxch.core.presentation.components.bars.LocalTabCardSlot
-import zed.rainxch.core.presentation.components.buttons.KomiButton
-import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
-import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
-import zed.rainxch.core.presentation.components.text.KomiText
-import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalAnimatedVisibilityScope
 import zed.rainxch.core.presentation.locals.LocalSharedTransitionScope
 import zed.rainxch.core.presentation.navigation.GithubStoreGraph
+import zed.rainxch.favourites.presentation.FavouritesRoot
 import zed.rainxch.profile.presentation.ProfileRoot
 import zed.rainxch.profile.presentation.ProfileWorkspaceSection
+import zed.rainxch.profile.presentation.announcements.AnnouncementsAction
+import zed.rainxch.profile.presentation.announcements.AnnouncementsScreen
+import zed.rainxch.profile.presentation.announcements.AnnouncementsState
+import zed.rainxch.profile.presentation.announcements.AnnouncementsViewModel
 import zed.rainxch.profile.presentation.inbox.InboxWorkspacePane
+import zed.rainxch.profile.presentation.whatsnew.WhatsNewHistoryScreen
+import zed.rainxch.profile.presentation.whatsnew.WhatsNewViewModel
+import zed.rainxch.recentlyviewed.presentation.RecentlyViewedRoot
+import zed.rainxch.starred.presentation.StarredReposRoot
 import zed.rainxch.tweaks.presentation.utils.TweaksDeepLinkBus
 
+@Suppress("LongParameterList")
 fun NavGraphBuilder.profileGraph(
     navController: NavHostController,
-    unreadAnnouncementsCount: StateFlow<Int>,
+    announcementsViewModel: AnnouncementsViewModel,
+    whatsNewViewModel: WhatsNewViewModel,
     unreadInboxCount: Int,
     tabCard: KomiTabCardState?,
     sharedTransitionScope: SharedTransitionScope,
@@ -43,7 +47,9 @@ fun NavGraphBuilder.profileGraph(
         startDestination = GithubStoreGraph.ProfileGraph.ProfileScreen,
     ) {
         composable<GithubStoreGraph.ProfileGraph.ProfileScreen> {
-            val unreadCount by unreadAnnouncementsCount.collectAsStateWithLifecycle()
+            val unreadCount by announcementsViewModel.unreadCount.collectAsStateWithLifecycle()
+            val announcementsState by announcementsViewModel.state.collectAsStateWithLifecycle()
+            val historyEntries by whatsNewViewModel.historyEntries.collectAsStateWithLifecycle()
             CompositionLocalProvider(
                 LocalSharedTransitionScope provides sharedTransitionScope,
                 LocalAnimatedVisibilityScope provides this@composable,
@@ -51,6 +57,9 @@ fun NavGraphBuilder.profileGraph(
             ) {
                 ProfileRouteContent(
                     navController = navController,
+                    announcementsState = announcementsState,
+                    onAnnouncementsAction = announcementsViewModel::onAction,
+                    whatsNewEntries = historyEntries.toImmutableList(),
                     hasUnreadAnnouncements = unreadCount > 0,
                     unreadInboxCount = unreadInboxCount,
                 )
@@ -62,6 +71,9 @@ fun NavGraphBuilder.profileGraph(
 @Composable
 private fun ProfileRouteContent(
     navController: NavHostController,
+    announcementsState: AnnouncementsState,
+    onAnnouncementsAction: (AnnouncementsAction) -> Unit,
+    whatsNewEntries: ImmutableList<WhatsNewEntry>,
     hasUnreadAnnouncements: Boolean,
     unreadInboxCount: Int,
 ) {
@@ -88,7 +100,13 @@ private fun ProfileRouteContent(
         hasUnreadAnnouncements = hasUnreadAnnouncements,
         unreadInboxCount = unreadInboxCount,
         workspaceContent = { section ->
-            ProfileWorkspaceSlot(section = section, navController = navController)
+            ProfileWorkspaceSlot(
+                section = section,
+                navController = navController,
+                announcementsState = announcementsState,
+                onAnnouncementsAction = onAnnouncementsAction,
+                whatsNewEntries = whatsNewEntries,
+            )
         },
     )
 }
@@ -97,39 +115,78 @@ private fun ProfileRouteContent(
 private fun ProfileWorkspaceSlot(
     section: ProfileWorkspaceSection,
     navController: NavHostController,
+    announcementsState: AnnouncementsState,
+    onAnnouncementsAction: (AnnouncementsAction) -> Unit,
+    whatsNewEntries: ImmutableList<WhatsNewEntry>,
 ) {
-    if (section == ProfileWorkspaceSection.INBOX) {
-        InboxWorkspacePane(
-            onOpenTarget = { target -> navigateResolvedTarget(navController, target) },
-        )
-        return
-    }
-    val (label, target) =
-        when (section) {
-            ProfileWorkspaceSection.STARS -> "打开已加星标的仓库" to GithubStoreGraph.StarredReposScreen
-            ProfileWorkspaceSection.FAVOURITES -> "打开本机收藏夹" to GithubStoreGraph.FavouritesScreen
-            ProfileWorkspaceSection.RECENTLY_VIEWED -> "打开最近浏览" to GithubStoreGraph.RecentlyViewedScreen
-            ProfileWorkspaceSection.ANNOUNCEMENTS -> "打开公告动态" to GithubStoreGraph.AnnouncementsScreen
-            ProfileWorkspaceSection.WHATS_NEW -> "查看版本新特性" to GithubStoreGraph.WhatsNewHistoryScreen
-            ProfileWorkspaceSection.INBOX -> return
+    val uriHandler = LocalUriHandler.current
+    when (section) {
+        ProfileWorkspaceSection.INBOX -> {
+            InboxWorkspacePane(
+                onOpenTarget = { target -> navigateResolvedTarget(navController, target, uriHandler) },
+            )
         }
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        KomiText(text = label, role = KomiTextRole.SectionTitle)
-        KomiButton(
-            onClick = { navController.navigate(target) },
-            label = label,
-            variant = KomiButtonVariant.Tonal,
-            size = KomiButtonSize.Sm,
-        )
+
+        ProfileWorkspaceSection.ANNOUNCEMENTS -> {
+            AnnouncementsScreen(
+                state = announcementsState,
+                onAction = onAnnouncementsAction,
+                onNavigateBack = {},
+                showBackButton = false,
+            )
+        }
+
+        ProfileWorkspaceSection.STARS -> {
+            StarredReposRoot(
+                onNavigateBack = {},
+                onNavigateToDetails = { repoId -> navController.navigate(GithubStoreGraph.DetailsScreen(repositoryId = repoId)) },
+                onNavigateToDeveloperProfile = { username -> navController.navigate(GithubStoreGraph.DeveloperProfileScreen(username)) },
+                onNavigateToAuthentication = { navController.navigate(GithubStoreGraph.AuthenticationScreen) },
+                showBackButton = false,
+            )
+        }
+
+        ProfileWorkspaceSection.FAVOURITES -> {
+            FavouritesRoot(
+                onNavigateBack = {},
+                onNavigateToDetails = { repoId, owner, repo, sourceHost ->
+                    navController.navigate(
+                        GithubStoreGraph.DetailsScreen(repositoryId = repoId, owner = owner, repo = repo, sourceHost = sourceHost),
+                    )
+                },
+                onNavigateToDeveloperProfile = { username -> navController.navigate(GithubStoreGraph.DeveloperProfileScreen(username)) },
+                onNavigateToImportStars = { navController.navigate(GithubStoreGraph.ImportStarsScreen) },
+                showBackButton = false,
+            )
+        }
+
+        ProfileWorkspaceSection.RECENTLY_VIEWED -> {
+            RecentlyViewedRoot(
+                onNavigateBack = {},
+                onNavigateToDetails = { repoId, owner, repo, sourceHost ->
+                    navController.navigate(
+                        GithubStoreGraph.DetailsScreen(repositoryId = repoId, owner = owner, repo = repo, sourceHost = sourceHost),
+                    )
+                },
+                onNavigateToDeveloperProfile = { username -> navController.navigate(GithubStoreGraph.DeveloperProfileScreen(username)) },
+                showBackButton = false,
+            )
+        }
+
+        ProfileWorkspaceSection.WHATS_NEW -> {
+            WhatsNewHistoryScreen(
+                entries = whatsNewEntries,
+                onNavigateBack = {},
+                showBackButton = false,
+            )
+        }
     }
 }
 
 internal fun navigateResolvedTarget(
     navController: NavHostController,
     target: KomiResolvedTarget,
+    uriHandler: UriHandler? = null,
 ) {
     when (target) {
         is KomiResolvedTarget.Repository -> {
@@ -166,6 +223,8 @@ internal fun navigateResolvedTarget(
             navController.navigate(GithubStoreGraph.DetailsScreen(owner = target.owner, repo = target.repo, sourceHost = target.sourceHost))
         }
 
-        is KomiResolvedTarget.ExternalBrowser -> {}
+        is KomiResolvedTarget.ExternalBrowser -> {
+            val _ = uriHandler?.let { handler -> runCatching { handler.openUri(target.url) } }
+        }
     }
 }

@@ -104,7 +104,15 @@ val viewModelsModule =
         viewModelOf(::ModerationViewModel)
         viewModelOf(::ReviewsViewModel)
         viewModelOf(::IssuesViewModel)
-        viewModelOf(::IssueDetailViewModel)
+        viewModel {
+            IssueDetailViewModel(
+                savedStateHandle = get(),
+                repository = get(),
+                userSessionRepository = get(),
+                installedAppsRepository = getOrNull(),
+                tweaksRepository = getOrNull(),
+            )
+        }
         viewModelOf(::SecurityViewModel)
         viewModelOf(::PullsViewModel)
         viewModelOf(::FavouritesViewModel)

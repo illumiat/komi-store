@@ -5,22 +5,24 @@
 //   ./gradlew :presentation:stabilityDump
 
 @Composable
-public fun zed.rainxch.recentlyviewed.presentation.RecentlyViewedRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDetails: kotlin.Function4<@[ParameterName(name = \, onNavigateToDeveloperProfile: kotlin.Function1<@[ParameterName(name = \, viewModel: zed.rainxch.recentlyviewed.presentation.RecentlyViewedViewModel): kotlin.Unit
+public fun zed.rainxch.recentlyviewed.presentation.RecentlyViewedRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDetails: kotlin.Function4<@[ParameterName(name = \, onNavigateToDeveloperProfile: kotlin.Function1<@[ParameterName(name = \, showBackButton: kotlin.Boolean, viewModel: zed.rainxch.recentlyviewed.presentation.RecentlyViewedViewModel): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - onNavigateBack: STABLE (function type)
     - onNavigateToDetails: STABLE (function type)
     - onNavigateToDeveloperProfile: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
     - viewModel: UNSTABLE (has mutable properties or unstable members)
 
 @Composable
-public fun zed.rainxch.recentlyviewed.presentation.RecentlyViewedScreen(state: zed.rainxch.recentlyviewed.presentation.RecentlyViewedState, onAction: kotlin.Function1<zed.rainxch.recentlyviewed.presentation.RecentlyViewedAction, kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.recentlyviewed.presentation.RecentlyViewedScreen(state: zed.rainxch.recentlyviewed.presentation.RecentlyViewedState, onAction: kotlin.Function1<zed.rainxch.recentlyviewed.presentation.RecentlyViewedAction, kotlin.Unit>, showBackButton: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (class with no mutable properties)
     - onAction: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
 
 @Composable
 public fun zed.rainxch.recentlyviewed.presentation.components.RecentlyViewedItem(repo: zed.rainxch.recentlyviewed.presentation.model.RecentlyViewedRepo, onItemClick: kotlin.Function0<kotlin.Unit>, onRemoveClick: kotlin.Function0<kotlin.Unit>, onDevProfileClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit

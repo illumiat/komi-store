@@ -52,6 +52,7 @@ import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalStatusColors
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
+import zed.rainxch.core.presentation.utils.rememberImageAttachmentPicker
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.cd_thumbs_up
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_comment_hint
@@ -60,6 +61,7 @@ import zed.rainxch.githubstore.core.presentation.res.repo_pages_comment_sign_in
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issue_comments_section
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issue_no_body
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issue_opened_by
+import zed.rainxch.repopages.domain.model.AttachmentPayload
 import zed.rainxch.repopages.domain.model.CiFailureSummary
 import zed.rainxch.repopages.domain.model.IssueComment
 import zed.rainxch.repopages.domain.model.IssueLabel
@@ -72,6 +74,7 @@ import zed.rainxch.repopages.presentation.components.RepoPagesLoading
 import zed.rainxch.repopages.presentation.components.RepoPagesTopBar
 
 private val ISSUE_DETAIL_STAGE_WIDTH = 880.dp
+private const val BYTES_PER_KIB = 1024
 
 @Composable
 fun IssueDetailRoot(
@@ -425,12 +428,41 @@ private fun CommentComposer(
                         enabled = !state.isPostingComment,
                     )
                 }
+                val pickImage =
+                    rememberImageAttachmentPicker { fileName, mimeType, bytes ->
+                        onAction(
+                            IssueDetailAction.OnAttachmentSelected(
+                                AttachmentPayload(
+                                    fileName = fileName,
+                                    mimeType = mimeType,
+                                    bytes = bytes,
+                                ),
+                            ),
+                        )
+                    }
+                state.pendingAttachment?.let { attachment ->
+                    KomiText(
+                        text = "待上传附件: ${attachment.fileName} (${attachment.bytes.size / BYTES_PER_KIB} KB)",
+                        role = KomiTextRole.Caption,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        KomiButton(
+                            onClick = pickImage,
+                            label = "图片",
+                            variant = KomiButtonVariant.Outline,
+                            size = KomiButtonSize.Sm,
+                            enabled = !state.isPostingComment,
+                        )
                         if (state.deviceEnvInfo != null) {
                             KomiButton(
                                 onClick = { onAction(IssueDetailAction.OnInsertDeviceEnvironment) },

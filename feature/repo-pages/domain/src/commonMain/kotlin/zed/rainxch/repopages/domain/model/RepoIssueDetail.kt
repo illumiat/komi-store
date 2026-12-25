@@ -11,4 +11,6 @@ data class RepoIssueDetail(
     val labels: List<IssueLabel>,
     val comments: List<IssueComment>,
     val reactionThumbsUp: Int = 0,
+    val isPullRequest: Boolean = false,
+    val headSha: String? = null,
 )

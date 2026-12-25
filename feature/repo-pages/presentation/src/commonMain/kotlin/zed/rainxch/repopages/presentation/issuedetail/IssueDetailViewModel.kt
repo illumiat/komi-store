@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.getOsVersion
+import zed.rainxch.core.domain.getPlatform
+import zed.rainxch.core.domain.repository.InstalledAppsRepository
+import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.RequestResidencyElement
@@ -32,17 +36,20 @@ import zed.rainxch.githubstore.core.presentation.res.repo_pages_react_failed
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_react_sign_in
 import zed.rainxch.repopages.domain.model.AttachmentPayload
 import zed.rainxch.repopages.domain.model.AttachmentUploadOutcome
+import zed.rainxch.repopages.domain.model.DeviceEnvironmentInfo
 import zed.rainxch.repopages.domain.model.ForgejoAttachmentDraft
 import zed.rainxch.repopages.domain.model.ReactionKind
 import zed.rainxch.repopages.domain.model.RepoIssueDetail
 import zed.rainxch.repopages.domain.repository.RepoPagesRepository
 import zed.rainxch.repopages.domain.utils.DeviceEnvironmentSummaryBuilder
 
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 class IssueDetailViewModel(
     savedStateHandle: SavedStateHandle,
     private val repository: RepoPagesRepository,
     private val userSessionRepository: UserSessionRepository,
+    private val installedAppsRepository: InstalledAppsRepository? = null,
+    private val tweaksRepository: TweaksRepository? = null,
 ) : ViewModel() {
     internal constructor(
         owner: String,
@@ -82,8 +89,35 @@ class IssueDetailViewModel(
 
     init {
         load()
+        loadInstalledEnvironmentInfo()
         sceneScope.launch {
             _state.update { it.copy(isLoggedIn = userSessionRepository.isCurrentlyUserLoggedIn()) }
+        }
+    }
+
+    private fun loadInstalledEnvironmentInfo() {
+        val appsRepo = installedAppsRepository ?: return
+        sceneScope.launch {
+            val matched =
+                appsRepo.getAllInstalledApps().firstOrNull()?.firstOrNull { app ->
+                    app.repoOwner.equals(owner, ignoreCase = true) &&
+                        app.repoName.equals(repo, ignoreCase = true) &&
+                        (app.sourceHost.orEmpty().equals(sourceHost.orEmpty(), ignoreCase = true))
+                } ?: return@launch
+            val installer = tweaksRepository?.getInstallerType()?.firstOrNull()?.name ?: "DEFAULT"
+            _state.update {
+                it.copy(
+                    deviceEnvInfo =
+                        DeviceEnvironmentInfo(
+                            appName = matched.appName,
+                            installedVersionName = matched.installedVersionName ?: matched.installedVersion,
+                            installedVersionCode = matched.installedVersionCode,
+                            abiVariant = matched.preferredAssetVariant ?: matched.systemArchitecture,
+                            osApiLabel = "${getPlatform().name} ${getOsVersion()}",
+                            installerType = installer,
+                        ),
+                )
+            }
         }
     }
 
@@ -393,6 +427,15 @@ class IssueDetailViewModel(
                             issueNumber = issueNumber,
                         )
                     }
+                    // Only pull requests with a real headSha query failed CI checks; plain issues skip it.
+                    val sha = detail.headSha?.takeIf { it.isNotBlank() }
+                    if (detail.isPullRequest && sha != null) {
+                        repository
+                            .getFailedCiChecks(owner, repo, commitSha = sha, sourceHost = sourceHost)
+                            .onSuccess { failures ->
+                                _state.update { it.copy(ciFailures = failures.toImmutableList()) }
+                            }
+                    }
                 }.onFailure { e ->
                     _state.update {
                         it.copy(
@@ -400,11 +443,6 @@ class IssueDetailViewModel(
                             errorMessage = e.toUserMessage(Res.string.failed_to_load),
                         )
                     }
-                }
-            repository
-                .getFailedCiChecks(owner, repo, commitSha = "HEAD", sourceHost = sourceHost)
-                .onSuccess { failures ->
-                    _state.update { it.copy(ciFailures = failures.toImmutableList()) }
                 }
         }
     }

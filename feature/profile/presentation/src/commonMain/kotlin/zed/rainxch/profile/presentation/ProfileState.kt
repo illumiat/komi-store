@@ -41,7 +41,7 @@ data class ProfileState(
     val socialError: String? = null,
     val socialRepos: ImmutableList<GithubRepoSummary> = persistentListOf(),
     val socialUsers: ImmutableList<GithubUser> = persistentListOf(),
-    val activeWorkspace: ProfileWorkspaceSection = ProfileWorkspaceSection.ANNOUNCEMENTS,
+    val activeWorkspace: ProfileWorkspaceSection = ProfileWorkspaceSection.INBOX,
 ) {
     val isUserLoggedIn: Boolean get() = session !is ProfileSession.SignedOut
 

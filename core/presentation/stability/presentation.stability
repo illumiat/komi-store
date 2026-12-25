@@ -2623,6 +2623,13 @@ public fun zed.rainxch.core.presentation.utils.rememberIconSeedColor(packageName
     - imageUrl: STABLE (class with no mutable properties)
 
 @Composable
+public fun zed.rainxch.core.presentation.utils.rememberImageAttachmentPicker(onPick: kotlin.Function3<@[ParameterName(name = \): kotlin.Function0<kotlin.Unit>
+  skippable: false
+  restartable: false
+  params:
+    - onPick: STABLE (function type)
+
+@Composable
 public fun zed.rainxch.core.presentation.utils.rememberNotificationPermissionRequester(): kotlin.Function0<kotlin.Unit>
   skippable: false
   restartable: false

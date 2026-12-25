@@ -7,6 +7,7 @@ import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -16,6 +17,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import zed.rainxch.core.data.data_source.TokenStore
 import zed.rainxch.core.data.network.DiscoveryAuxClientProvider
 import zed.rainxch.core.data.network.ForgejoClientRegistry
@@ -65,7 +73,7 @@ import zed.rainxch.repopages.domain.model.SecurityOverview
 import zed.rainxch.repopages.domain.repository.RepoPagesRepository
 import kotlin.io.encoding.Base64
 
-@Suppress("TooManyFunctions", "TooGenericExceptionCaught")
+@Suppress("TooManyFunctions", "TooGenericExceptionCaught", "LargeClass")
 class RepoPagesRepositoryImpl(
     private val clientProvider: GitHubClientProvider,
     private val logger: KomiStoreLogger,
@@ -243,7 +251,9 @@ class RepoPagesRepositoryImpl(
                         }
 
                     val issueDto = issueDeferred.await().getOrElse { return@coroutineScope Result.failure(it) }
-                    Result.success(issueDto.toRepoIssueDetail(commentsDeferred.await()))
+                    val isPr = issueDto.pullRequest != null
+                    val headSha = if (isPr) fetchPullHeadSha(owner, repo, number, sourceHost) else null
+                    Result.success(issueDto.toRepoIssueDetail(commentsDeferred.await(), isPullRequest = isPr, headSha = headSha))
                 }
             } catch (e: RateLimitException) {
                 Result.failure(e)
@@ -515,13 +525,45 @@ class RepoPagesRepositoryImpl(
         confirmedAssetsRepo: Boolean,
     ): AttachmentUploadOutcome =
         withContext(Dispatchers.IO) {
+            val resolvedMeta =
+                if (repoId <= 0L || permissions == null) {
+                    hostHttp(
+                        sourceHost = null,
+                        operationId = "repo-meta:$owner/$repo",
+                        userInitiated = true,
+                        request = { client, apiBase -> client.get("$apiBase/repos/$owner/$repo") },
+                        decode = ::decodeGithubRepoMeta,
+                    )
+                } else {
+                    repoId to permissions
+                }
             attachmentCoordinator.uploadGithubAttachment(
-                repoId = repoId,
+                repoId = resolvedMeta?.first ?: repoId,
                 viewerLogin = viewerLogin,
-                permissions = permissions,
+                permissions = resolvedMeta?.second ?: permissions,
                 attachment = attachment,
                 confirmedAssetsRepo = confirmedAssetsRepo,
             )
+        }
+
+    private suspend fun fetchPullHeadSha(
+        owner: String,
+        repo: String,
+        number: Int,
+        sourceHost: String?,
+    ): String? =
+        try {
+            hostHttp(
+                sourceHost = sourceHost,
+                operationId = "repo-pull-head:$owner/$repo#$number",
+                userInitiated = true,
+                request = { client, apiBase -> client.get("$apiBase/repos/$owner/$repo/pulls/$number") },
+                decode = ::decodePullHeadSha,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
 
     override suspend fun submitForgejoCommentWithAttachment(draft: ForgejoAttachmentDraft): ForgejoAttachmentSubmitResult =
@@ -529,7 +571,11 @@ class RepoPagesRepositoryImpl(
             attachmentCoordinator.submitForgejoCommentWithAttachment(draft)
         }
 
-    private fun IssueDto.toRepoIssueDetail(comments: List<IssueComment>): RepoIssueDetail =
+    private fun IssueDto.toRepoIssueDetail(
+        comments: List<IssueComment>,
+        isPullRequest: Boolean = false,
+        headSha: String? = null,
+    ): RepoIssueDetail =
         RepoIssueDetail(
             number = number,
             title = title,
@@ -541,6 +587,8 @@ class RepoPagesRepositoryImpl(
             labels = labels.map { it.toIssueLabel() },
             comments = comments,
             reactionThumbsUp = reactions?.plusOne ?: 0,
+            isPullRequest = isPullRequest,
+            headSha = headSha,
         )
 
     private suspend fun fetchAdvisories(
@@ -676,6 +724,40 @@ class RepoPagesRepositoryImpl(
                 ".github/SECURITY.md",
                 "docs/SECURITY.md",
             )
+    }
+}
+
+private val repoMetaJsonTopLevel = Json { ignoreUnknownKeys = true }
+
+private suspend fun decodePullHeadSha(response: HttpResponse): String? {
+    if (!response.status.isSuccess()) return null
+    val obj = repoMetaJsonTopLevel.parseToJsonElement(response.bodyAsText()) as? JsonObject
+    return (obj?.get("head") as? JsonObject)
+        ?.get("sha")
+        ?.jsonPrimitive
+        ?.contentOrNull
+        ?.takeIf { it.isNotBlank() }
+}
+
+private suspend fun decodeGithubRepoMeta(response: HttpResponse): Pair<Long, RepoPermissions>? {
+    val obj =
+        if (response.status.isSuccess()) {
+            repoMetaJsonTopLevel.parseToJsonElement(response.bodyAsText()) as? JsonObject
+        } else {
+            null
+        }
+    return obj?.let { parsed ->
+        val id = parsed["id"]?.jsonPrimitive?.longOrNull ?: 0L
+        val permsObj = parsed["permissions"] as? JsonObject
+        val perms =
+            RepoPermissions(
+                admin = permsObj?.get("admin")?.jsonPrimitive?.booleanOrNull ?: false,
+                maintain = permsObj?.get("maintain")?.jsonPrimitive?.booleanOrNull ?: false,
+                push = permsObj?.get("push")?.jsonPrimitive?.booleanOrNull ?: false,
+                triage = permsObj?.get("triage")?.jsonPrimitive?.booleanOrNull ?: false,
+                pull = permsObj?.get("pull")?.jsonPrimitive?.booleanOrNull ?: true,
+            )
+        id to perms
     }
 }
 

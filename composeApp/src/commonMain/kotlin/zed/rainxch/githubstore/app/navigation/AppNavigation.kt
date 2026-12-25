@@ -906,18 +906,20 @@ private fun AppNavHost(
 
         profileGraph(
             navController = navController,
-            unreadAnnouncementsCount = announcementsViewModel.unreadCount,
+            announcementsViewModel = announcementsViewModel,
+            whatsNewViewModel = whatsNewViewModel,
             unreadInboxCount = unreadInboxCount,
             tabCard = tabCard,
             sharedTransitionScope = sharedTransitionScope,
         )
 
         composable<GithubStoreGraph.InboxScreen> {
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
             CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
                 KomiPredictiveBackFrame {
                     InboxRoot(
                         onNavigateBack = { navController.navigateUp() },
-                        onOpenTarget = { target -> navigateResolvedTarget(navController, target) },
+                        onOpenTarget = { target -> navigateResolvedTarget(navController, target, uriHandler) },
                     )
                 }
             }

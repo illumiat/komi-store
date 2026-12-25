@@ -35,6 +35,7 @@ fun AnnouncementsScreen(
     state: AnnouncementsState,
     onAction: (AnnouncementsAction) -> Unit,
     onNavigateBack: () -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val colors = LocalPersonality.current.colors
 
@@ -47,7 +48,7 @@ fun AnnouncementsScreen(
             KomiTopBar(
                 title = stringResource(Res.string.announcements_title),
                 size = KomiTopBarSize.Compact,
-                onBack = onNavigateBack,
+                onBack = if (showBackButton) onNavigateBack else null,
                 actions = {
                     KomiIconButton(
                         icon = Icons.Rounded.Tune,

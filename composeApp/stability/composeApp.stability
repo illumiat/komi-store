@@ -74,21 +74,27 @@ public fun zed.rainxch.githubstore.app.navigation.BottomNavigation(currentScreen
     - tabCard: STABLE (marked @Stable or @Immutable)
 
 @Composable
-private fun zed.rainxch.githubstore.app.navigation.ProfileRouteContent(navController: androidx.navigation.NavHostController, hasUnreadAnnouncements: kotlin.Boolean, unreadInboxCount: kotlin.Int): kotlin.Unit
+private fun zed.rainxch.githubstore.app.navigation.ProfileRouteContent(navController: androidx.navigation.NavHostController, announcementsState: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAnnouncementsAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, whatsNewEntries: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>, hasUnreadAnnouncements: kotlin.Boolean, unreadInboxCount: kotlin.Int): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - navController: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - announcementsState: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onAnnouncementsAction: STABLE (function type)
+    - whatsNewEntries: UNKNOWN (interface or non-final class; concrete implementation unknown)
     - hasUnreadAnnouncements: STABLE (primitive type)
     - unreadInboxCount: STABLE (primitive type)
 
 @Composable
-private fun zed.rainxch.githubstore.app.navigation.ProfileWorkspaceSlot(section: zed.rainxch.profile.presentation.ProfileWorkspaceSection, navController: androidx.navigation.NavHostController): kotlin.Unit
+private fun zed.rainxch.githubstore.app.navigation.ProfileWorkspaceSlot(section: zed.rainxch.profile.presentation.ProfileWorkspaceSection, navController: androidx.navigation.NavHostController, announcementsState: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAnnouncementsAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, whatsNewEntries: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - section: STABLE (class with no mutable properties)
     - navController: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - announcementsState: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onAnnouncementsAction: STABLE (function type)
+    - whatsNewEntries: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
 private fun zed.rainxch.githubstore.app.navigation.rememberRailItems(hasUpdates: kotlin.Boolean, unreadAnnouncements: kotlin.Int, unreadInbox: kotlin.Int): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.bars.KomiNavItem>

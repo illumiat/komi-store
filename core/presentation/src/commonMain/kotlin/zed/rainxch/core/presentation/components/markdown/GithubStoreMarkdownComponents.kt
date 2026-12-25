@@ -3,7 +3,10 @@ package zed.rainxch.core.presentation.components.markdown
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import com.mikepenz.markdown.compose.components.MarkdownComponents
@@ -18,6 +21,7 @@ import org.intellij.markdown.IElementType
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
+import zed.rainxch.core.presentation.components.overlays.KomiImageLightbox
 
 fun githubStoreMarkdownComponents(
     imageTransformer: ImageTransformer,
@@ -89,15 +93,23 @@ private fun LinkAwareMarkdownImage(
             colorFilter = imageData.colorFilter,
         )
     } else {
+        var showLightbox by remember(imageSrc) { mutableStateOf(false) }
         Image(
             painter = imageData.painter,
             contentDescription = imageData.contentDescription,
-            modifier = blockModifier,
+            modifier = blockModifier.clickable { showLightbox = true },
             alignment = imageData.alignment,
             contentScale = imageData.contentScale,
             alpha = imageData.alpha,
             colorFilter = imageData.colorFilter,
         )
+        if (showLightbox) {
+            KomiImageLightbox(
+                imageUrl = imageSrc,
+                onDismiss = { showLightbox = false },
+                contentDescription = imageData.contentDescription,
+            )
+        }
     }
 }
 
