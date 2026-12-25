@@ -27,6 +27,9 @@ data class PersonalityColors(
     val scrim: Color,
     val screentoneOpacity: Float,
     val gridOpacity: Float,
+    val shellTray: Color = background,
+    val stageCanvas: Color = surface,
+    val elevatedCard: Color = surfaceContainer,
 ) {
     val isDark: Boolean get() = background.luminance() < 0.5f
 

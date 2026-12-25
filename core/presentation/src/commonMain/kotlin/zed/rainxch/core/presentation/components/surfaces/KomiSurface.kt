@@ -299,7 +299,7 @@ private fun classicFill(
         KomiSurfacePaper.Surface -> {
             when (elevation) {
                 KomiSurfaceElevation.Flat -> colors.surface
-                KomiSurfaceElevation.Card -> colors.surfaceContainer
+                KomiSurfaceElevation.Card -> colors.elevatedCard
                 KomiSurfaceElevation.Raised, KomiSurfaceElevation.Modal -> colors.surfaceContainerHigh
             }
         }

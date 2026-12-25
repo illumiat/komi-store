@@ -1,4 +1,4 @@
-package zed.rainxch.apps.presentation.import.util
+package zed.rainxch.core.presentation.locals
 
 import androidx.compose.runtime.compositionLocalOf
 

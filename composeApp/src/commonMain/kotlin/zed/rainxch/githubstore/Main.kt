@@ -26,13 +26,16 @@ import org.koin.compose.viewmodel.koinViewModel
 import zed.rainxch.apps.presentation.AppsAutoUpdateCheckController
 import zed.rainxch.core.data.network.CoilHttpClientProvider
 import zed.rainxch.core.domain.model.appearance.AccentId
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.presentation.ProfileAvatarSpec
 import zed.rainxch.core.presentation.components.createKomiImageLoader
 import zed.rainxch.core.presentation.locals.applyBackgroundResidentMedia
+import zed.rainxch.core.presentation.locals.rememberSystemReducedMotion
 import zed.rainxch.core.presentation.personality.classic.systemWallpaperColorScheme
 import zed.rainxch.core.presentation.personality.classicPersonality
 import zed.rainxch.core.presentation.personality.mangaPersonality
+import zed.rainxch.core.presentation.personality.model.MotionLevel
 import zed.rainxch.core.presentation.personality.toMangaAccent
 import zed.rainxch.core.presentation.personality.toMangaPaper
 import zed.rainxch.core.presentation.personality.utils.PersonalityTheme
@@ -133,23 +136,34 @@ fun App(
     val resolvedDarkTheme = mainState.isDarkTheme ?: isSystemInDarkTheme()
     LaunchedEffect(resolvedDarkTheme) { onResolvedDarkTheme(resolvedDarkTheme) }
 
+    val systemReducedMotion = rememberSystemReducedMotion()
+    val motionLevel =
+        when (mainState.motionPreference) {
+            AppMotionPreference.SYSTEM -> if (systemReducedMotion) MotionLevel.OFF else MotionLevel.FULL
+            AppMotionPreference.FULL -> MotionLevel.FULL
+            AppMotionPreference.SUBTLE -> MotionLevel.SUBTLE
+            AppMotionPreference.OFF -> MotionLevel.OFF
+        }
+
     val personality =
         when (mainState.personality) {
             AppPersonality.MANGA -> {
                 mangaPersonality(
                     paper = mainState.mangaPaper.toMangaPaper(),
                     accent = mainState.accent.toMangaAccent(),
+                    motion = motionLevel,
                 )
             }
 
             AppPersonality.CLASSIC -> {
                 val wallpaper = if (mainState.accent == AccentId.WALLPAPER) systemWallpaperColorScheme(resolvedDarkTheme) else null
-                remember(resolvedDarkTheme, mainState.isAmoledTheme, mainState.accent, wallpaper) {
+                remember(resolvedDarkTheme, mainState.isAmoledTheme, mainState.accent, wallpaper, motionLevel) {
                     classicPersonality(
                         dark = resolvedDarkTheme,
                         amoled = mainState.isAmoledTheme,
                         accent = mainState.accent,
                         wallpaper = wallpaper,
+                        motion = motionLevel,
                     )
                 }
             }

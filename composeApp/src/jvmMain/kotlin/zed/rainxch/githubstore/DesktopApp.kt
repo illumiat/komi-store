@@ -170,15 +170,35 @@ fun main(args: Array<String>) {
             title = stringResource(Res.string.app_name),
             icon = painterResource(Res.drawable.app_icon),
             onKeyEvent = { keyEvent ->
-                if (keyEvent.key == Key.F && keyEvent.type == KeyEventType.KeyDown) {
-                    if (keyEvent.isCtrlPressed || keyEvent.isMetaPressed) {
-                        KeyboardNavigation.onKeyClicked(KeyboardNavigationEvent.OnCtrlFClick)
-                        true
-                    } else {
-                        false
-                    }
-                } else {
+                if (keyEvent.type != KeyEventType.KeyDown) {
                     false
+                } else {
+                    val modifierPressed = keyEvent.isCtrlPressed || keyEvent.isMetaPressed
+                    when {
+                        modifierPressed && keyEvent.key == Key.F -> {
+                            KeyboardNavigation.onKeyClicked(KeyboardNavigationEvent.OnCtrlFClick)
+                            true
+                        }
+
+                        modifierPressed && keyEvent.key == Key.K -> {
+                            KeyboardNavigation.onKeyClicked(KeyboardNavigationEvent.OnCtrlKClick)
+                            true
+                        }
+
+                        modifierPressed && keyEvent.key == Key.B -> {
+                            KeyboardNavigation.onKeyClicked(KeyboardNavigationEvent.OnCtrlBClick)
+                            true
+                        }
+
+                        keyEvent.key == Key.Escape -> {
+                            KeyboardNavigation.onKeyClicked(KeyboardNavigationEvent.OnEscapeClick)
+                            true
+                        }
+
+                        else -> {
+                            false
+                        }
+                    }
                 }
             },
         ) {

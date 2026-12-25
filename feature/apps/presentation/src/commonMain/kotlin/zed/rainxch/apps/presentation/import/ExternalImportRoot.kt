@@ -9,7 +9,6 @@ import zed.rainxch.core.presentation.components.overlays.KomiDropdown
 import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -30,8 +29,6 @@ import zed.rainxch.apps.presentation.import.components.ImportProgressScreen
 import zed.rainxch.apps.presentation.import.components.PermissionRationaleScreen
 import zed.rainxch.apps.presentation.import.components.WizardList
 import zed.rainxch.apps.presentation.import.model.ImportPhase
-import zed.rainxch.apps.presentation.import.util.LocalReducedMotion
-import zed.rainxch.apps.presentation.import.util.rememberSystemReducedMotion
 import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.bars.KomiTopBarSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
@@ -87,166 +84,162 @@ fun ExternalImportRoot(
         }
     }
 
-    val reducedMotion = rememberSystemReducedMotion()
-
-    CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
-        KomiScaffold(
-            topBar = {
-                KomiTopBar(
-                    title = stringResource(Res.string.external_import_top_bar_title),
-                    size = KomiTopBarSize.Compact,
-                    onBack = { viewModel.onAction(ExternalImportAction.OnExit) },
-                    actions = if (state.phase == ImportPhase.AwaitingReview && state.cards.size > 1) {
-                        {
-                            KomiDropdown(
-                                entries = persistentListOf(
-                                    KomiMenuItem(
-                                        id = "skip_remaining",
-                                        label = stringResource(Res.string.external_import_overflow_skip_remaining),
-                                    ),
+    KomiScaffold(
+        topBar = {
+            KomiTopBar(
+                title = stringResource(Res.string.external_import_top_bar_title),
+                size = KomiTopBarSize.Compact,
+                onBack = { viewModel.onAction(ExternalImportAction.OnExit) },
+                actions = if (state.phase == ImportPhase.AwaitingReview && state.cards.size > 1) {
+                    {
+                        KomiDropdown(
+                            entries = persistentListOf(
+                                KomiMenuItem(
+                                    id = "skip_remaining",
+                                    label = stringResource(Res.string.external_import_overflow_skip_remaining),
                                 ),
-                                onSelect = { item ->
-                                    when (item.id) {
-                                        "skip_remaining" ->
-                                            viewModel.onAction(ExternalImportAction.OnSkipRemaining)
-                                    }
-                                },
-                                trigger = { onClick ->
-                                    KomiIconButton(
-                                        icon = Icons.Rounded.MoreVert,
-                                        contentDescription = stringResource(Res.string.external_import_overflow_more),
-                                        onClick = onClick,
-                                        variant = KomiButtonVariant.Tonal,
-                                    )
-                                },
-                            )
-                        }
+                            ),
+                            onSelect = { item ->
+                                when (item.id) {
+                                    "skip_remaining" ->
+                                        viewModel.onAction(ExternalImportAction.OnSkipRemaining)
+                                }
+                            },
+                            trigger = { onClick ->
+                                KomiIconButton(
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = stringResource(Res.string.external_import_overflow_more),
+                                    onClick = onClick,
+                                    variant = KomiButtonVariant.Tonal,
+                                )
+                            },
+                        )
+                    }
+                } else {
+                    null
+                },
+            )
+        },
+        toastState = toastState,
+    ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            when (state.phase) {
+                ImportPhase.Idle, ImportPhase.Scanning, ImportPhase.AutoImporting -> {
+                    ImportProgressScreen(
+                        phase = state.phase,
+                        totalCandidates = state.totalCandidates,
+                        isWaitingForNetwork = state.isWaitingForNetwork,
+                        canSkip = state.isSkipAvailable &&
+                            (state.phase == ImportPhase.Scanning ||
+                                state.phase == ImportPhase.AutoImporting),
+                        onSkip = {
+                            viewModel.onAction(ExternalImportAction.OnSkipLongScan)
+                        },
+                        onRetry = {
+                            viewModel.onAction(ExternalImportAction.OnRetryMatchSession)
+                        },
+                    )
+                }
+
+                ImportPhase.RequestingPermission -> {
+                    PermissionRationaleScreen(
+                        onAction = viewModel::onAction,
+                    )
+                }
+
+                ImportPhase.AutoImportSummary -> {
+                    AutoImportSummaryScreen(
+                        autoLinkedCount = state.autoImported,
+                        autoLinkedLabels = state.autoLinkedLabels,
+                        cardsRemaining = state.cards.size,
+                        onContinue = {
+                            viewModel.onAction(ExternalImportAction.OnAutoSummaryContinue)
+                        },
+                        onUndoAll = {
+                            viewModel.onAction(ExternalImportAction.OnAutoSummaryUndoAll)
+                        },
+                    )
+                }
+
+                ImportPhase.AwaitingReview -> {
+                    if (state.cards.isEmpty()) {
+                        EmptyStateScreen(
+                            isPermissionDenied = state.isPermissionDenied,
+                            onRequestPermission = {
+                                viewModel.onAction(ExternalImportAction.OnRequestPermission)
+                            },
+                            onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
+                            onAddManually = {
+                                viewModel.onAction(ExternalImportAction.OnAddManually)
+                            },
+                        )
                     } else {
-                        null
-                    },
-                )
-            },
-            toastState = toastState,
-        ) { padding ->
-            Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-                when (state.phase) {
-                    ImportPhase.Idle, ImportPhase.Scanning, ImportPhase.AutoImporting -> {
-                        ImportProgressScreen(
-                            phase = state.phase,
-                            totalCandidates = state.totalCandidates,
-                            isWaitingForNetwork = state.isWaitingForNetwork,
-                            canSkip = state.isSkipAvailable &&
-                                    (state.phase == ImportPhase.Scanning ||
-                                            state.phase == ImportPhase.AutoImporting),
-                            onSkip = {
-                                viewModel.onAction(ExternalImportAction.OnSkipLongScan)
+                        WizardList(
+                            cards = state.cards,
+                            expandedPackages = state.expandedPackages,
+                            activeSearchPackage = state.activeSearchPackage,
+                            searchQuery = state.searchQuery,
+                            searchResults = state.searchResults,
+                            isSearching = state.isSearching,
+                            searchError = state.searchError,
+                            onToggleExpanded = { pkg ->
+                                viewModel.onAction(
+                                    ExternalImportAction.OnToggleCardExpanded(pkg),
+                                )
                             },
-                            onRetry = {
-                                viewModel.onAction(ExternalImportAction.OnRetryMatchSession)
+                            onPick = { pkg, suggestion ->
+                                viewModel.onAction(
+                                    ExternalImportAction.OnPickSuggestion(pkg, suggestion),
+                                )
                             },
-                        )
-                    }
-
-                    ImportPhase.RequestingPermission -> {
-                        PermissionRationaleScreen(
-                            onAction = viewModel::onAction,
-                        )
-                    }
-
-                    ImportPhase.AutoImportSummary -> {
-                        AutoImportSummaryScreen(
-                            autoLinkedCount = state.autoImported,
-                            autoLinkedLabels = state.autoLinkedLabels,
-                            cardsRemaining = state.cards.size,
-                            onContinue = {
-                                viewModel.onAction(ExternalImportAction.OnAutoSummaryContinue)
+                            onSkip = { pkg ->
+                                viewModel.onAction(ExternalImportAction.OnSkipCard(pkg))
                             },
-                            onUndoAll = {
-                                viewModel.onAction(ExternalImportAction.OnAutoSummaryUndoAll)
+                            onLink = { pkg ->
+                                viewModel.onAction(ExternalImportAction.OnLinkCard(pkg))
+                            },
+                            onSearchQueryChange = { pkg, query ->
+                                viewModel.onAction(
+                                    ExternalImportAction.OnSearchOverrideChanged(pkg, query),
+                                )
+                            },
+                            onSearchSubmit = { pkg ->
+                                viewModel.onAction(
+                                    ExternalImportAction.OnSearchOverrideSubmit(pkg),
+                                )
+                            },
+                            onAddManually = {
+                                viewModel.onAction(ExternalImportAction.OnAddManually)
                             },
                         )
-                    }
-
-                    ImportPhase.AwaitingReview -> {
-                        if (state.cards.isEmpty()) {
-                            EmptyStateScreen(
-                                isPermissionDenied = state.isPermissionDenied,
-                                onRequestPermission = {
-                                    viewModel.onAction(ExternalImportAction.OnRequestPermission)
-                                },
-                                onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
-                                onAddManually = {
-                                    viewModel.onAction(ExternalImportAction.OnAddManually)
-                                },
-                            )
-                        } else {
-                            WizardList(
-                                cards = state.cards,
-                                expandedPackages = state.expandedPackages,
-                                activeSearchPackage = state.activeSearchPackage,
-                                searchQuery = state.searchQuery,
-                                searchResults = state.searchResults,
-                                isSearching = state.isSearching,
-                                searchError = state.searchError,
-                                onToggleExpanded = { pkg ->
-                                    viewModel.onAction(
-                                        ExternalImportAction.OnToggleCardExpanded(pkg),
-                                    )
-                                },
-                                onPick = { pkg, suggestion ->
-                                    viewModel.onAction(
-                                        ExternalImportAction.OnPickSuggestion(pkg, suggestion),
-                                    )
-                                },
-                                onSkip = { pkg ->
-                                    viewModel.onAction(ExternalImportAction.OnSkipCard(pkg))
-                                },
-                                onLink = { pkg ->
-                                    viewModel.onAction(ExternalImportAction.OnLinkCard(pkg))
-                                },
-                                onSearchQueryChange = { pkg, query ->
-                                    viewModel.onAction(
-                                        ExternalImportAction.OnSearchOverrideChanged(pkg, query),
-                                    )
-                                },
-                                onSearchSubmit = { pkg ->
-                                    viewModel.onAction(
-                                        ExternalImportAction.OnSearchOverrideSubmit(pkg),
-                                    )
-                                },
-                                onAddManually = {
-                                    viewModel.onAction(ExternalImportAction.OnAddManually)
-                                },
-                            )
-                        }
-                    }
-
-                    ImportPhase.Done -> {
-                        if (state.cards.isEmpty() && state.trackedCount == 0) {
-                            EmptyStateScreen(
-                                isPermissionDenied = state.isPermissionDenied,
-                                onRequestPermission = {
-                                    viewModel.onAction(ExternalImportAction.OnRequestPermission)
-                                },
-                                onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
-                                onAddManually = {
-                                    viewModel.onAction(ExternalImportAction.OnAddManually)
-                                },
-                            )
-                        } else {
-                            CompletionToast(
-                                trackedCount = state.trackedCount,
-                                skipped = state.skipped,
-                                onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
-                            )
-                        }
                     }
                 }
 
-                if (state.phase == ImportPhase.Done && state.confettiPlayCount > 0) {
-                    key(state.confettiPlayCount) {
-                        ConfettiOverlay(enabled = true)
+                ImportPhase.Done -> {
+                    if (state.cards.isEmpty() && state.trackedCount == 0) {
+                        EmptyStateScreen(
+                            isPermissionDenied = state.isPermissionDenied,
+                            onRequestPermission = {
+                                viewModel.onAction(ExternalImportAction.OnRequestPermission)
+                            },
+                            onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
+                            onAddManually = {
+                                viewModel.onAction(ExternalImportAction.OnAddManually)
+                            },
+                        )
+                    } else {
+                        CompletionToast(
+                            trackedCount = state.trackedCount,
+                            skipped = state.skipped,
+                            onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
+                        )
                     }
+                }
+            }
+
+            if (state.phase == ImportPhase.Done && state.confettiPlayCount > 0) {
+                key(state.confettiPlayCount) {
+                    ConfettiOverlay(enabled = true)
                 }
             }
         }

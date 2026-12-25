@@ -75,6 +75,7 @@ val viewModelsModule =
                 appScope = get(),
                 gatewayStatusObserver = get(),
                 writeSubmissionRunner = get(),
+                sceneRegistry = get(),
             )
         }
         viewModel { (args: GithubStoreGraph.DetailsAboutScreen) ->

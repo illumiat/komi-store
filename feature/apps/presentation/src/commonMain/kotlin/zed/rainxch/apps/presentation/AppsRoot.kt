@@ -51,7 +51,6 @@ import zed.rainxch.core.presentation.components.ScrollbarContainer
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiFab
-import zed.rainxch.core.presentation.components.bars.LocalTabCardSlot
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
 import zed.rainxch.core.presentation.components.overlays.KomiToastState
@@ -253,8 +252,8 @@ fun AppsScreen(
     toastState: KomiToastState,
 ) {
     val colors = LocalPersonality.current.colors
-    // Classic's tab card holds the search field; elsewhere it stays above the list.
-    val searchInCard = LocalTabCardSlot.current != null
+    // Local installed-apps search stays pinned in AppsTopbar to avoid duplicating the global search pill.
+    val searchInCard = false
     KomiScaffold(
         topBar = {
             AppsTopbar(

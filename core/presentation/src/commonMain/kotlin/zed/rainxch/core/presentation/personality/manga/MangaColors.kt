@@ -92,5 +92,8 @@ fun mangaColors(
         scrim = ink.shadow,
         screentoneOpacity = ink.screentoneOpacity,
         gridOpacity = ink.gridOpacity,
+        shellTray = ink.well,
+        stageCanvas = ink.page,
+        elevatedCard = ink.panel,
     )
 }

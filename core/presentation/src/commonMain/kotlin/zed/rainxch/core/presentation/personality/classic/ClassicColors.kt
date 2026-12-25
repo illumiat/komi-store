@@ -2,6 +2,7 @@ package zed.rainxch.core.presentation.personality.classic
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
@@ -68,9 +69,30 @@ private fun ColorScheme.amoled(): ColorScheme =
         surfaceContainerLowest = Color.Black,
     )
 
+private const val DARK_LUMINANCE_THRESHOLD = 0.5f
+
 // Komi's surface is the card fill, which Material calls surfaceContainerLow.
-internal fun ColorScheme.toClassicColors(): PersonalityColors =
-    PersonalityColors(
+internal fun ColorScheme.toClassicColors(): PersonalityColors {
+    val isAmoledDark = background == Color.Black
+    val isDark = background.luminance() < DARK_LUMINANCE_THRESHOLD
+    val tray =
+        when {
+            isAmoledDark -> Color.Black
+            isDark -> surfaceContainerLowest
+            else -> surfaceContainer
+        }
+    val canvas =
+        when {
+            isAmoledDark -> surfaceContainerLowest
+            else -> background
+        }
+    val card =
+        when {
+            isAmoledDark -> surfaceContainer
+            isDark -> surfaceContainerLow
+            else -> surfaceContainerLowest
+        }
+    return PersonalityColors(
         primary = primary,
         onPrimary = onPrimary,
         primaryContainer = primaryContainer,
@@ -92,4 +114,8 @@ internal fun ColorScheme.toClassicColors(): PersonalityColors =
         scrim = scrim,
         screentoneOpacity = 0f,
         gridOpacity = 0f,
+        shellTray = tray,
+        stageCanvas = canvas,
+        elevatedCard = card,
     )
+}

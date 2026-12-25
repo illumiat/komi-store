@@ -1,21 +1,25 @@
 package zed.rainxch.core.presentation.personality.utils
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import zed.rainxch.core.presentation.locals.LocalAppLanguageTag
 import zed.rainxch.core.presentation.locals.LocalPersonality
+import zed.rainxch.core.presentation.locals.LocalReducedMotion
 import zed.rainxch.core.presentation.locals.LocalStatusColors
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
@@ -24,6 +28,8 @@ import zed.rainxch.core.presentation.personality.classic.withClassicFonts
 import zed.rainxch.core.presentation.personality.fonts.komiScriptForLanguageTag
 import zed.rainxch.core.presentation.personality.manga.withMangaFonts
 import zed.rainxch.core.presentation.personality.model.PersonalityColors
+import zed.rainxch.core.presentation.personality.model.PersonalityMotion
+import zed.rainxch.core.presentation.personality.model.layoutSpatial
 import zed.rainxch.core.presentation.status.statusColors
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -46,22 +52,50 @@ fun PersonalityTheme(
             is MangaPersonality -> resolved.colors.toMaterialColorScheme()
         }
     val typography = resolved.toMaterialTypography()
+    val motionScheme = remember(resolved.motion) { resolved.motion.toMaterialMotionScheme() }
     CompositionLocalProvider(
         LocalPersonality provides resolved,
+        LocalReducedMotion provides !resolved.motion.animates,
         LocalStatusColors provides statusColors(resolved.colors.isDark),
         LocalContentColor provides resolved.colors.onBackground,
     ) {
         when (resolved) {
             is ClassicPersonality -> {
-                MaterialExpressiveTheme(colorScheme = colorScheme, typography = typography, content = content)
+                MaterialExpressiveTheme(
+                    colorScheme = colorScheme,
+                    motionScheme = motionScheme,
+                    typography = typography,
+                    content = content,
+                )
             }
 
             is MangaPersonality -> {
-                MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
+                MaterialTheme(
+                    colorScheme = colorScheme,
+                    motionScheme = motionScheme,
+                    typography = typography,
+                    content = content,
+                )
             }
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+internal fun PersonalityMotion.toMaterialMotionScheme(): MotionScheme =
+    object : MotionScheme {
+        override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = defaultSpatial()
+
+        override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = fastSpatial()
+
+        override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = layoutSpatial()
+
+        override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = defaultEffects()
+
+        override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = fastEffects()
+
+        override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects()
+    }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun Personality.toMaterialTypography(): Typography {

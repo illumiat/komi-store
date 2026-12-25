@@ -69,6 +69,7 @@ import zed.rainxch.core.domain.scheduling.GatewayAccessNotice
 import zed.rainxch.core.domain.scheduling.GatewayStatusObserver
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.RequestResidencyElement
+import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
 import zed.rainxch.core.domain.scheduling.TaskDemand
@@ -180,6 +181,7 @@ class DetailsViewModel(
     private val appScope: CoroutineScope,
     private val gatewayStatusObserver: GatewayStatusObserver? = null,
     private val writeSubmissionRunner: WriteSubmissionRunner? = null,
+    private val sceneRegistry: SceneRegistry? = null,
 ) : ViewModel() {
     private val repositoryId: Long = args.repositoryId
     private val ownerParam: String = args.owner
@@ -220,6 +222,7 @@ class DetailsViewModel(
         packageNameParam: String? = null,
         gatewayStatusObserver: GatewayStatusObserver? = null,
         writeSubmissionRunner: WriteSubmissionRunner? = null,
+        sceneRegistry: SceneRegistry? = null,
     ) : this(
         args =
             GithubStoreGraph.DetailsScreen(
@@ -255,6 +258,7 @@ class DetailsViewModel(
         appScope = appScope,
         gatewayStatusObserver = gatewayStatusObserver,
         writeSubmissionRunner = writeSubmissionRunner,
+        sceneRegistry = sceneRegistry,
     )
 
     val sceneTicket: SceneTicket =
@@ -3459,6 +3463,7 @@ class DetailsViewModel(
     override fun onCleared() {
         super.onCleared()
 
+        sceneRegistry?.close(sceneTicket)
         releaseWindowGate.advancePageGeneration()
         cancelAllReadJobs()
         observeInstalledAppJob?.cancel()

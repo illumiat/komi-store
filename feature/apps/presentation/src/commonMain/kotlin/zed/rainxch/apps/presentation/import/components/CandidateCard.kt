@@ -39,7 +39,7 @@ import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.InstalledAppIcon
 import zed.rainxch.apps.presentation.import.model.CandidateUi
 import zed.rainxch.apps.presentation.import.model.RepoSuggestionUi
-import zed.rainxch.apps.presentation.import.util.LocalReducedMotion
+import zed.rainxch.core.presentation.locals.LocalReducedMotion
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.external_import_card_action_less
 import zed.rainxch.githubstore.core.presentation.res.external_import_card_action_link

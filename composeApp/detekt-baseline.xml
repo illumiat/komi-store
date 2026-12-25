@@ -7,7 +7,6 @@
     <ID>CyclomaticComplexMethod:DeepLinkParser.kt$DeepLinkParser$private fun isStrictlyValidOwnerRepo( owner: String, repo: String, ): Boolean</ID>
     <ID>CyclomaticComplexMethod:DeepLinkParser.kt$DeepLinkParser$private fun parseAuthCallback(uri: String): DeepLinkDestination</ID>
     <ID>CyclomaticComplexMethod:DesktopApp.kt$fun main(args: Array&lt;String&gt;)</ID>
-    <ID>CyclomaticComplexMethod:DesktopSidebar.kt$@Composable fun DesktopSidebar( currentScreen: GithubStoreGraph?, onNavigate: (GithubStoreGraph) -&gt; Unit, rail: Boolean, unreadAnnouncementsCount: Int, modifier: Modifier = Modifier, )</ID>
     <ID>CyclomaticComplexMethod:HandleDesktopToolbarDeeplinks.kt$@Composable fun HandleDesktopToolbarDeeplinks( deepLinkUris: ReceiveChannel&lt;String&gt;, onDeepLinkConsumed: () -&gt; Unit, navController: NavHostController, )</ID>
     <ID>CyclomaticComplexMethod:Main.kt$@Composable fun App( deepLinkUri: String? = null, onDeepLinkConsumed: () -&gt; Unit = {}, onResolvedDarkTheme: (Boolean) -&gt; Unit = {}, onContentPainted: () -&gt; Unit = {}, )</ID>
     <ID>FunctionNaming:WindowsDarkTitleBar.kt$DwmApi$fun DwmSetWindowAttribute( hwnd: WinDef.HWND, attribute: Int, value: IntByReference, size: Int, ): Int</ID>
@@ -39,6 +38,5 @@
     <ID>TooGenericExceptionCaught:MainViewModel.kt$MainViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:WhatsNewLoaderImpl.kt$WhatsNewLoaderImpl$t: Throwable</ID>
     <ID>TooManyFunctions:DesktopDeepLink.kt$DesktopDeepLink</ID>
-    <ID>TooManyFunctions:DesktopSidebar.kt$zed.rainxch.githubstore.app.navigation.DesktopSidebar.kt</ID>
   </CurrentIssues>
 </SmellBaseline>

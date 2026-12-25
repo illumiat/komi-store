@@ -16,13 +16,15 @@ data class KomiSpring(
 )
 
 // Spatial springs move and resize things and may overshoot; effects springs fade and
-// recolor and never do. Fast suits small parts (buttons, chips), default suits panels.
+// recolor and never do. Layout spatial springs stay critically damped (1.0f) to avoid
+// container jitter during width/fold transitions.
 @Immutable
 data class PersonalityMotion(
     val level: MotionLevel,
     val fastSpatialSpring: KomiSpring,
     val defaultSpatialSpring: KomiSpring,
     val bouncySpatialSpring: KomiSpring,
+    val layoutSpatialSpring: KomiSpring,
     val fastEffectsSpring: KomiSpring,
     val defaultEffectsSpring: KomiSpring,
     val slowEffectsSpring: KomiSpring,
@@ -49,21 +51,30 @@ data class PersonalityMotion(
     fun <T> short(
         delayMillis: Int = 0,
         easing: Easing = FastOutSlowInEasing,
-    ): TweenSpec<T> = tween(shortMs, delayMillis, easing)
+    ): FiniteAnimationSpec<T> = if (animates) tween(shortMs, delayMillis, easing) else snap()
 
     fun <T> medium(
         delayMillis: Int = 0,
         easing: Easing = FastOutSlowInEasing,
-    ): TweenSpec<T> = tween(mediumMs, delayMillis, easing)
+    ): FiniteAnimationSpec<T> = if (animates) tween(mediumMs, delayMillis, easing) else snap()
 
     fun <T> long(
         delayMillis: Int = 0,
         easing: Easing = FastOutSlowInEasing,
-    ): TweenSpec<T> = tween(longMs, delayMillis, easing)
+    ): FiniteAnimationSpec<T> = if (animates) tween(longMs, delayMillis, easing) else snap()
 
-    // For looping decoration (pulses, shimmer); callers stop the loop when nothing animates.
-    fun <T> ambient(easing: Easing = FastOutSlowInEasing): TweenSpec<T> = tween(ambientMs, easing = easing)
+    // For looping decoration (pulses, shimmer): always returns a non-zero TweenSpec so
+    // infiniteRepeatable never divides by zero; callers stop loops when !animates.
+    fun <T> ambient(easing: Easing = FastOutSlowInEasing): TweenSpec<T> = tween(ambientMs.coerceAtLeast(1), easing = easing)
 }
+
+// Critically damped layout transition (1.0f damping); snaps while resizing or in OFF mode.
+fun <T> PersonalityMotion.layoutSpatial(resizing: Boolean = false): FiniteAnimationSpec<T> =
+    if (!animates || resizing) {
+        snap()
+    } else {
+        spring(dampingRatio = 1f, stiffness = layoutSpatialSpring.stiffness)
+    }
 
 private fun <T> KomiSpring.spec(animates: Boolean): FiniteAnimationSpec<T> =
     if (animates) spring(dampingRatio = dampingRatio, stiffness = stiffness) else snap()

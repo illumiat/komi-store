@@ -650,12 +650,6 @@ public fun zed.rainxch.apps.presentation.import.util.rememberSdkInt(): kotlin.In
   params:
 
 @Composable
-public fun zed.rainxch.apps.presentation.import.util.rememberSystemReducedMotion(): kotlin.Boolean
-  skippable: false
-  restartable: false
-  params:
-
-@Composable
 public fun zed.rainxch.apps.presentation.starred.StarredPickerRoot(viewModel: zed.rainxch.apps.presentation.starred.StarredPickerViewModel, onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDetails: kotlin.Function3<@[ParameterName(name = \): kotlin.Unit
   skippable: true
   restartable: true
