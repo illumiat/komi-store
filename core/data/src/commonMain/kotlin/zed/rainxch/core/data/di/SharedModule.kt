@@ -12,6 +12,7 @@ import zed.rainxch.core.data.di.registerScheduling
 import zed.rainxch.core.data.download.AssetSourceRefetcher
 import zed.rainxch.core.data.download.DefaultAssetSourceRefetcher
 import zed.rainxch.core.data.download.MultiSourceDownloaderImpl
+import zed.rainxch.core.data.inbox.InboxRepositoryImpl
 import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.dao.CacheDao
 import zed.rainxch.core.data.local.db.dao.ExternalLinkDao
@@ -64,6 +65,7 @@ import zed.rainxch.core.data.services.DefaultDownloadOrchestrator
 import zed.rainxch.core.data.services.DefaultSystemInstallSerializer
 import zed.rainxch.core.data.translation.TranslationRepositoryImpl
 import zed.rainxch.core.domain.getPlatform
+import zed.rainxch.core.domain.inbox.InboxRepository
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.model.system.Platform
@@ -371,6 +373,19 @@ val coreModule =
 
         single {
             SharedEntityStateBus()
+        }
+
+        single<InboxRepository> {
+            InboxRepositoryImpl(
+                inboxThreadDao = get(),
+                inboxPollCursorDao = get(),
+                githubClientProvider = { get<GitHubClientProvider>().client },
+                tokenStore = get(),
+                forgejoClientRegistry = get(),
+                hostTokenRepository = get(),
+                gateway = get(),
+                logger = get(),
+            )
         }
 
         single<TranslationRepository> {

@@ -26,8 +26,8 @@ import zed.rainxch.core.domain.repository.HostTokenRepository
 import zed.rainxch.core.domain.repository.RateLimitRepository
 
 class ForgejoApiClient private constructor(
-    internal val apiBaseUrl: String,
-    internal val httpClient: HttpClient,
+    val apiBaseUrl: String,
+    val httpClient: HttpClient,
 ) {
     constructor(
         host: String,

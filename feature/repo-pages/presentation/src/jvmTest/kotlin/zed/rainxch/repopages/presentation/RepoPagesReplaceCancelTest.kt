@@ -58,17 +58,20 @@ class RepoPagesReplaceCancelTest {
             repo: String,
             state: IssueState,
             page: Int,
+            sourceHost: String?,
         ): Result<IssuesPage> = onGetIssues(state, page)
 
         override suspend fun getIssueDetail(
             owner: String,
             repo: String,
             number: Int,
+            sourceHost: String?,
         ): Result<RepoIssueDetail> = Result.failure(UnsupportedOperationException())
 
         override suspend fun getSecurityOverview(
             owner: String,
             repo: String,
+            sourceHost: String?,
         ): Result<SecurityOverview> = Result.failure(UnsupportedOperationException())
 
         override suspend fun addIssueComment(
@@ -76,6 +79,7 @@ class RepoPagesReplaceCancelTest {
             repo: String,
             number: Int,
             body: String,
+            sourceHost: String?,
         ): Result<IssueComment> = Result.failure(UnsupportedOperationException())
 
         override suspend fun createIssue(
@@ -83,18 +87,21 @@ class RepoPagesReplaceCancelTest {
             repo: String,
             title: String,
             body: String,
+            sourceHost: String?,
         ): Result<Int> = onCreateIssue(title, body)
 
         override suspend fun reactToIssue(
             owner: String,
             repo: String,
             number: Int,
+            sourceHost: String?,
         ): Result<Boolean> = Result.failure(UnsupportedOperationException())
 
         override suspend fun reactToComment(
             owner: String,
             repo: String,
             commentId: Long,
+            sourceHost: String?,
         ): Result<Boolean> = Result.failure(UnsupportedOperationException())
 
         override suspend fun getPullRequests(
@@ -102,6 +109,7 @@ class RepoPagesReplaceCancelTest {
             repo: String,
             state: IssueState,
             page: Int,
+            sourceHost: String?,
         ): Result<List<RepoPullRequest>> = onGetPulls(state, page)
     }
 
