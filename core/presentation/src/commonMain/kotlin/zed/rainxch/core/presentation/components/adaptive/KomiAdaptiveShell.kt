@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,8 +90,10 @@ fun KomiAdaptiveShell(
     val isResizing = rememberContinuousResizing(windowSize)
     val personality = LocalPersonality.current
     val colors = personality.colors
-    // Wrap the slot in movableContentOf so crossing the 600dp breakpoint keeps NavHost state alive.
-    val movableBody = remember(content) { movableContentOf<Boolean> { wide -> content(wide) } }
+    // Wrap in movableContentOf with rememberUpdatedState so crossing 600dp preserves NavHost
+    // state without capturing a stale lambda or recreating the movable slot on recomposition.
+    val currentContent by rememberUpdatedState(content)
+    val movableBody = remember { movableContentOf<Boolean> { wide -> currentContent(wide) } }
 
     CompositionLocalProvider(LocalIsContinuousResizing provides isResizing) {
         if (isWideShell) {

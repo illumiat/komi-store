@@ -3,6 +3,7 @@ package zed.rainxch.apps.presentation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -34,7 +35,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
-import zed.rainxch.apps.presentation.components.AdvancedAppSettingsBottomSheet
+import zed.rainxch.core.presentation.components.layout.KomiStageRail
+import zed.rainxch.core.presentation.components.layout.stageRailSideInset
+import zed.rainxch.core.presentation.components.update.UpdatePolicyCallbacks
+import zed.rainxch.core.presentation.components.update.UpdatePolicyOverlay
+import zed.rainxch.core.presentation.components.update.UpdatePolicyState
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.ui.platform.LocalWindowInfo
 import zed.rainxch.apps.presentation.components.AppsSectionHeader
 import zed.rainxch.apps.presentation.components.AppsTopbar
 import zed.rainxch.apps.presentation.components.ImportSummarySheet
@@ -173,10 +180,35 @@ fun AppsRoot(
         )
     }
 
-    if (state.advancedSettingsApp != null) {
-        AdvancedAppSettingsBottomSheet(
-            state = state,
-            onAction = viewModel::onAction,
+    state.advancedSettingsApp?.let { policyApp ->
+        UpdatePolicyOverlay(
+            policy =
+                UpdatePolicyState(
+                    appName = policyApp.appName,
+                    packageName = policyApp.packageName,
+                    updateCheckEnabled = policyApp.updateCheckEnabled,
+                    includePreReleases = policyApp.includePreReleases,
+                    detectAssetRebuilds = policyApp.detectAssetRebuildsInRelease,
+                    preferredVariant = policyApp.preferredAssetVariant,
+                    assetFilter = state.advancedFilterDraft,
+                    assetFilterFallbackEnabled = state.advancedFallbackDraft,
+                ),
+            callbacks =
+                UpdatePolicyCallbacks(
+                    onDismiss = { viewModel.onAction(AppsAction.OnDismissAdvancedSettings) },
+                    onToggleUpdateCheck = { viewModel.onAction(AppsAction.OnToggleUpdateCheck(policyApp.packageName, it)) },
+                    onTogglePreReleases = { viewModel.onAction(AppsAction.OnTogglePreReleases(policyApp.packageName, it)) },
+                    onToggleDetectRebuilds = { viewModel.onAction(AppsAction.OnToggleDetectRebuilds(policyApp.packageName, it)) },
+                    onOpenVariantPicker = {
+                        viewModel.onAction(AppsAction.OnDismissAdvancedSettings)
+                        viewModel.onAction(AppsAction.OnOpenVariantPicker(policyApp, resumeUpdateAfterPick = false))
+                    },
+                    onResetVariant = { viewModel.onAction(AppsAction.OnResetVariantToAuto) },
+                    onAssetFilterChanged = { viewModel.onAction(AppsAction.OnAdvancedFilterChanged(it)) },
+                    onToggleAssetFilterFallback = { viewModel.onAction(AppsAction.OnAdvancedFallbackToggled(it)) },
+                    onSaveAssetFilter = { viewModel.onAction(AppsAction.OnAdvancedSaveFilter) },
+                    onClearAssetFilter = { viewModel.onAction(AppsAction.OnAdvancedClearFilter) },
+                ),
         )
     }
 
@@ -252,20 +284,25 @@ fun AppsScreen(
     toastState: KomiToastState,
 ) {
     val colors = LocalPersonality.current.colors
-    // Local installed-apps search stays pinned in AppsTopbar to avoid duplicating the global search pill.
-    val searchInCard = false
+    val windowWidth = LocalWindowInfo.current.containerDpSize.width
+    val isTwoColApps = windowWidth >= 800.dp
+    val stageMaxW = if (isTwoColApps) 1040.dp else 740.dp
+    val inlineSearchInTopBar = windowWidth >= 540.dp
+
     KomiScaffold(
         topBar = {
-            AppsTopbar(
-                onAction = onAction,
-                state = state,
-                search =
-                    if (searchInCard) {
-                        { AppsSearchField(query = state.searchQuery, onAction = onAction, modifier = Modifier.fillMaxWidth()) }
-                    } else {
-                        null
-                    },
-            )
+            KomiStageRail(maxWidth = stageMaxW) {
+                AppsTopbar(
+                    onAction = onAction,
+                    state = state,
+                    search =
+                        if (inlineSearchInTopBar) {
+                            { AppsSearchField(query = state.searchQuery, onAction = onAction, modifier = Modifier.fillMaxWidth()) }
+                        } else {
+                            null
+                        },
+                )
+            }
         },
         floatingActionButton = {
             KomiFab(
@@ -281,60 +318,70 @@ fun AppsScreen(
         KomiPullToRefresh(
             isRefreshing = state.isRefreshing,
             onRefresh = { onAction(AppsAction.OnRefresh) },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding.withoutBottom()),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding.withoutBottom()),
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
             ) {
+                val sidePad = stageRailSideInset(maxWidth, stageMaxW) + 12.dp
                 Column(
                     modifier = Modifier.fillMaxHeight(),
                 ) {
-                    if (!searchInCard) {
-                        AppsSearchField(
-                            query = state.searchQuery,
-                            onAction = onAction,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .drivesPullToRefresh()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
+                    if (!inlineSearchInTopBar) {
+                        KomiStageRail(maxWidth = stageMaxW, horizontalPadding = 12.dp) {
+                            AppsSearchField(
+                                query = state.searchQuery,
+                                onAction = onAction,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .drivesPullToRefresh()
+                                        .padding(vertical = 8.dp),
+                            )
+                        }
                     }
 
                     if (state.isCheckingForUpdates) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .drivesPullToRefresh()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            KomiCircularProgress(
-                                modifier = Modifier.size(14.dp),
-                            )
+                        KomiStageRail(maxWidth = stageMaxW, horizontalPadding = 12.dp) {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .drivesPullToRefresh()
+                                        .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                KomiCircularProgress(
+                                    modifier = Modifier.size(14.dp),
+                                )
 
-                            KomiText(
-                                text = stringResource(Res.string.checking_for_updates),
-                                role = KomiTextRole.Body,
-                                color = colors.onSurfaceVariant,
-                            )
+                                KomiText(
+                                    text = stringResource(Res.string.checking_for_updates),
+                                    role = KomiTextRole.Body,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
                         }
                     } else if (state.lastCheckedTimestamp != null) {
-                        KomiText(
-                            text =
-                                stringResource(
-                                    Res.string.last_checked,
-                                    formatLastChecked(state.lastCheckedTimestamp),
-                                ),
-                            role = KomiTextRole.Body,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier
-                                .drivesPullToRefresh()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
+                        KomiStageRail(maxWidth = stageMaxW, horizontalPadding = 12.dp) {
+                            KomiText(
+                                text =
+                                    stringResource(
+                                        Res.string.last_checked,
+                                        formatLastChecked(state.lastCheckedTimestamp),
+                                    ),
+                                role = KomiTextRole.Body,
+                                color = colors.onSurfaceVariant,
+                                modifier =
+                                    Modifier
+                                        .drivesPullToRefresh()
+                                        .padding(vertical = 4.dp),
+                            )
+                        }
                     }
 
                     val listState = rememberLazyStaggeredGridState()
@@ -394,13 +441,12 @@ fun AppsScreen(
                             ) {
                                 val appGridPadding =
                                     PaddingValues(
-                                        start = 12.dp,
-                                        end = 12.dp,
+                                        start = sidePad,
+                                        end = sidePad,
                                         top = 8.dp,
                                         bottom = 88.dp + innerPadding.calculateBottomPadding(),
                                     )
-                                val appGridCells =
-                                    rememberWidthCappedStaggeredCells(contentPadding = appGridPadding)
+                                val appGridCells = remember(isTwoColApps) { StaggeredGridCells.Fixed(if (isTwoColApps) 2 else 1) }
 
                                 val installedVersions =
                                     remember(state.apps) {

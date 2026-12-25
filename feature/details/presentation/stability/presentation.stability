@@ -824,6 +824,14 @@ private fun zed.rainxch.details.presentation.components.sections.CollapsibleRele
     - rawKey: STABLE (String is immutable)
 
 @Composable
+internal fun zed.rainxch.details.presentation.components.sections.CompactStatsStrip(stats: zed.rainxch.details.domain.model.RepoStats, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - stats: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
 private fun zed.rainxch.details.presentation.components.sections.DeferredSectionsCard(load: zed.rainxch.details.presentation.SectionsLoad, onLoad: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
   skippable: true
   restartable: true
@@ -831,6 +839,40 @@ private fun zed.rainxch.details.presentation.components.sections.DeferredSection
     - load: STABLE (marked @Stable or @Immutable)
     - onLoad: STABLE (function type)
     - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.DetailsCollapsedLeadingPill(appName: kotlin.String, packageName: kotlin.String?, onExpand: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - appName: STABLE (String is immutable)
+    - packageName: STABLE (class with no mutable properties)
+    - onExpand: STABLE (function type)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.DetailsRailHeader(onCollapse: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onCollapse: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.DetailsTabBar(selectedTab: zed.rainxch.details.presentation.DetailsTab, onSelectTab: kotlin.Function1<zed.rainxch.details.presentation.DetailsTab, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - selectedTab: STABLE (class with no mutable properties)
+    - onSelectTab: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.DetailsTopBarActions(state: zed.rainxch.details.presentation.DetailsState, onAction: kotlin.Function1<zed.rainxch.details.presentation.DetailsAction, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: STABLE (marked @Stable or @Immutable)
+    - onAction: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.details.presentation.components.sections.ExpandableMarkdownContent(release: zed.rainxch.core.domain.model.account.github.GithubRelease, collapsedHeight: androidx.compose.ui.unit.Dp, isExpanded: kotlin.Boolean, onToggleExpanded: kotlin.Function0<kotlin.Unit>, measuredHeightPx: kotlin.Float?, onMeasured: kotlin.Function1<kotlin.Float, kotlin.Unit>): kotlin.Unit
@@ -890,6 +932,16 @@ private fun zed.rainxch.details.presentation.components.sections.StatsGrid(repoS
     - repoStats: UNSTABLE (cross-module type without @Stable/@Immutable)
     - onOpenIssues: STABLE (function type)
     - onOpenSecurity: STABLE (function type)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.StickyMiniAppBar(appName: kotlin.String, versionLabel: kotlin.String?, onBackToOverview: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - appName: STABLE (String is immutable)
+    - versionLabel: STABLE (class with no mutable properties)
+    - onBackToOverview: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
 private fun zed.rainxch.details.presentation.components.sections.rememberChipPulse(active: kotlin.Boolean): androidx.compose.runtime.State<kotlin.Float>

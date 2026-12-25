@@ -749,7 +749,20 @@ private fun zed.rainxch.core.presentation.components.cards.Diamond(color: androi
     - color: STABLE (marked @Stable or @Immutable)
 
 @Composable
-public fun zed.rainxch.core.presentation.components.cards.DiscoveryRepoCard(discoveryRepositoryUi: zed.rainxch.core.presentation.model.DiscoveryRepositoryUi, onClick: kotlin.Function0<kotlin.Unit>, onShareClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, onHideClick: kotlin.Function0<kotlin.Unit>?, onToggleSeen: kotlin.Function0<kotlin.Unit>?, onLongPress: kotlin.Function0<kotlin.Unit>?, compact: kotlin.Boolean, feed: zed.rainxch.core.presentation.components.cards.KomiRepoCardFeed, rank: kotlin.Int, index: kotlin.Int): kotlin.Unit
+private fun zed.rainxch.core.presentation.components.cards.DiscoveryRepoActionsOverlay(discoveryRepositoryUi: zed.rainxch.core.presentation.model.DiscoveryRepositoryUi, onDismiss: kotlin.Function0<kotlin.Unit>, onShareClick: kotlin.Function0<kotlin.Unit>, onToggleFavourite: kotlin.Function0<kotlin.Unit>?, onToggleStar: kotlin.Function0<kotlin.Unit>?, onToggleSeen: kotlin.Function0<kotlin.Unit>?, onHideClick: kotlin.Function0<kotlin.Unit>?): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - discoveryRepositoryUi: STABLE (class with no mutable properties)
+    - onDismiss: STABLE (function type)
+    - onShareClick: STABLE (function type)
+    - onToggleFavourite: STABLE (function type)
+    - onToggleStar: STABLE (function type)
+    - onToggleSeen: STABLE (function type)
+    - onHideClick: STABLE (function type)
+
+@Composable
+public fun zed.rainxch.core.presentation.components.cards.DiscoveryRepoCard(discoveryRepositoryUi: zed.rainxch.core.presentation.model.DiscoveryRepositoryUi, onClick: kotlin.Function0<kotlin.Unit>, onShareClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, onHideClick: kotlin.Function0<kotlin.Unit>?, onToggleSeen: kotlin.Function0<kotlin.Unit>?, onToggleFavourite: kotlin.Function0<kotlin.Unit>?, onToggleStar: kotlin.Function0<kotlin.Unit>?, descriptionOverride: kotlin.String?, onLongPress: kotlin.Function0<kotlin.Unit>?, compact: kotlin.Boolean, feed: zed.rainxch.core.presentation.components.cards.KomiRepoCardFeed, rank: kotlin.Int, index: kotlin.Int): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -759,6 +772,9 @@ public fun zed.rainxch.core.presentation.components.cards.DiscoveryRepoCard(disc
     - modifier: STABLE (marked @Stable or @Immutable)
     - onHideClick: STABLE (function type)
     - onToggleSeen: STABLE (function type)
+    - onToggleFavourite: STABLE (function type)
+    - onToggleStar: STABLE (function type)
+    - descriptionOverride: STABLE (class with no mutable properties)
     - onLongPress: STABLE (function type)
     - compact: STABLE (primitive type)
     - feed: STABLE (class with no mutable properties)
@@ -2203,6 +2219,25 @@ private fun zed.rainxch.core.presentation.components.text.MangaHeadline(text: ko
     - color: STABLE (marked @Stable or @Immutable)
     - maxLines: STABLE (primitive type)
     - marker: STABLE (class with no mutable properties)
+
+@Composable
+private fun zed.rainxch.core.presentation.components.update.PolicyToggleRow(title: kotlin.String, subtitle: kotlin.String, checked: kotlin.Boolean, onCheckedChange: kotlin.Function1<kotlin.Boolean, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - title: STABLE (String is immutable)
+    - subtitle: STABLE (String is immutable)
+    - checked: STABLE (primitive type)
+    - onCheckedChange: STABLE (function type)
+
+@Composable
+public fun zed.rainxch.core.presentation.components.update.UpdatePolicyOverlay(policy: zed.rainxch.core.presentation.components.update.UpdatePolicyState, callbacks: zed.rainxch.core.presentation.components.update.UpdatePolicyCallbacks, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - policy: STABLE (marked @Stable or @Immutable)
+    - callbacks: STABLE (marked @Stable or @Immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
 public fun zed.rainxch.core.presentation.layout.currentFormFactor(): zed.rainxch.core.presentation.layout.FormFactor

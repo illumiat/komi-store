@@ -8,6 +8,10 @@ import androidx.compose.ui.unit.dp
 import zed.rainxch.core.presentation.components.bars.KomiTabCardState
 import zed.rainxch.core.presentation.components.layout.stageRailContentWidth
 import zed.rainxch.core.presentation.components.layout.stageRailSideInset
+import zed.rainxch.core.presentation.layout.EXPLORE_GRID_GAP
+import zed.rainxch.core.presentation.layout.EXPLORE_GRID_HORIZONTAL_PAD
+import zed.rainxch.core.presentation.layout.EXPLORE_STAGE_MAX_WIDTH
+import zed.rainxch.core.presentation.layout.exploreColumnCount
 import zed.rainxch.core.presentation.personality.classic.classicMotion
 import zed.rainxch.core.presentation.personality.manga.mangaMotion
 import zed.rainxch.core.presentation.personality.model.MotionLevel
@@ -36,6 +40,18 @@ class AdaptiveDetailStateAndTeardownTest {
     fun stageRailCentersContentWithSymmetricInsets() {
         assertEquals(1120.dp, stageRailContentWidth(canvasWidth = 1252.dp, maxWidth = 1120.dp))
         assertEquals(66.dp, stageRailSideInset(canvasWidth = 1252.dp, maxWidth = 1120.dp))
+    }
+
+    @Test
+    fun exploreGridKeepsMinimumCardWidthAcrossAllBreakpoints() {
+        val windows = listOf(360f, 600f, 680f, 720f, 800f, 980f, 1320f)
+        windows.forEach { windowW ->
+            val canvasW = workspaceCanvasWidthFor(windowW.dp).value
+            val cols = exploreColumnCount(canvasW, EXPLORE_GRID_HORIZONTAL_PAD.value)
+            val netW = minOf(canvasW, EXPLORE_STAGE_MAX_WIDTH.value) - 2f * EXPLORE_GRID_HORIZONTAL_PAD.value
+            val cardW = (netW - EXPLORE_GRID_GAP.value * (cols - 1)) / cols
+            assertTrue(cardW >= 274f, "card width $cardW < 274dp at window=$windowW canvas=$canvasW cols=$cols")
+        }
     }
 
     @Test

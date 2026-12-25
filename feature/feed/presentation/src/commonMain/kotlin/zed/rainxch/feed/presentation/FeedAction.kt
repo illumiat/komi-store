@@ -21,6 +21,14 @@ sealed interface FeedAction {
 
     data object OnResetFilters : FeedAction
 
+    data class OnModeSelected(
+        val mode: FeedMode,
+    ) : FeedAction
+
+    data class OnVisibleRepoIdsChanged(
+        val repoIds: Set<Long>,
+    ) : FeedAction
+
     data class OnPlatformSelected(
         val platform: DiscoveryPlatform,
     ) : FeedAction
@@ -34,6 +42,14 @@ sealed interface FeedAction {
     ) : FeedAction
 
     data class OnShareClick(
+        val repo: GithubRepoSummaryUi,
+    ) : FeedAction
+
+    data class OnToggleFavourite(
+        val repo: GithubRepoSummaryUi,
+    ) : FeedAction
+
+    data class OnToggleStar(
         val repo: GithubRepoSummaryUi,
     ) : FeedAction
 

@@ -98,4 +98,8 @@ sealed interface SearchAction {
     data class OnMarkAsUnseen(
         val repoId: Long,
     ) : SearchAction
+
+    data class OnVisibleRepoIdsChanged(
+        val repoIds: Set<Long>,
+    ) : SearchAction
 }

@@ -375,6 +375,10 @@ private fun AppNavHost(
                     },
                     onNavigateToSearch = { navigateFromShell(GithubStoreGraph.SearchScreen()) },
                     onNavigateToProfile = { navigateFromShell(GithubStoreGraph.ProfileGraph.ProfileScreen) },
+                    onNavigateToCharts = {
+                        unfoldTabCard()
+                        navController.navigateTopLevel(GithubStoreGraph.ChartsScreen)
+                    },
                     onNavigateToAuthentication = { navigateFromShell(GithubStoreGraph.AuthenticationScreen) },
                     onOpenRoutingSettings = { navigateFromShell(GithubStoreGraph.MirrorPickerScreen) },
                 )
@@ -392,6 +396,10 @@ private fun AppNavHost(
                     onNavigateToSearch = { navigateFromShell(GithubStoreGraph.SearchScreen()) },
                     onNavigateToDetails = { repoId ->
                         navigateFromShell(GithubStoreGraph.DetailsScreen(repositoryId = repoId))
+                    },
+                    onNavigateToExplore = {
+                        unfoldTabCard()
+                        navController.navigateTopLevel(GithubStoreGraph.ExploreScreen)
                     },
                     onNavigateToAuthentication = { navigateFromShell(GithubStoreGraph.AuthenticationScreen) },
                     onOpenRoutingSettings = { navigateFromShell(GithubStoreGraph.MirrorPickerScreen) },
@@ -462,6 +470,11 @@ private fun AppNavHost(
         composable<GithubStoreGraph.DetailsScreen> { backStackEntry ->
             val args = backStackEntry.toRoute<GithubStoreGraph.DetailsScreen>()
             val detailsViewModel: DetailsViewModel = koinViewModel { parametersOf(args) }
+            LaunchedEffect(detailsViewModel) {
+                zed.rainxch.githubstore.app.desktop.KeyboardNavigation.detailRailToggleEvents.collect {
+                    detailsViewModel.onAction(zed.rainxch.details.presentation.DetailsAction.ToggleMasterRail)
+                }
+            }
             CompositionLocalProvider(
                 LocalSharedTransitionScope provides sharedTransitionScope,
                 LocalAnimatedVisibilityScope provides this@composable,

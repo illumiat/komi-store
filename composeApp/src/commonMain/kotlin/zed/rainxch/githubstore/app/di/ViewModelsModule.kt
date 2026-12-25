@@ -125,6 +125,7 @@ val viewModelsModule =
                 initialPlatform = params.getOrNull<DiscoveryPlatform>(),
                 gatewayStatusObserver = get(),
                 sceneRegistry = get(),
+                translationRepository = get(),
             )
         }
         viewModelOf(::ProfileViewModel)

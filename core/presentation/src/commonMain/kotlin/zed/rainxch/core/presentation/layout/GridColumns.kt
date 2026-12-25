@@ -14,8 +14,29 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.ceil
 
 private const val MAX_COLUMNS = 16
-
 private const val MIN_POSITIVE = 1e-3f
+private const val EXPLORE_TWO_COL_NET_WIDTH_DP = 560f
+private const val EXPLORE_THREE_COL_NET_WIDTH_DP = 860f
+private const val EXPLORE_THREE_COLUMNS = 3
+
+val EXPLORE_STAGE_MAX_WIDTH: Dp = 1120.dp
+val EXPLORE_GRID_GAP: Dp = 12.dp
+val EXPLORE_GRID_HORIZONTAL_PAD: Dp = 12.dp
+
+// VG-05: 1 col (<560dp), 2 cols (560..859dp), 3 cols (>=860dp), keeping each card >= 274dp at 12dp gap.
+fun exploreColumnCount(
+    canvasWidthDp: Float,
+    horizontalPaddingDp: Float = EXPLORE_GRID_HORIZONTAL_PAD.value,
+): Int {
+    if (!canvasWidthDp.isFinite() || canvasWidthDp <= 0f) return 1
+    val cappedWidth = minOf(canvasWidthDp, EXPLORE_STAGE_MAX_WIDTH.value)
+    val netWidth = cappedWidth - 2f * horizontalPaddingDp
+    return when {
+        netWidth >= EXPLORE_THREE_COL_NET_WIDTH_DP -> EXPLORE_THREE_COLUMNS
+        netWidth >= EXPLORE_TWO_COL_NET_WIDTH_DP -> 2
+        else -> 1
+    }
+}
 
 fun gridColumnCount(
     contentWidthDp: Float,

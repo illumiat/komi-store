@@ -22,6 +22,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
 import zed.rainxch.core.presentation.components.overlays.KomiDropdown
+import zed.rainxch.core.presentation.components.overlays.KomiMenuDivider
+import zed.rainxch.core.presentation.components.overlays.KomiMenuEntry
 import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
 import zed.rainxch.core.presentation.components.overlays.KomiMenuTone
 import zed.rainxch.core.presentation.icons.automirrored.rounded.OpenInNew
@@ -42,6 +44,7 @@ import zed.rainxch.githubstore.core.presentation.res.apps_tag_asset_filter
 import zed.rainxch.githubstore.core.presentation.res.apps_tag_skipped
 import zed.rainxch.githubstore.core.presentation.res.apps_tag_updates_ignored
 import zed.rainxch.githubstore.core.presentation.res.apps_variant_stale_pick
+import zed.rainxch.githubstore.core.presentation.res.check_for_updates
 import zed.rainxch.githubstore.core.presentation.res.checking
 import zed.rainxch.githubstore.core.presentation.res.delete_task
 import zed.rainxch.githubstore.core.presentation.res.discard_staged_update
@@ -267,29 +270,38 @@ private fun AppMenu(
     )
 }
 
+// L1: open / skip / check update | L2: 4-in-1 policy overlay | L3: remove from library / uninstall (UI-07).
 @Composable
-private fun menuEntries(appItem: AppItem): ImmutableList<KomiMenuItem> {
+private fun menuEntries(appItem: AppItem): ImmutableList<KomiMenuEntry> {
     val app = appItem.installedApp
-    val preRelease = stringResource(Res.string.pre_release_badge)
-    val ignoreUpdates = stringResource(Res.string.apps_ignore_updates)
-    val advanced = stringResource(Res.string.advanced_settings_open)
-    val variant = stringResource(Res.string.variant_picker_open)
+    val openLabel = stringResource(Res.string.open)
+    val checkLabel = stringResource(Res.string.check_for_updates)
     val skip = stringResource(Res.string.apps_skip_version)
     val unskip = stringResource(Res.string.apps_skip_version_unskip)
     val deleteTask = stringResource(Res.string.delete_task)
     val discardStagedUpdate = stringResource(Res.string.discard_staged_update)
     val uninstall = stringResource(Res.string.uninstall)
     val removeFromLibrary = stringResource(AppsRes.string.apps_remove_from_library_menu)
-    val preReleaseOn = stringResource(Res.string.apps_menu_item_active, preRelease)
-    val ignoreUpdatesOn = stringResource(Res.string.apps_menu_item_active, ignoreUpdates)
-    return buildList {
-        add(KomiMenuItem(id = MENU_ADVANCED, label = advanced))
-        add(KomiMenuItem(id = MENU_VARIANT, label = variant))
-        add(KomiMenuItem(id = MENU_PRE_RELEASE, label = if (app.includePreReleases) preReleaseOn else preRelease))
-        add(KomiMenuItem(id = MENU_IGNORE, label = if (app.updateCheckEnabled) ignoreUpdates else ignoreUpdatesOn))
+    return buildList<KomiMenuEntry> {
+        if (!app.isPendingInstall) {
+            add(KomiMenuItem(id = MENU_OPEN, label = openLabel, icon = Icons.AutoMirrored.Rounded.OpenInNew))
+        }
         when {
             app.skippedReleaseTag != null -> add(KomiMenuItem(id = MENU_UNSKIP, label = unskip))
             appItem.canSkipVersion -> add(KomiMenuItem(id = MENU_SKIP, label = skip))
+        }
+        add(KomiMenuItem(id = MENU_CHECK, label = checkLabel))
+        add(KomiMenuDivider)
+        add(KomiMenuItem(id = MENU_POLICY, label = "更新与选包设置"))
+        add(KomiMenuDivider)
+        if (app.isReallyInstalled) {
+            add(
+                KomiMenuItem(
+                    id = MENU_REMOVE_FROM_LIBRARY,
+                    label = removeFromLibrary,
+                    icon = Icons.Rounded.LinkOff,
+                ),
+            )
         }
         if (app.isPendingInstall) {
             add(
@@ -303,15 +315,6 @@ private fun menuEntries(appItem: AppItem): ImmutableList<KomiMenuItem> {
         } else {
             add(KomiMenuItem(id = MENU_UNINSTALL, label = uninstall, icon = Icons.Rounded.DeleteOutline, tone = KomiMenuTone.Danger))
         }
-        if (app.isReallyInstalled) {
-            add(
-                KomiMenuItem(
-                    id = MENU_REMOVE_FROM_LIBRARY,
-                    label = removeFromLibrary,
-                    icon = Icons.Rounded.LinkOff,
-                ),
-            )
-        }
     }.toImmutableList()
 }
 
@@ -321,10 +324,9 @@ private fun menuAction(
 ): AppsAction? {
     val app = appItem.installedApp
     return when (id) {
-        MENU_ADVANCED -> AppsAction.OnOpenAdvancedSettings(app)
-        MENU_VARIANT -> AppsAction.OnOpenVariantPicker(app = app, resumeUpdateAfterPick = false)
-        MENU_PRE_RELEASE -> AppsAction.OnTogglePreReleases(app.packageName, !app.includePreReleases)
-        MENU_IGNORE -> AppsAction.OnToggleUpdateCheck(app.packageName, !app.updateCheckEnabled)
+        MENU_OPEN -> AppsAction.OnOpenApp(app)
+        MENU_CHECK -> AppsAction.OnCheckSingleApp(app.packageName)
+        MENU_POLICY -> AppsAction.OnOpenAdvancedSettings(app)
         MENU_SKIP -> app.skipTag()?.let { AppsAction.OnSkipReleaseTag(app.packageName, it) }
         MENU_UNSKIP -> AppsAction.OnUnskipReleaseTag(app.packageName)
         MENU_DISCARD -> AppsAction.OnDiscardPendingInstall(app)
@@ -336,10 +338,9 @@ private fun menuAction(
 
 private fun InstalledAppUi.skipTag(): String? = (latestVersion ?: latestVersionName)?.takeIf { it.isNotBlank() }
 
-private const val MENU_ADVANCED = "advanced_settings"
-private const val MENU_VARIANT = "variant_picker"
-private const val MENU_PRE_RELEASE = "toggle_pre_releases"
-private const val MENU_IGNORE = "toggle_update_check"
+private const val MENU_OPEN = "open_app"
+private const val MENU_CHECK = "check_single_app"
+private const val MENU_POLICY = "update_policy"
 private const val MENU_SKIP = "skip_version"
 private const val MENU_UNSKIP = "unskip_version"
 private const val MENU_DISCARD = "discard_pending"

@@ -34,7 +34,6 @@ import zed.rainxch.details.presentation.DetailsAction
 import zed.rainxch.details.presentation.DetailsState
 import zed.rainxch.details.presentation.SectionsLoadPhase
 import zed.rainxch.details.presentation.components.AppHeader
-import zed.rainxch.details.presentation.components.InspectApkButton
 import zed.rainxch.details.presentation.components.LinkedRepoBanner
 import zed.rainxch.details.presentation.components.ReleaseAssetsPicker
 import zed.rainxch.details.presentation.components.ReleasesStatus
@@ -199,43 +198,15 @@ fun LazyListScope.header(
             if (reserveInstallSlot) {
                 Box(modifier = Modifier.fillMaxWidth().height(InstallSlotHeight))
             } else {
-                val canInspectApk = state.installedApp?.isReallyInstalled() == true
-
-                val coachmarkActive =
-                    state.isApkInspectCoachmarkPending &&
-                        canInspectApk &&
-                        !state.isDownloading &&
-                        !state.isInstalling &&
-                        state.downloadStage == DownloadStage.IDLE &&
-                        !state.isApkInspectSheetVisible
-                Box(
+                SmartInstallButton(
+                    isDownloading = state.isDownloading,
+                    isInstalling = state.isInstalling,
+                    progress = state.downloadProgressPercent,
+                    primaryAsset = state.primaryAsset,
+                    state = state,
+                    onAction = onAction,
                     modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        SmartInstallButton(
-                            isDownloading = state.isDownloading,
-                            isInstalling = state.isInstalling,
-                            progress = state.downloadProgressPercent,
-                            primaryAsset = state.primaryAsset,
-                            state = state,
-                            onAction = onAction,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (canInspectApk) {
-                            InspectApkButton(
-                                showCoachmark = coachmarkActive,
-                                onClick = { onAction(DetailsAction.OnInspectApk) },
-                                onCoachmarkDismiss = {
-                                    onAction(DetailsAction.OnAcknowledgeApkInspectCoachmark)
-                                },
-                            )
-                        }
-                    }
-                }
+                )
             }
         }
 

@@ -1,9 +1,14 @@
 package zed.rainxch.home.presentation
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -12,18 +17,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
-import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.presentation.components.GatewayAccessNoticeBanner
-import zed.rainxch.core.presentation.components.bars.KomiTopBar
+import zed.rainxch.core.presentation.components.adaptive.rememberIsWideShell
 import zed.rainxch.core.presentation.components.bars.LocalTabCardSlot
+import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
+import zed.rainxch.core.presentation.components.buttons.KomiSegmented
+import zed.rainxch.core.presentation.components.buttons.KomiSegmentedItem
 import zed.rainxch.core.presentation.components.cards.DiscoveryRepoCard
 import zed.rainxch.core.presentation.components.cards.KomiRepoCardFeed
 import zed.rainxch.core.presentation.components.discovery.DiscoveryChip
@@ -32,27 +41,34 @@ import zed.rainxch.core.presentation.components.discovery.DiscoveryFeedStatus
 import zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformButton
 import zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformPicker
 import zed.rainxch.core.presentation.components.discovery.DiscoverySearchButton
+import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.overlays.KomiToastState
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.EXPLORE_GRID_HORIZONTAL_PAD
+import zed.rainxch.core.presentation.layout.EXPLORE_STAGE_MAX_WIDTH
 import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalSceneTicket
 import zed.rainxch.core.presentation.model.toUi
+import zed.rainxch.core.presentation.spacing.Spacing
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.home_chart_popular
 import zed.rainxch.githubstore.core.presentation.res.home_chart_releases
 import zed.rainxch.githubstore.core.presentation.res.home_chart_trending
-import zed.rainxch.githubstore.core.presentation.res.home_masthead_subtitle
-import zed.rainxch.githubstore.core.presentation.res.home_masthead_title
 import zed.rainxch.home.presentation.components.RepositoryActionsSheet
 import zed.rainxch.home.presentation.model.ChartTab
 import zed.rainxch.home.presentation.model.toDiscoveryUi
+
+private const val HOME_SEG_DISCOVER = "discover"
+private const val HOME_SEG_CHARTS = "charts"
+private const val HOME_SEG_FOLLOWING = "following"
 
 @Composable
 fun HomeRoot(
     onNavigateToSearch: () -> Unit,
     onNavigateToDetails: (repoId: Long) -> Unit,
+    onNavigateToExplore: (() -> Unit)? = null,
     onNavigateToAuthentication: (() -> Unit)? = null,
     onOpenRoutingSettings: (() -> Unit)? = null,
     viewModel: HomeViewModel = koinViewModel(),
@@ -86,6 +102,7 @@ fun HomeRoot(
             state = state,
             toastState = toastState,
             listState = listState,
+            onNavigateToExplore = onNavigateToExplore,
             onNavigateToAuthentication = onNavigateToAuthentication,
             onOpenRoutingSettings = onOpenRoutingSettings,
             onAction = { action ->
@@ -104,46 +121,65 @@ private fun HomeScreen(
     state: HomeState,
     toastState: KomiToastState,
     listState: LazyStaggeredGridState,
+    onNavigateToExplore: (() -> Unit)?,
     onNavigateToAuthentication: (() -> Unit)?,
     onOpenRoutingSettings: (() -> Unit)?,
     onAction: (HomeAction) -> Unit,
 ) {
     val uriHandler = LocalUriHandler.current
     val chips = ChartTab.entries.map { DiscoveryChip(id = it.name, label = it.label()) }.toImmutableList()
+    val isWideShell = rememberIsWideShell()
+    val segments =
+        persistentListOf(
+            KomiSegmentedItem(value = HOME_SEG_DISCOVER, title = "发现"),
+            KomiSegmentedItem(value = HOME_SEG_CHARTS, title = "排行榜"),
+            KomiSegmentedItem(value = HOME_SEG_FOLLOWING, title = "关注动态"),
+        )
 
     KomiScaffold(
         topBar = {
-            KomiTopBar(
-                title = stringResource(Res.string.home_masthead_title),
-                titleAccent = stringResource(Res.string.home_masthead_subtitle),
-                // The Desktop sidebar holds the platform.
-                actions =
-                    if (isDesktop()) {
-                        null
-                    } else {
-                        {
-                            if (LocalTabCardSlot.current == null) {
-                                DiscoverySearchButton(onClick = { onAction(HomeAction.OnSearchClick) })
-                            }
-                            DiscoveryPlatformButton(
-                                platform = state.selectedPlatform,
-                                onClick = { onAction(HomeAction.OnPlatformPopupOpen) },
-                            )
-                        }
-                    },
-            )
+            KomiStageRail(
+                maxWidth = EXPLORE_STAGE_MAX_WIDTH,
+                horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD,
+                modifier = Modifier.statusBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    KomiSegmented(
+                        selected = HOME_SEG_CHARTS,
+                        items = segments,
+                        size = KomiIconButtonSize.Sm,
+                        onSelect = { seg ->
+                            if (seg != HOME_SEG_CHARTS) onNavigateToExplore?.invoke()
+                        },
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (!isWideShell && LocalTabCardSlot.current == null) {
+                        DiscoverySearchButton(onClick = { onAction(HomeAction.OnSearchClick) })
+                    }
+                    DiscoveryPlatformButton(
+                        platform = state.selectedPlatform,
+                        onClick = { onAction(HomeAction.OnPlatformPopupOpen) },
+                    )
+                }
+            }
         },
         toastState = toastState,
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
             state.accessNotice?.let { notice ->
-                GatewayAccessNoticeBanner(
-                    notice = notice.toUi(),
-                    onSignInClick = onNavigateToAuthentication,
-                    onRetryClick = { onAction(HomeAction.OnRetry) },
-                    onOpenRoutingSettingsClick = onOpenRoutingSettings,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                KomiStageRail(maxWidth = EXPLORE_STAGE_MAX_WIDTH, horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD) {
+                    GatewayAccessNoticeBanner(
+                        notice = notice.toUi(),
+                        onSignInClick = onNavigateToAuthentication,
+                        onRetryClick = { onAction(HomeAction.OnRetry) },
+                        onOpenRoutingSettingsClick = onOpenRoutingSettings,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
             }
             DiscoveryFeed(
                 chips = chips,

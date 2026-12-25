@@ -100,4 +100,10 @@ internal data class RawDetailsState(
     val handoffPlatform: DiscoveryPlatform? = null,
     val reviewSummary: RatingSummary? = null,
     val topReviews: List<Review> = emptyList(),
+    val isMasterRailCollapsed: Boolean = false,
+    val selectedTab: DetailsTab = DetailsTab.OVERVIEW,
+    val isPolicySheetVisible: Boolean = false,
+    val isPageTranslated: Boolean = false,
+    val isTranslatingPage: Boolean = false,
+    val translatedDescription: String? = null,
 )

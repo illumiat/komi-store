@@ -874,6 +874,14 @@ class AppsViewModel(
                 toggleUpdateCheck(action.packageName, action.enabled)
             }
 
+            is AppsAction.OnToggleDetectRebuilds -> {
+                toggleDetectRebuilds(action.packageName, action.enabled)
+            }
+
+            is AppsAction.OnCheckSingleApp -> {
+                checkSingleApp(action.packageName)
+            }
+
             is AppsAction.OnSkipReleaseTag -> {
                 skipReleaseTag(action.packageName, action.tag)
             }
@@ -1032,6 +1040,10 @@ class AppsViewModel(
         packageName: String,
         enabled: Boolean,
     ) {
+        _state.update { current ->
+            val target = current.advancedSettingsApp?.takeIf { it.packageName == packageName }
+            if (target != null) current.copy(advancedSettingsApp = target.copy(includePreReleases = enabled)) else current
+        }
         viewModelScope.launch {
             try {
                 installedAppsRepository.setIncludePreReleases(packageName, enabled)
@@ -1052,6 +1064,10 @@ class AppsViewModel(
         packageName: String,
         enabled: Boolean,
     ) {
+        _state.update { current ->
+            val target = current.advancedSettingsApp?.takeIf { it.packageName == packageName }
+            if (target != null) current.copy(advancedSettingsApp = target.copy(updateCheckEnabled = enabled)) else current
+        }
         viewModelScope.launch {
             try {
                 installedAppsRepository.setUpdateCheckEnabled(packageName, enabled)
@@ -1059,6 +1075,41 @@ class AppsViewModel(
                 throw e
             } catch (e: Exception) {
                 logger.error("Failed to toggle update check for $packageName: ${e.message}")
+            }
+        }
+    }
+
+    private fun toggleDetectRebuilds(
+        packageName: String,
+        enabled: Boolean,
+    ) {
+        _state.update { current ->
+            val target = current.advancedSettingsApp?.takeIf { it.packageName == packageName }
+            if (target != null) current.copy(advancedSettingsApp = target.copy(detectAssetRebuildsInRelease = enabled)) else current
+        }
+        viewModelScope.launch {
+            try {
+                installedAppsRepository.setDetectAssetRebuildsInRelease(packageName, enabled)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Failed to toggle detect rebuilds for $packageName: ${e.message}")
+            }
+        }
+    }
+
+    private fun checkSingleApp(packageName: String) {
+        viewModelScope.launch {
+            try {
+                installedAppsRepository.checkForUpdates(
+                    packageName = packageName,
+                    demand = TaskDemand.ForegroundNeeded,
+                    userInitiated = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Failed to check updates for $packageName: ${e.message}")
             }
         }
     }

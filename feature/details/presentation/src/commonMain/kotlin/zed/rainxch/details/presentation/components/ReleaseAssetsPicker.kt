@@ -136,7 +136,7 @@ fun ReleaseAssetsPicker(
                 text = selectedAsset?.name ?: stringResource(Res.string.no_assets_selected),
                 role = KomiTextRole.Label,
                 color = colors.onSurface,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.MiddleEllipsis,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )

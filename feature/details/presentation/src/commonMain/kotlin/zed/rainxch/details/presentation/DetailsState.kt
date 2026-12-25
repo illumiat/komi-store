@@ -29,6 +29,13 @@ import zed.rainxch.details.presentation.model.SigningKeyWarning
 import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.details.presentation.model.TranslationTarget
 
+enum class DetailsTab {
+    OVERVIEW,
+    WHATS_NEW,
+    ISSUES,
+    CODE,
+}
+
 @Immutable
 data class DetailsState(
     val isLoading: Boolean = true,
@@ -113,6 +120,12 @@ data class DetailsState(
     val selectedAppLabel: String? = null,
     val reviewSummary: RatingSummaryUi? = null,
     val topReviews: ImmutableList<ReviewUi> = persistentListOf(),
+    val isMasterRailCollapsed: Boolean = false,
+    val selectedTab: DetailsTab = DetailsTab.OVERVIEW,
+    val isPolicySheetVisible: Boolean = false,
+    val isPageTranslated: Boolean = false,
+    val isTranslatingPage: Boolean = false,
+    val translatedDescription: String? = null,
 ) {
     val isDownloading: Boolean
         get() = downloadStage == DownloadStage.DOWNLOADING

@@ -1,7 +1,13 @@
 package zed.rainxch.core.presentation.components.adaptive
 
-import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -54,22 +61,25 @@ fun <T : Any> KomiMasterDetailLayout(
     val motion = LocalPersonality.current.motion
     val isResizing = LocalIsContinuousResizing.current
 
-    val transition = updateTransition(targetState = activeDetailKey, label = "master-detail")
+    // Track compact drill-in/out explicitly so exiting detail keeps its content until the animation settles.
+    val drillTransition = updateTransition(targetState = activeDetailKey != null, label = "master-detail-drill")
     var retainedKey by remember { mutableStateOf<T?>(activeDetailKey) }
-
     val displayDetailKey =
         resolveRetainedDetailKey(
             previousRetained = retainedKey,
-            currentState = transition.currentState,
-            targetState = transition.targetState,
-            isTransitionRunning = transition.isRunning,
+            currentState = if (drillTransition.currentState) retainedKey else null,
+            targetState = activeDetailKey,
+            isTransitionRunning = drillTransition.isRunning,
         )
-    LaunchedEffect(activeDetailKey, transition.currentState, transition.targetState, transition.isRunning) {
+    LaunchedEffect(activeDetailKey, drillTransition.currentState, drillTransition.targetState, drillTransition.isRunning) {
         retainedKey = displayDetailKey
     }
 
-    val movableMaster = remember { movableContentOf { masterPane() } }
-    val movableDetail = remember { movableContentOf<T> { key -> detailPane(key) } }
+    // Read latest lambdas via rememberUpdatedState so keyless movableContentOf never freezes frame-0 closures.
+    val currentMaster by rememberUpdatedState(masterPane)
+    val currentDetail by rememberUpdatedState(detailPane)
+    val movableMaster = remember { movableContentOf { currentMaster() } }
+    val movableDetail = remember { movableContentOf<T> { key -> currentDetail(key) } }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val canvasWidth = maxWidth
@@ -80,10 +90,12 @@ fun <T : Any> KomiMasterDetailLayout(
             } else {
                 0.dp
             }
-        val animatedMasterWidth by transition.animateDp(
-            transitionSpec = { motion.layoutSpatial(resizing = isResizing) },
+        // Independent animateDpAsState ensures toggling masterCollapsed animates even when activeDetailKey is unchanged.
+        val animatedMasterWidth by animateDpAsState(
+            targetValue = targetMasterWidth,
+            animationSpec = motion.layoutSpatial(resizing = isResizing),
             label = "master-width",
-        ) { _ -> targetMasterWidth }
+        )
 
         if (isTwoPane) {
             TwoPaneLayout(
@@ -101,11 +113,26 @@ fun <T : Any> KomiMasterDetailLayout(
                 enabled = activeDetailKey != null,
                 onBack = onBackFromDetail,
             )
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (displayDetailKey != null) {
-                    movableDetail(displayDetailKey)
-                } else {
-                    movableMaster()
+            drillTransition.AnimatedContent(
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = {
+                    val spec = motion.layoutSpatial<androidx.compose.ui.unit.IntOffset>(resizing = isResizing)
+                    val fadeSpec = motion.fastEffects<Float>()
+                    if (targetState) {
+                        (slideInHorizontally(spec) { it / 4 } + fadeIn(fadeSpec)) togetherWith
+                            (slideOutHorizontally(spec) { -it / 8 } + fadeOut(fadeSpec))
+                    } else {
+                        (slideInHorizontally(spec) { -it / 8 } + fadeIn(fadeSpec)) togetherWith
+                            (slideOutHorizontally(spec) { it / 4 } + fadeOut(fadeSpec))
+                    }
+                },
+            ) { showingDetail ->
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (showingDetail && displayDetailKey != null) {
+                        movableDetail(displayDetailKey)
+                    } else {
+                        movableMaster()
+                    }
                 }
             }
         }
