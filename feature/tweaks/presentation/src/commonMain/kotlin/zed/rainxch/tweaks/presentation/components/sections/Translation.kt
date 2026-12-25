@@ -1,8 +1,8 @@
 package zed.rainxch.tweaks.presentation.components.sections
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,11 +61,12 @@ fun translationSectionContent(
             expanded = state.translationProviderExpanded,
             onToggle = { onAction(TweaksAction.OnTranslationProviderExpandToggle) },
         ) {
-            LazyRow(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(TranslationProvider.entries) { entry ->
+                TranslationProvider.entries.forEach { entry ->
                     KomiChip(
                         label = providerLabel(entry),
                         kind = KomiChipKind.Filter,
@@ -110,8 +111,8 @@ fun translationSectionContent(
                 )
             }
             SettingsRow(
-                title = "自动翻译列表卡片简介",
-                subtitle = "滚动停稳后批量翻译发现页与搜索页的 2 行仓库简介",
+                title = stringResource(Res.string.tweaks_translate_cards_title),
+                subtitle = stringResource(Res.string.tweaks_translate_cards_subtitle),
                 trailing = {
                     KomiSwitch(
                         checked = state.autoTranslateRepoCards,
@@ -121,13 +122,13 @@ fun translationSectionContent(
             )
         }
         SettingsRow(
-            title = "清空本地翻译缓存",
-            subtitle = "删除数据库与内存中的已缓存译文",
+            title = stringResource(Res.string.tweaks_translate_clear_cache_title),
+            subtitle = stringResource(Res.string.tweaks_translate_clear_cache_subtitle),
             last = true,
             trailing = {
                 KomiButton(
                     onClick = { onAction(TweaksAction.OnClearTranslationCache) },
-                    label = "清空",
+                    label = stringResource(Res.string.tweaks_translate_clear_cache_action),
                     variant = KomiButtonVariant.Outline,
                     size = KomiButtonSize.Sm,
                 )

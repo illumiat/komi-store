@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,10 +25,11 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,6 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -62,6 +67,7 @@ fun <T> KomiSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     size: KomiIconButtonSize = KomiIconButtonSize.Md,
+    fullWidth: Boolean = false,
 ) {
     when (val personality = LocalPersonality.current) {
         is MangaPersonality -> {
@@ -72,6 +78,7 @@ fun <T> KomiSegmented(
                 onSelect = onSelect,
                 modifier = modifier,
                 size = size,
+                fullWidth = fullWidth,
             )
         }
 
@@ -82,6 +89,7 @@ fun <T> KomiSegmented(
                 onSelect = onSelect,
                 modifier = modifier,
                 size = size,
+                fullWidth = fullWidth,
             )
         }
     }
@@ -95,6 +103,7 @@ private fun <T> MangaSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     size: KomiIconButtonSize,
+    fullWidth: Boolean,
 ) {
     val colors = personality.colors
     val metrics = size.metrics
@@ -103,6 +112,7 @@ private fun <T> MangaSegmented(
     Row(
         modifier =
             modifier
+                .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
                 .height(metrics.box)
                 .hardShadow(offset = DpOffset(metrics.shadow, metrics.shadow), color = colors.shadow, shape = shape)
                 .background(colors.surface, shape)
@@ -127,6 +137,7 @@ private fun <T> MangaSegmented(
                 colors = colors,
                 metrics = metrics,
                 onSelect = onSelect,
+                modifier = if (fullWidth) Modifier.weight(1f) else Modifier,
             )
         }
     }
@@ -139,6 +150,7 @@ private fun <T> MangaSegmentCell(
     colors: zed.rainxch.core.presentation.personality.model.PersonalityColors,
     metrics: KomiIconButtonMetrics,
     onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -153,7 +165,7 @@ private fun <T> MangaSegmentCell(
 
     Box(
         modifier =
-            Modifier
+            modifier
                 .fillMaxHeight()
                 .defaultMinSize(minWidth = metrics.box)
                 .inkFocusRing(focused = { focused }, color = colors.primary)
@@ -166,6 +178,8 @@ private fun <T> MangaSegmentCell(
     }
 }
 
+// MD 3E Connected Button Group using native ToggleButton shape morphing and 2dp inter-item gaps.
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T> ClassicSegmented(
     selected: T,
@@ -173,35 +187,59 @@ private fun <T> ClassicSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     size: KomiIconButtonSize,
+    fullWidth: Boolean,
 ) {
-    val colors = LocalPersonality.current.colors
+    val personality = LocalPersonality.current
+    val colors = personality.colors
+    val colorScheme = (personality as? ClassicPersonality)?.colorScheme
     val metrics = size.metrics
+    val haptics = LocalHapticFeedback.current
+    val visualHeight = maxOf(metrics.box, CONNECTED_SEGMENT_MIN_HEIGHT)
 
-    SingleChoiceSegmentedButtonRow(
-        modifier = modifier.height(metrics.box),
+    Row(
+        modifier = modifier.then(if (fullWidth) Modifier.fillMaxWidth() else Modifier),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { index, item ->
             val active = selected == item.value
-            SegmentedButton(
-                selected = active,
-                onClick = { onSelect(item.value) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = items.size),
-                modifier = Modifier.fillMaxHeight().defaultMinSize(minWidth = metrics.box),
+            val shapes =
+                when {
+                    items.size == 1 -> ToggleButtonDefaults.shapesFor(visualHeight)
+                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    index == items.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+            val activeContainer = colorScheme?.secondaryContainer ?: colors.primaryContainer
+            val activeContent = colorScheme?.onSecondaryContainer ?: colors.onPrimaryContainer
+            val horizontalPadding = if (size == KomiIconButtonSize.Sm) Spacing.sm else Spacing.md
+            val minWidth = if (item.title != null) 0.dp else metrics.box
+            ToggleButton(
+                checked = active,
+                onCheckedChange = {
+                    if (!active) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSelect(item.value)
+                    }
+                },
+                modifier =
+                    Modifier
+                        .then(if (fullWidth) Modifier.weight(1f) else Modifier)
+                        .height(visualHeight)
+                        .defaultMinSize(minWidth = minWidth),
+                shapes = shapes,
                 colors =
-                    SegmentedButtonDefaults.colors(
-                        activeContainerColor = colors.primary,
-                        activeContentColor = colors.onPrimary,
-                        activeBorderColor = colors.primary,
-                        inactiveContainerColor = colors.surfaceVariant,
-                        inactiveContentColor = colors.onSurfaceVariant,
-                        inactiveBorderColor = colors.outlineVariant,
+                    ToggleButtonDefaults.colors(
+                        containerColor = colors.surfaceContainerHigh,
+                        contentColor = colors.onSurfaceVariant,
+                        checkedContainerColor = activeContainer,
+                        checkedContentColor = activeContent,
                     ),
-                contentPadding = PaddingValues(horizontal = Spacing.md),
-                icon = {},
+                contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 0.dp),
             ) {
                 SegmentContent(
                     item = item,
-                    contentColor = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                    contentColor = if (active) activeContent else colors.onSurfaceVariant,
                     iconSize = metrics.icon,
                     textRole = KomiTextRole.Label,
                 )
@@ -209,6 +247,8 @@ private fun <T> ClassicSegmented(
         }
     }
 }
+
+private val CONNECTED_SEGMENT_MIN_HEIGHT = 40.dp
 
 @Composable
 private fun SegmentContent(
@@ -236,6 +276,8 @@ private fun SegmentContent(
                 role = textRole,
                 color = contentColor,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -15,6 +15,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -82,13 +83,14 @@ fun SkippedUpdatesRoot(
         },
     ) { padding ->
         val colors = LocalPersonality.current.colors
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        val bottomInset = padding.calculateBottomPadding()
+        Box(modifier = Modifier.fillMaxSize().padding(padding.withoutBottom())) {
             when {
                 state.isLoading -> KomiCircularProgress(modifier = Modifier.align(Alignment.Center))
 
                 state.items.isEmpty() ->
                     Column(
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp),
+                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 32.dp).padding(bottom = bottomInset),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         KomiText(
@@ -111,7 +113,7 @@ fun SkippedUpdatesRoot(
                                 .fillMaxSize()
                                 .verticalScroll(rememberScrollState())
                                 .padding(horizontal = 16.dp)
-                                .padding(top = 12.dp, bottom = 28.dp),
+                                .padding(top = 12.dp, bottom = 28.dp + bottomInset),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         SettingsGroup {

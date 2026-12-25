@@ -253,18 +253,29 @@ private fun ClassicIconButton(
         }
 
         KomiButtonVariant.Destructive -> {
-            FilledIconButton(
-                onClick = onClick,
-                shapes = IconButtonDefaults.shapes(),
-                modifier = modifier.then(sizeModifier),
-                enabled = enabled,
-                colors =
-                    IconButtonDefaults.filledIconButtonColors(
-                        containerColor = colors.error,
-                        contentColor = colors.onError,
-                    ),
-                content = content,
-            )
+            if (inBar) {
+                IconButton(
+                    onClick = onClick,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = modifier.then(sizeModifier),
+                    enabled = enabled,
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = colors.error),
+                    content = content,
+                )
+            } else {
+                FilledIconButton(
+                    onClick = onClick,
+                    shapes = IconButtonDefaults.shapes(),
+                    modifier = modifier.then(sizeModifier),
+                    enabled = enabled,
+                    colors =
+                        IconButtonDefaults.filledIconButtonColors(
+                            containerColor = colors.error,
+                            contentColor = colors.onError,
+                        ),
+                    content = content,
+                )
+            }
         }
     }
 }

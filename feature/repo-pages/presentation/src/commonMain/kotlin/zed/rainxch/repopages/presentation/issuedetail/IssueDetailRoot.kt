@@ -1,6 +1,7 @@
 package zed.rainxch.repopages.presentation.issuedetail
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,12 +19,14 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -34,7 +37,6 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.chips.KomiChip
-import zed.rainxch.core.presentation.components.dividers.KomiHorizontalDivider
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
@@ -54,13 +56,29 @@ import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.core.presentation.utils.rememberImageAttachmentPicker
 import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.cancel
 import zed.rainxch.githubstore.core.presentation.res.cd_thumbs_up
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_assets_repo_body
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_assets_repo_confirm
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_assets_repo_title
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_ci_failures_header
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_ci_failures_toggle_collapse
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_ci_failures_toggle_expand
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_comment_hint
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_comment_send
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_comment_sign_in
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_composer_edit
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_composer_env
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_composer_image
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_composer_preview
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issue_comments_section
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issue_no_body
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issue_opened_by
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_pending_attachment
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_preview_empty
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_retry_upload
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_state_closed
+import zed.rainxch.githubstore.core.presentation.res.repo_pages_state_open
 import zed.rainxch.repopages.domain.model.AttachmentPayload
 import zed.rainxch.repopages.domain.model.CiFailureSummary
 import zed.rainxch.repopages.domain.model.IssueComment
@@ -72,6 +90,7 @@ import zed.rainxch.repopages.presentation.components.RepoMarkdown
 import zed.rainxch.repopages.presentation.components.RepoPagesError
 import zed.rainxch.repopages.presentation.components.RepoPagesLoading
 import zed.rainxch.repopages.presentation.components.RepoPagesTopBar
+import zed.rainxch.repopages.presentation.components.RepoStatusPill
 
 private val ISSUE_DETAIL_STAGE_WIDTH = 880.dp
 private const val BYTES_PER_KIB = 1024
@@ -113,17 +132,17 @@ fun IssueDetailRoot(
     if (state.showAssetsRepoConfirm) {
         KomiDialog(
             onDismissRequest = { viewModel.onAction(IssueDetailAction.OnDismissAssetsRepoConfirm) },
-            title = { KomiText(text = "创建公开图片仓库", role = KomiTextRole.CardTitle) },
+            title = { KomiText(text = stringResource(Res.string.repo_pages_assets_repo_title), role = KomiTextRole.CardTitle) },
             text = {
                 KomiText(
-                    text = "无仓库推送权限时，将在 ${state.assetsRepoOwner.ifBlank { "您的账号" }}/komi-assets 创建公开仓用于托管回复截图。是否继续？",
+                    text = stringResource(Res.string.repo_pages_assets_repo_body, state.assetsRepoOwner.ifBlank { "user" }),
                     role = KomiTextRole.Body,
                 )
             },
             confirmButton = {
                 KomiButton(
                     onClick = { viewModel.onAction(IssueDetailAction.OnConfirmCreateAssetsRepo) },
-                    label = "创建并上传",
+                    label = stringResource(Res.string.repo_pages_assets_repo_confirm),
                     variant = KomiButtonVariant.Primary,
                     size = KomiButtonSize.Sm,
                 )
@@ -131,7 +150,7 @@ fun IssueDetailRoot(
             dismissButton = {
                 KomiButton(
                     onClick = { viewModel.onAction(IssueDetailAction.OnDismissAssetsRepoConfirm) },
-                    label = "取消",
+                    label = stringResource(Res.string.cancel),
                     variant = KomiButtonVariant.Text,
                     size = KomiButtonSize.Sm,
                 )
@@ -202,14 +221,25 @@ private fun IssueDetailContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "header") {
+            val statusColors = LocalStatusColors.current
+            val isOpen = detail.state == IssueState.OPEN
+            val stateColor = if (isOpen) statusColors.issueOpen else statusColors.issueClosed
+            val stateLabel =
+                stringResource(if (isOpen) Res.string.repo_pages_state_open else Res.string.repo_pages_state_closed)
             KomiStageRail(maxWidth = ISSUE_DETAIL_STAGE_WIDTH) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KomiText(text = detail.title, role = KomiTextRole.CardTitle, color = colors.onBackground)
-                    KomiText(
-                        text = "#${detail.number} · " + stringResource(Res.string.repo_pages_issue_opened_by, detail.authorLogin),
-                        role = KomiTextRole.Body,
-                        color = colors.onSurfaceVariant,
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RepoStatusPill(label = stateLabel, dotColor = stateColor, textColor = stateColor)
+                        KomiText(
+                            text = "#${detail.number} · " + stringResource(Res.string.repo_pages_issue_opened_by, detail.authorLogin),
+                            role = KomiTextRole.Caption,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                    KomiText(text = detail.title, role = KomiTextRole.ScreenTitle, color = colors.onBackground)
                     if (state.ciFailures.isNotEmpty()) {
                         CiFailuresCard(
                             failures = state.ciFailures,
@@ -248,15 +278,12 @@ private fun IssueDetailContent(
         if (detail.comments.isNotEmpty()) {
             item(key = "comments_header") {
                 KomiStageRail(maxWidth = ISSUE_DETAIL_STAGE_WIDTH) {
-                    Column {
-                        KomiHorizontalDivider()
-                        KomiText(
-                            text = stringResource(Res.string.repo_pages_issue_comments_section),
-                            role = KomiTextRole.CardTitle,
-                            color = colors.onBackground,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
+                    KomiText(
+                        text = stringResource(Res.string.repo_pages_issue_comments_section),
+                        role = KomiTextRole.SectionTitle,
+                        color = colors.primary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
             }
             items(detail.comments, key = { it.id }) { comment ->
@@ -278,22 +305,33 @@ private fun CiFailuresCard(
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
-    val statusColors = LocalStatusColors.current
     val colors = LocalPersonality.current.colors
-    KomiSurface(modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle), elevation = KomiSurfaceElevation.Card) {
-        Column(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            KomiText(
-                text = "${failures.size} 个失败的 CI 检查（点击${if (expanded) "收起" else "展开"}步骤）",
-                role = KomiTextRole.Label,
-                color = statusColors.statusError,
+    val shape = RoundedCornerShape(LocalPersonality.current.shape.corner)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.errorContainer)
+                .clickable(onClick = onToggle)
+                .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val hint =
+            stringResource(
+                if (expanded) Res.string.repo_pages_ci_failures_toggle_collapse else Res.string.repo_pages_ci_failures_toggle_expand,
             )
-            AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    failures.forEach { failure ->
-                        KomiText(text = failure.checkName, role = KomiTextRole.Caption, color = colors.onSurface)
-                        failure.failedSteps.forEach { step ->
-                            KomiText(text = "  - $step", role = KomiTextRole.Caption, color = colors.onSurfaceVariant)
-                        }
+        KomiText(
+            text = "${stringResource(Res.string.repo_pages_ci_failures_header, failures.size)} · $hint",
+            role = KomiTextRole.Label,
+            color = colors.onErrorContainer,
+        )
+        AnimatedVisibility(visible = expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                failures.forEach { failure ->
+                    KomiText(text = failure.checkName, role = KomiTextRole.LabelSmall, color = colors.onErrorContainer)
+                    failure.failedSteps.forEach { step ->
+                        KomiText(text = "  - $step", role = KomiTextRole.Caption, color = colors.onErrorContainer)
                     }
                 }
             }
@@ -404,7 +442,7 @@ private fun CommentComposer(
                         KomiText(text = err, role = KomiTextRole.Caption, color = colors.error, modifier = Modifier.weight(1f))
                         KomiButton(
                             onClick = { onAction(IssueDetailAction.OnRetryAttachmentUpload) },
-                            label = "重试上传",
+                            label = stringResource(Res.string.repo_pages_retry_upload),
                             variant = KomiButtonVariant.Text,
                             size = KomiButtonSize.Sm,
                         )
@@ -413,7 +451,7 @@ private fun CommentComposer(
                 if (state.isPreviewMode) {
                     KomiSurface(modifier = Modifier.fillMaxWidth(), elevation = KomiSurfaceElevation.Card) {
                         RepoMarkdown(
-                            content = state.commentText.ifBlank { "_暂无预览内容_" },
+                            content = state.commentText.ifBlank { stringResource(Res.string.repo_pages_preview_empty) },
                             modifier = Modifier.fillMaxWidth().padding(10.dp),
                         )
                     }
@@ -442,7 +480,12 @@ private fun CommentComposer(
                     }
                 state.pendingAttachment?.let { attachment ->
                     KomiText(
-                        text = "待上传附件: ${attachment.fileName} (${attachment.bytes.size / BYTES_PER_KIB} KB)",
+                        text =
+                            stringResource(
+                                Res.string.repo_pages_pending_attachment,
+                                attachment.fileName,
+                                attachment.bytes.size / BYTES_PER_KIB,
+                            ),
                         role = KomiTextRole.Caption,
                         color = colors.onSurfaceVariant,
                     )
@@ -458,7 +501,7 @@ private fun CommentComposer(
                     ) {
                         KomiButton(
                             onClick = pickImage,
-                            label = "图片",
+                            label = stringResource(Res.string.repo_pages_composer_image),
                             variant = KomiButtonVariant.Outline,
                             size = KomiButtonSize.Sm,
                             enabled = !state.isPostingComment,
@@ -466,14 +509,20 @@ private fun CommentComposer(
                         if (state.deviceEnvInfo != null) {
                             KomiButton(
                                 onClick = { onAction(IssueDetailAction.OnInsertDeviceEnvironment) },
-                                label = "插入环境",
+                                label = stringResource(Res.string.repo_pages_composer_env),
                                 variant = KomiButtonVariant.Outline,
                                 size = KomiButtonSize.Sm,
                             )
                         }
+                        val previewToggleRes =
+                            if (state.isPreviewMode) {
+                                Res.string.repo_pages_composer_edit
+                            } else {
+                                Res.string.repo_pages_composer_preview
+                            }
                         KomiButton(
                             onClick = { onAction(IssueDetailAction.OnTogglePreview) },
-                            label = if (state.isPreviewMode) "编辑" else "预览",
+                            label = stringResource(previewToggleRes),
                             variant = KomiButtonVariant.Text,
                             size = KomiButtonSize.Sm,
                         )

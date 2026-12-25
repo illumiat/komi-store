@@ -24,6 +24,7 @@ import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.bars.KomiTopBarSize
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalScrollbarEnabled
 import zed.rainxch.core.presentation.utils.arrowKeyScroll
 import zed.rainxch.githubstore.core.presentation.res.*
@@ -85,11 +86,12 @@ fun RecentlyViewedScreen(
             )
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding.withoutBottom()),
         ) {
             val gridState = rememberLazyStaggeredGridState()
 
@@ -106,7 +108,13 @@ fun RecentlyViewedScreen(
                         ),
                     verticalItemSpacing = 12.dp,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                    contentPadding =
+                        PaddingValues(
+                            start = 8.dp,
+                            end = 8.dp,
+                            top = 12.dp,
+                            bottom = 12.dp + bottomInset,
+                        ),
                     modifier = Modifier.fillMaxSize().arrowKeyScroll(gridState, autoFocus = true),
                 ) {
                     items(

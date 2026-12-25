@@ -617,7 +617,7 @@ public fun zed.rainxch.apps.presentation.import.components.RepoSearchOverride(qu
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
-public fun zed.rainxch.apps.presentation.import.components.WizardList(cards: kotlinx.collections.immutable.ImmutableList<zed.rainxch.apps.presentation.import.model.CandidateUi>, expandedPackages: kotlinx.collections.immutable.ImmutableSet<kotlin.String>, activeSearchPackage: kotlin.String?, searchQuery: kotlin.String, searchResults: kotlinx.collections.immutable.ImmutableList<zed.rainxch.apps.presentation.import.model.RepoSuggestionUi>, isSearching: kotlin.Boolean, searchError: kotlin.String?, onToggleExpanded: kotlin.Function1<@[ParameterName(name = \, onPick: kotlin.Function2<@[ParameterName(name = \, onSkip: kotlin.Function1<@[ParameterName(name = \, onLink: kotlin.Function1<@[ParameterName(name = \, onSearchQueryChange: kotlin.Function2<@[ParameterName(name = \, onSearchSubmit: kotlin.Function1<@[ParameterName(name = \, onAddManually: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+public fun zed.rainxch.apps.presentation.import.components.WizardList(cards: kotlinx.collections.immutable.ImmutableList<zed.rainxch.apps.presentation.import.model.CandidateUi>, expandedPackages: kotlinx.collections.immutable.ImmutableSet<kotlin.String>, activeSearchPackage: kotlin.String?, searchQuery: kotlin.String, searchResults: kotlinx.collections.immutable.ImmutableList<zed.rainxch.apps.presentation.import.model.RepoSuggestionUi>, isSearching: kotlin.Boolean, searchError: kotlin.String?, onToggleExpanded: kotlin.Function1<@[ParameterName(name = \, onPick: kotlin.Function2<@[ParameterName(name = \, onSkip: kotlin.Function1<@[ParameterName(name = \, onLink: kotlin.Function1<@[ParameterName(name = \, onSearchQueryChange: kotlin.Function2<@[ParameterName(name = \, onSearchSubmit: kotlin.Function1<@[ParameterName(name = \, onAddManually: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, bottomInset: androidx.compose.ui.unit.Dp): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -636,6 +636,7 @@ public fun zed.rainxch.apps.presentation.import.components.WizardList(cards: kot
     - onSearchSubmit: STABLE (function type)
     - onAddManually: STABLE (function type)
     - modifier: STABLE (marked @Stable or @Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
 
 @Composable
 public fun zed.rainxch.apps.presentation.import.util.rememberPackageVisibilityRequester(): zed.rainxch.apps.presentation.import.util.PackageVisibilityRequester

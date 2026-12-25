@@ -48,7 +48,7 @@ buildkonfig = "0.25.0"
 markdownRenderer = "0.46.0"
 coil3 = "3.7.0"
 highlights = "1.2.0"
-materialKolor = "5.0.1"
+materialKolor = "6.1.0"
 shizuku = "13.1.5"
 libsu = "6.0.0"
 dhizuku = "2.8.0"
@@ -178,7 +178,7 @@ jetbrains-bundle = { module = "org.jetbrains.androidx.core:core-bundle", version
 markdown-renderer = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 markdown-renderer-code = { module = "com.mikepenz:multiplatform-markdown-renderer-code", version.ref = "markdownRenderer" }
 highlights = { module = "dev.snipme:highlights", version.ref = "highlights" }
-material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
+material-kolor = { module = "com.materialkolor:material-kolor-material3", version.ref = "materialKolor" }
 
 # WorkManager
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }

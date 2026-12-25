@@ -38,6 +38,7 @@ import zed.rainxch.core.presentation.components.inputs.KomiCheckbox
 import zed.rainxch.core.presentation.components.inputs.KomiRadioButton
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -140,14 +141,15 @@ fun MirrorPickerRoot(
         val enabledReleaseCount =
             state.mirrors.count { it.id in poolEnabledIds && TrafficKind.RELEASE_ASSET in it.trafficKinds }
 
+        val bottomInset = padding.calculateBottomPadding()
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(padding)
+                    .padding(padding.withoutBottom())
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(top = 4.dp, bottom = 28.dp),
+                    .padding(top = 4.dp, bottom = 28.dp + bottomInset),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             KomiSegmented(

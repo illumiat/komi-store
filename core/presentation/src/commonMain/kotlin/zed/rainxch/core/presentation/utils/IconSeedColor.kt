@@ -6,7 +6,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import coil3.PlatformContext
 import coil3.compose.LocalPlatformContext
-import com.materialkolor.ktx.themeColorOrNull
+import com.materialkolor.quantize.QuantizerCelebi
+import com.materialkolor.score.Score
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,8 +20,19 @@ fun rememberIconSeedColor(
 ): Color? {
     val context = LocalPlatformContext.current
     return produceState<Color?>(null, packageName, imageUrl) {
-        value = withContext(Dispatchers.Default) { loadIconBitmap(context, packageName, imageUrl)?.themeColorOrNull() }
+        value =
+            withContext(Dispatchers.Default) {
+                loadIconBitmap(context, packageName, imageUrl)?.extractSeedColorOrNull()
+            }
     }.value
+}
+
+private fun ImageBitmap.extractSeedColorOrNull(): Color? {
+    if (width <= 0 || height <= 0) return null
+    val pixels = IntArray(width * height)
+    readPixels(pixels)
+    val quantized = QuantizerCelebi.quantize(pixels, MAX_QUANTIZE_COLORS)
+    return Score.score(quantized, 1, null, true).firstOrNull()?.let(::Color)
 }
 
 internal expect suspend fun loadIconBitmap(
@@ -31,3 +43,5 @@ internal expect suspend fun loadIconBitmap(
 
 // The seed needs no detail, and a small image quantizes quickly.
 internal const val ICON_SEED_SIZE = 96
+
+private const val MAX_QUANTIZE_COLORS = 128

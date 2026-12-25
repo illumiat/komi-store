@@ -41,7 +41,6 @@ import zed.rainxch.core.presentation.components.update.UpdatePolicyCallbacks
 import zed.rainxch.core.presentation.components.update.UpdatePolicyOverlay
 import zed.rainxch.core.presentation.components.update.UpdatePolicyState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.ui.platform.LocalWindowInfo
 import zed.rainxch.apps.presentation.components.AppsSectionHeader
 import zed.rainxch.apps.presentation.components.AppsTopbar
 import zed.rainxch.apps.presentation.components.ImportSummarySheet
@@ -284,10 +283,7 @@ fun AppsScreen(
     toastState: KomiToastState,
 ) {
     val colors = LocalPersonality.current.colors
-    val windowWidth = LocalWindowInfo.current.containerDpSize.width
-    val isTwoColApps = windowWidth >= 800.dp
-    val stageMaxW = if (isTwoColApps) 1040.dp else 740.dp
-    val inlineSearchInTopBar = windowWidth >= 540.dp
+    val stageMaxW = 1120.dp
 
     KomiScaffold(
         topBar = {
@@ -295,12 +291,13 @@ fun AppsScreen(
                 AppsTopbar(
                     onAction = onAction,
                     state = state,
-                    search =
-                        if (inlineSearchInTopBar) {
-                            { AppsSearchField(query = state.searchQuery, onAction = onAction, modifier = Modifier.fillMaxWidth()) }
-                        } else {
-                            null
-                        },
+                    search = {
+                        AppsSearchField(
+                            query = state.searchQuery,
+                            onAction = onAction,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    },
                 )
             }
         },
@@ -326,26 +323,14 @@ fun AppsScreen(
             BoxWithConstraints(
                 modifier = Modifier.fillMaxSize(),
             ) {
-                val sidePad = stageRailSideInset(maxWidth, stageMaxW) + 12.dp
+                val isTwoColApps = maxWidth >= APPS_TWO_COL_MIN_CANVAS_WIDTH
+                val activeStageMaxW = if (isTwoColApps) 1120.dp else 740.dp
+                val sidePad = stageRailSideInset(maxWidth, activeStageMaxW) + 12.dp
                 Column(
                     modifier = Modifier.fillMaxHeight(),
                 ) {
-                    if (!inlineSearchInTopBar) {
-                        KomiStageRail(maxWidth = stageMaxW, horizontalPadding = 12.dp) {
-                            AppsSearchField(
-                                query = state.searchQuery,
-                                onAction = onAction,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .drivesPullToRefresh()
-                                        .padding(vertical = 8.dp),
-                            )
-                        }
-                    }
-
                     if (state.isCheckingForUpdates) {
-                        KomiStageRail(maxWidth = stageMaxW, horizontalPadding = 12.dp) {
+                        KomiStageRail(maxWidth = activeStageMaxW, horizontalPadding = 12.dp) {
                             Row(
                                 modifier =
                                     Modifier
@@ -367,7 +352,7 @@ fun AppsScreen(
                             }
                         }
                     } else if (state.lastCheckedTimestamp != null) {
-                        KomiStageRail(maxWidth = stageMaxW, horizontalPadding = 12.dp) {
+                        KomiStageRail(maxWidth = activeStageMaxW, horizontalPadding = 12.dp) {
                             KomiText(
                                 text =
                                     stringResource(
@@ -649,6 +634,8 @@ fun AppsScreen(
 
 // A lazy grid keeps its first visible item in place, so a section that appears above it while
 // the user is at the top (an update check finding updates) would land offscreen.
+private val APPS_TWO_COL_MIN_CANVAS_WIDTH = 560.dp
+
 @Composable
 private fun AppsSearchField(
     query: String,

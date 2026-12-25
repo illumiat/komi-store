@@ -35,6 +35,7 @@ import zed.rainxch.githubstore.core.presentation.res.proxy_password
 import zed.rainxch.githubstore.core.presentation.res.proxy_port
 import zed.rainxch.githubstore.core.presentation.res.proxy_save
 import zed.rainxch.githubstore.core.presentation.res.proxy_username
+import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_concurrency_section
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_custom
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_main_section
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_max_threads_description
@@ -57,6 +58,7 @@ import zed.rainxch.tweaks.presentation.TweaksState
 import zed.rainxch.tweaks.presentation.components.shell.SettingsExpandableRow
 import zed.rainxch.tweaks.presentation.components.shell.SettingsGroup
 import zed.rainxch.tweaks.presentation.components.shell.SettingsRow
+import zed.rainxch.tweaks.presentation.components.shell.SettingsStackedRow
 import zed.rainxch.tweaks.presentation.connection.PasteProxyUrlSheet
 import zed.rainxch.tweaks.presentation.model.ProxyScopeFormState
 import zed.rainxch.tweaks.presentation.model.ProxyType
@@ -71,7 +73,8 @@ fun connectionSectionContent(
     val master = state.masterProxyForm
     val colors = LocalPersonality.current.colors
 
-    SettingsGroup(modifier = modifier) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SettingsGroup {
         SettingsExpandableRow(
             title = stringResource(Res.string.tweaks_connection_main_section),
             subtitle = proxySummary(master),
@@ -120,13 +123,77 @@ fun connectionSectionContent(
             }
         }
 
-        SettingsExpandableRow(
-            title = "高级网络调优",
-            subtitle = "并发数 ${state.maxConcurrentRequests} · 分通道代理与详情省流",
-            expanded = state.advancedNetworkExpanded,
-            onToggle = { onAction(TweaksAction.OnAdvancedNetworkToggle) },
-            last = true,
-        ) {
+        ProxyScope.entries.forEach { scope ->
+            val useMain = state.useMain(scope)
+            val form = state.formFor(scope)
+            SettingsExpandableRow(
+                title = scopeTitle(scope),
+                subtitle = stringResource(Res.string.tweaks_connection_overrides_section),
+                expanded = state.expandedProxyScope == scope,
+                onToggle = { onAction(TweaksAction.OnProxyScopeExpandToggle(scope)) },
+            ) {
+                    KomiSegmented(
+                        selected = useMain,
+                        onSelect = { onAction(TweaksAction.OnScopeUseMainToggled(scope, it)) },
+                        size = KomiIconButtonSize.Sm,
+                        fullWidth = true,
+                        items =
+                            persistentListOf(
+                                KomiSegmentedItem(value = true, title = stringResource(Res.string.tweaks_connection_use_main)),
+                                KomiSegmentedItem(value = false, title = stringResource(Res.string.tweaks_connection_custom)),
+                            ),
+                    )
+                AnimatedVisibility(visible = !useMain) {
+                    Column {
+                        Spacer(Modifier.height(10.dp))
+                        ProxyTypeSegmented(
+                            selected = form.type,
+                            onSelected = { onAction(TweaksAction.OnProxyTypeSelected(scope, it)) },
+                        )
+                        AnimatedVisibility(visible = form.type == ProxyType.HTTP || form.type == ProxyType.SOCKS) {
+                            Column {
+                                Spacer(Modifier.height(10.dp))
+                                ProxyFields(
+                                    form = form,
+                                    onHost = { onAction(TweaksAction.OnProxyHostChanged(scope, it)) },
+                                    onPort = { onAction(TweaksAction.OnProxyPortChanged(scope, it)) },
+                                    onUser = { onAction(TweaksAction.OnProxyUsernameChanged(scope, it)) },
+                                    onPass = { onAction(TweaksAction.OnProxyPasswordChanged(scope, it)) },
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    KomiButton(
+                                        onClick = { onAction(TweaksAction.OnProxyTest(scope)) },
+                                        label = stringResource(Res.string.tweaks_connection_test),
+                                        variant = KomiButtonVariant.Outline,
+                                        size = KomiButtonSize.Sm,
+                                        enabled = !form.isTestInProgress,
+                                        loading = form.isTestInProgress,
+                                    )
+                                    KomiButton(
+                                        onClick = { onAction(TweaksAction.OnProxySave(scope)) },
+                                        label = stringResource(Res.string.proxy_save),
+                                        variant = KomiButtonVariant.Tonal,
+                                        size = KomiButtonSize.Sm,
+                                        enabled = !form.isTestInProgress,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+        Spacer(Modifier.height(12.dp))
+        KomiText(
+            text = stringResource(Res.string.tweaks_connection_concurrency_section),
+            role = KomiTextRole.SectionTitle,
+            color = colors.onSurface,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        )
+        SettingsGroup {
             SettingsRow(
                 title = stringResource(Res.string.tweaks_detail_auto_load_sections_title),
                 subtitle = stringResource(Res.string.tweaks_detail_auto_load_sections_description),
@@ -138,19 +205,18 @@ fun connectionSectionContent(
                     )
                 },
             )
-            SettingsRow(
+            SettingsStackedRow(
                 title = stringResource(Res.string.tweaks_connection_max_threads_title),
                 subtitle = stringResource(Res.string.tweaks_connection_max_threads_description),
                 last = true,
-                trailing = {
+                trailingBadge = {
                     KomiText(
                         text = state.maxConcurrentRequests.toString(),
                         role = KomiTextRole.CardTitle,
                         color = colors.primary,
                     )
                 },
-            )
-            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            ) {
                 KomiSlider(
                     value = state.maxConcurrentRequests.toFloat(),
                     onValueChange = { value ->
@@ -161,68 +227,6 @@ fun connectionSectionContent(
                     steps = MAX_CONCURRENT_REQUESTS - MIN_CONCURRENT_REQUESTS - 1,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            }
-            Spacer(Modifier.height(6.dp))
-            ProxyScope.entries.forEachIndexed { index, scope ->
-                val useMain = state.useMain(scope)
-                val form = state.formFor(scope)
-                SettingsExpandableRow(
-                    title = scopeTitle(scope),
-                    subtitle = stringResource(Res.string.tweaks_connection_overrides_section),
-                    expanded = state.expandedProxyScope == scope,
-                    onToggle = { onAction(TweaksAction.OnProxyScopeExpandToggle(scope)) },
-                    last = index == ProxyScope.entries.lastIndex,
-                ) {
-                    KomiSegmented(
-                        selected = useMain,
-                        onSelect = { onAction(TweaksAction.OnScopeUseMainToggled(scope, it)) },
-                        size = KomiIconButtonSize.Sm,
-                        items =
-                            persistentListOf(
-                                KomiSegmentedItem(value = true, title = stringResource(Res.string.tweaks_connection_use_main)),
-                                KomiSegmentedItem(value = false, title = stringResource(Res.string.tweaks_connection_custom)),
-                            ),
-                    )
-                    AnimatedVisibility(visible = !useMain) {
-                        Column {
-                            Spacer(Modifier.height(10.dp))
-                            ProxyTypeSegmented(
-                                selected = form.type,
-                                onSelected = { onAction(TweaksAction.OnProxyTypeSelected(scope, it)) },
-                            )
-                            AnimatedVisibility(visible = form.type == ProxyType.HTTP || form.type == ProxyType.SOCKS) {
-                                Column {
-                                    Spacer(Modifier.height(10.dp))
-                                    ProxyFields(
-                                        form = form,
-                                        onHost = { onAction(TweaksAction.OnProxyHostChanged(scope, it)) },
-                                        onPort = { onAction(TweaksAction.OnProxyPortChanged(scope, it)) },
-                                        onUser = { onAction(TweaksAction.OnProxyUsernameChanged(scope, it)) },
-                                        onPass = { onAction(TweaksAction.OnProxyPasswordChanged(scope, it)) },
-                                    )
-                                    Spacer(Modifier.height(10.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        KomiButton(
-                                            onClick = { onAction(TweaksAction.OnProxyTest(scope)) },
-                                            label = stringResource(Res.string.tweaks_connection_test),
-                                            variant = KomiButtonVariant.Outline,
-                                            size = KomiButtonSize.Sm,
-                                            enabled = !form.isTestInProgress,
-                                            loading = form.isTestInProgress,
-                                        )
-                                        KomiButton(
-                                            onClick = { onAction(TweaksAction.OnProxySave(scope)) },
-                                            label = stringResource(Res.string.proxy_save),
-                                            variant = KomiButtonVariant.Tonal,
-                                            size = KomiButtonSize.Sm,
-                                            enabled = !form.isTestInProgress,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -270,6 +274,7 @@ private fun ProxyTypeSegmented(
         selected = selected,
         onSelect = onSelected,
         size = KomiIconButtonSize.Sm,
+        fullWidth = true,
         items =
             persistentListOf(
                 KomiSegmentedItem(value = ProxyType.NONE, title = stringResource(Res.string.tweaks_connection_mode_no_proxy)),

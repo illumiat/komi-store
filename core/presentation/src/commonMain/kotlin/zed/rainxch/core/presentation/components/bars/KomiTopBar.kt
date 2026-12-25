@@ -22,7 +22,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -37,10 +40,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
+import zed.rainxch.core.presentation.components.adaptive.rememberIsWideShell
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.locals.LocalChromePlacement
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.appLocale
 import zed.rainxch.core.presentation.personality.ClassicPersonality
@@ -72,7 +78,20 @@ fun KomiTopBar(
     insets: Boolean = true,
 ) {
     val personality = LocalPersonality.current
-    val topBarBack: (@Composable () -> Unit)? = onBack?.let { back -> @Composable { TopBarBack(back) } }
+    val tabCard = resolveActiveTabCardSlot(personality)
+    if (tabCard != null) {
+        HandToTabCard(slot = tabCard, search = search, actions = actions)
+        return
+    }
+
+    val chrome = LocalScaffoldChrome.current?.takeIf { personality is ClassicPersonality }
+    if (chrome != null) {
+        HandToScaffold(chrome = chrome, onBack = onBack, actions = actions)
+    }
+
+    val effectiveOnBack = if (chrome != null) null else onBack
+    val effectiveActions = if (chrome != null) null else actions
+    val topBarBack: (@Composable () -> Unit)? = effectiveOnBack?.let { back -> @Composable { TopBarBack(back) } }
     val resolvedLeading: (@Composable () -> Unit)? =
         when {
             topBarBack != null && leading != null -> {
@@ -93,7 +112,7 @@ fun KomiTopBar(
             SearchTopBar(
                 search = search,
                 leading = resolvedLeading,
-                actions = actions,
+                actions = effectiveActions,
                 insets = insets,
                 modifier = modifier,
             )
@@ -106,7 +125,7 @@ fun KomiTopBar(
                 titleAccent = titleAccent,
                 subtitle = subtitle,
                 leading = resolvedLeading,
-                actions = actions,
+                actions = effectiveActions,
                 size = size,
                 centerTitle = centerTitle,
                 insets = insets,
@@ -119,12 +138,43 @@ fun KomiTopBar(
                 title = title,
                 subtitle = subtitle,
                 leading = resolvedLeading,
-                actions = actions,
-                size = size,
+                actions = effectiveActions,
                 centerTitle = centerTitle,
                 insets = insets,
                 modifier = modifier,
             )
+        }
+    }
+}
+
+@Composable
+private fun resolveActiveTabCardSlot(personality: zed.rainxch.core.presentation.personality.Personality): KomiTabCardSlot? {
+    val isCompactBottomClassic =
+        personality is ClassicPersonality &&
+            !rememberIsWideShell() &&
+            LocalChromePlacement.current == ChromePlacement.BOTTOM
+    return LocalTabCardSlot.current?.takeIf { isCompactBottomClassic }
+}
+
+@Composable
+private fun HandToScaffold(
+    chrome: ScaffoldChrome,
+    onBack: (() -> Unit)?,
+    actions: (@Composable RowScope.() -> Unit)?,
+) {
+    val owner = remember { Any() }
+    val currentOnBack by rememberUpdatedState(onBack)
+    val currentActions by rememberUpdatedState(actions)
+    val hasBack = onBack != null
+    val hasActions = actions != null
+    DisposableEffect(chrome, owner, hasBack, hasActions) {
+        chrome.attachActions(
+            owner = owner,
+            back = if (hasBack) ({ currentOnBack?.invoke() }) else null,
+            barActions = if (hasActions) ({ currentActions?.invoke(this) }) else null,
+        )
+        onDispose {
+            chrome.detachActions(owner)
         }
     }
 }
@@ -244,7 +294,8 @@ private fun mangaTitle(
     }
 }
 
-// One row at the top of the page, unified across wide and compact breakpoints.
+// MD 3E Small App Bar using ScreenTitle (TitleLarge 22sp). When compact-bottom chrome absorbs
+// back/actions and title + leading are empty (e.g. Details), collapses to status bar inset only.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClassicTopBar(
@@ -252,7 +303,6 @@ private fun ClassicTopBar(
     subtitle: String?,
     leading: (@Composable () -> Unit)?,
     actions: (@Composable RowScope.() -> Unit)?,
-    size: KomiTopBarSize,
     centerTitle: Boolean,
     insets: Boolean,
     modifier: Modifier = Modifier,
@@ -263,13 +313,20 @@ private fun ClassicTopBar(
         Spacer(modifier = modifier.windowInsetsTopHeight(windowInsets))
         return
     }
+    val chrome = LocalScaffoldChrome.current
+    if (chrome != null) {
+        val barOwner = remember { Any() }
+        DisposableEffect(chrome, barOwner) {
+            chrome.attachBar(barOwner)
+            onDispose { chrome.detachBar(barOwner) }
+        }
+    }
     val colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
-    val titleRole = if (size == KomiTopBarSize.Masthead) KomiTextRole.Display else KomiTextRole.ScreenTitle
     val titleContent: @Composable () -> Unit = {
         Column {
             KomiText(
                 text = title,
-                role = titleRole,
+                role = KomiTextRole.ScreenTitle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -306,6 +363,7 @@ private fun ClassicTopBar(
             actions = actionsContent,
             colors = colors,
             windowInsets = windowInsets,
+            scrollBehavior = chrome?.behavior,
             modifier = modifier,
         )
     } else {
@@ -315,6 +373,7 @@ private fun ClassicTopBar(
             actions = actionsContent,
             colors = colors,
             windowInsets = windowInsets,
+            scrollBehavior = chrome?.behavior,
             modifier = modifier,
         )
     }

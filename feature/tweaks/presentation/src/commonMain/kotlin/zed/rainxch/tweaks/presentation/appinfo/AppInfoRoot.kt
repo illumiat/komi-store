@@ -52,6 +52,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.utils.constrainedContentWidth
@@ -102,10 +103,11 @@ fun AppInfoRoot(
         screentone = true,
         toastState = toastState
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding.withoutBottom()),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column (
@@ -114,7 +116,7 @@ fun AppInfoRoot(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(top = 4.dp, bottom = 28.dp)
+                    .padding(top = 4.dp, bottom = 28.dp + bottomInset)
             ) {
                 AppIdentityCard(versionName = state.versionName)
                 Spacer(Modifier.height(20.dp))

@@ -4,6 +4,7 @@ import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
@@ -410,13 +411,15 @@ sealed interface TweaksAction {
         val preference: AppMotionPreference,
     ) : TweaksAction
 
+    data class OnChromePlacementSelected(
+        val placement: ChromePlacement,
+    ) : TweaksAction
+
     data class OnAutoTranslateRepoCardsToggled(
         val enabled: Boolean,
     ) : TweaksAction
 
     data object OnClearTranslationCache : TweaksAction
-
-    data object OnAdvancedNetworkToggle : TweaksAction
 
     data class OnInstallerPickerOpenChanged(
         val open: Boolean,

@@ -320,7 +320,18 @@ class DetailsViewModel(
     @Volatile
     private var hasUserPickedRelease = false
 
-    private val _state = MutableStateFlow(RawDetailsState(devicePlatform = platform.toDiscoveryPlatform()))
+    private val _state =
+        MutableStateFlow(
+            RawDetailsState(
+                devicePlatform = platform.toDiscoveryPlatform(),
+                selectedTab =
+                    if (args.initialTab.equals(DetailsTab.WHATS_NEW.name, ignoreCase = true)) {
+                        DetailsTab.WHATS_NEW
+                    } else {
+                        DetailsTab.OVERVIEW
+                    },
+            ),
+        )
     val state: StateFlow<DetailsState> =
         _state
             .onStart {

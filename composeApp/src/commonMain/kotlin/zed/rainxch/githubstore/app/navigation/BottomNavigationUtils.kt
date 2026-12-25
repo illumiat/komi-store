@@ -5,11 +5,9 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Search
 import zed.rainxch.core.presentation.icons.filled.Apps
 import zed.rainxch.core.presentation.icons.filled.Explore
-import zed.rainxch.core.presentation.icons.filled.Leaderboard
 import zed.rainxch.core.presentation.icons.filled.Person2
 import zed.rainxch.core.presentation.icons.outlined.Apps
 import zed.rainxch.core.presentation.icons.outlined.Explore
-import zed.rainxch.core.presentation.icons.outlined.Leaderboard
 import zed.rainxch.core.presentation.icons.outlined.Person2
 import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.githubstore.core.presentation.res.*
@@ -22,12 +20,6 @@ object BottomNavigationUtils {
                 iconOutlined = Icons.Outlined.Explore,
                 iconFilled = Icons.Filled.Explore,
                 screen = GithubStoreGraph.ExploreScreen,
-            ),
-            BottomNavigationItem(
-                titleRes = Res.string.bottom_nav_top_charts_title,
-                iconOutlined = Icons.Outlined.Leaderboard,
-                iconFilled = Icons.Filled.Leaderboard,
-                screen = GithubStoreGraph.ChartsScreen,
             ),
             BottomNavigationItem(
                 titleRes = Res.string.bottom_nav_search_title,
@@ -49,7 +41,7 @@ object BottomNavigationUtils {
             ),
         )
 
-    // The bottom bar leaves Search out: Classic's tab card has a search field, Manga's Explore and
-    // Top Charts a search button. The Desktop sidebar keeps it.
+    // Primary mobile bottom bar holds 3 top-level destinations: Explore (Discover/Charts/Following),
+    // Apps, and Profile. Wide shell rail keeps Search alongside them.
     fun allowedScreens(): List<BottomNavigationItem> = items().filterNot { it.screen is GithubStoreGraph.SearchScreen }
 }

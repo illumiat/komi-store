@@ -203,6 +203,11 @@ class TweaksViewModel(
             }
         }
         viewModelScope.launch {
+            tweaksRepository.getChromePlacement().collect { placement ->
+                _state.update { it.copy(chromePlacement = placement) }
+            }
+        }
+        viewModelScope.launch {
             tweaksRepository.getAutoTranslateRepoCards().collect { enabled ->
                 _state.update { it.copy(autoTranslateRepoCards = enabled) }
             }
@@ -2246,6 +2251,11 @@ class TweaksViewModel(
                 viewModelScope.launch { tweaksRepository.setMotionPreference(action.preference) }
             }
 
+            is TweaksAction.OnChromePlacementSelected -> {
+                _state.update { it.copy(chromePlacement = action.placement) }
+                viewModelScope.launch { tweaksRepository.setChromePlacement(action.placement) }
+            }
+
             is TweaksAction.OnAutoTranslateRepoCardsToggled -> {
                 _state.update { it.copy(autoTranslateRepoCards = action.enabled) }
                 viewModelScope.launch { tweaksRepository.setAutoTranslateRepoCards(action.enabled) }
@@ -2264,10 +2274,6 @@ class TweaksViewModel(
                         _events.send(TweaksEvent.OnTranslationCacheClearError)
                     }
                 }
-            }
-
-            TweaksAction.OnAdvancedNetworkToggle -> {
-                _state.update { it.copy(advancedNetworkExpanded = !it.advancedNetworkExpanded) }
             }
 
             is TweaksAction.OnInstallerPickerOpenChanged -> {

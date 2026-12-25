@@ -31,7 +31,7 @@ fun KomiDialog(
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
-    when (LocalPersonality.current) {
+    when (val personality = LocalPersonality.current) {
         is MangaPersonality -> {
             Dialog(onDismissRequest = onDismissRequest, properties = properties) {
                 KomiSurface(
@@ -64,6 +64,7 @@ fun KomiDialog(
                 icon = icon,
                 title = title,
                 text = text,
+                containerColor = personality.colors.surfaceContainerHigh,
                 properties = properties,
             )
         }

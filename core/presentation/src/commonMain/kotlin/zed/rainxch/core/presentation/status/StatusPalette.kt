@@ -1,8 +1,16 @@
 package zed.rainxch.core.presentation.status
 
 import androidx.compose.ui.graphics.Color
+import com.materialkolor.ktx.harmonize
 
 fun statusColors(dark: Boolean): StatusColors = if (dark) StatusColorsDark else StatusColorsLight
+
+fun StatusColors.harmonizedWith(primary: Color): StatusColors =
+    copy(
+        statusReady = statusReady.harmonize(primary),
+        statusWarning = statusWarning.harmonize(primary),
+        statusError = statusError.harmonize(primary),
+    )
 
 private val StatusColorsLight =
     StatusColors(

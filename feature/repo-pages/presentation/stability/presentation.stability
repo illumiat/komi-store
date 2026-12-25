@@ -31,6 +31,61 @@ private fun zed.rainxch.repopages.presentation.code.CodeControlHeader(mode: zed.
     - onCompareHeadChange: STABLE (function type)
 
 @Composable
+private fun zed.rainxch.repopages.presentation.code.CollabHeaderBar(subTab: zed.rainxch.repopages.presentation.code.CollabSubTab, filter: zed.rainxch.repopages.domain.model.IssueState, openIssuesCount: kotlin.Int?, onSelectSubTab: kotlin.Function1<zed.rainxch.repopages.presentation.code.CollabSubTab, kotlin.Unit>, onSelectFilter: kotlin.Function1<zed.rainxch.repopages.domain.model.IssueState, kotlin.Unit>, onNewIssueClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - subTab: STABLE (class with no mutable properties)
+    - filter: STABLE (class with no mutable properties)
+    - openIssuesCount: STABLE (class with no mutable properties)
+    - onSelectSubTab: STABLE (function type)
+    - onSelectFilter: STABLE (function type)
+    - onNewIssueClick: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.repopages.presentation.code.CollabIssuesPane(issues: kotlin.collections.List<zed.rainxch.repopages.domain.model.RepoIssue>, filter: zed.rainxch.repopages.domain.model.IssueState, isLoading: kotlin.Boolean, isLoadingMore: kotlin.Boolean, endReached: kotlin.Boolean, errorMessage: kotlin.String?, bottomPadding: androidx.compose.ui.unit.Dp, onRetry: kotlin.Function0<kotlin.Unit>, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpen: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - issues: RUNTIME (requires runtime check)
+    - filter: STABLE (class with no mutable properties)
+    - isLoading: STABLE (primitive type)
+    - isLoadingMore: STABLE (primitive type)
+    - endReached: STABLE (primitive type)
+    - errorMessage: STABLE (class with no mutable properties)
+    - bottomPadding: STABLE (marked @Stable or @Immutable)
+    - onRetry: STABLE (function type)
+    - onLoadMore: STABLE (function type)
+    - onOpen: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.repopages.presentation.code.CollabPullsPane(pulls: kotlin.collections.List<zed.rainxch.repopages.domain.model.RepoPullRequest>, filter: zed.rainxch.repopages.domain.model.IssueState, isLoading: kotlin.Boolean, isLoadingMore: kotlin.Boolean, endReached: kotlin.Boolean, errorMessage: kotlin.String?, bottomPadding: androidx.compose.ui.unit.Dp, onRetry: kotlin.Function0<kotlin.Unit>, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpen: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - pulls: RUNTIME (requires runtime check)
+    - filter: STABLE (class with no mutable properties)
+    - isLoading: STABLE (primitive type)
+    - isLoadingMore: STABLE (primitive type)
+    - endReached: STABLE (primitive type)
+    - errorMessage: STABLE (class with no mutable properties)
+    - bottomPadding: STABLE (marked @Stable or @Immutable)
+    - onRetry: STABLE (function type)
+    - onLoadMore: STABLE (function type)
+    - onOpen: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.repopages.presentation.code.CollabSecurityPane(overview: zed.rainxch.repopages.domain.model.SecurityOverview?, isLoading: kotlin.Boolean, errorMessage: kotlin.String?, bottomPadding: androidx.compose.ui.unit.Dp, onRetry: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - overview: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - isLoading: STABLE (primitive type)
+    - errorMessage: STABLE (class with no mutable properties)
+    - bottomPadding: STABLE (marked @Stable or @Immutable)
+    - onRetry: STABLE (function type)
+
+@Composable
 private fun zed.rainxch.repopages.presentation.code.CompareDiffView(result: zed.rainxch.repopages.domain.model.RepoCompareResult?, isLoading: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
@@ -79,17 +134,18 @@ public fun zed.rainxch.repopages.presentation.code.RepoCodePane(owner: kotlin.St
     - repository: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
-public fun zed.rainxch.repopages.presentation.code.RepoIssuesAndPullsPane(owner: kotlin.String, repo: kotlin.String, sourceHost: kotlin.String?, onOpenIssues: kotlin.Function3<@[ParameterName(name = \, onOpenPulls: kotlin.Function3<@[ParameterName(name = \, onOpenSecurity: kotlin.Function3<@[ParameterName(name = \, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+public fun zed.rainxch.repopages.presentation.code.RepoIssuesAndPullsPane(owner: kotlin.String, repo: kotlin.String, sourceHost: kotlin.String?, onOpenIssueDetail: kotlin.Function4<@[ParameterName(name = \, modifier: androidx.compose.ui.Modifier, openIssuesCount: kotlin.Int?, bottomContentPadding: androidx.compose.ui.unit.Dp, repository: zed.rainxch.repopages.domain.repository.RepoPagesRepository): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - owner: STABLE (String is immutable)
     - repo: STABLE (String is immutable)
     - sourceHost: STABLE (class with no mutable properties)
-    - onOpenIssues: STABLE (function type)
-    - onOpenPulls: STABLE (function type)
-    - onOpenSecurity: STABLE (function type)
+    - onOpenIssueDetail: STABLE (function type)
     - modifier: STABLE (marked @Stable or @Immutable)
+    - openIssuesCount: STABLE (class with no mutable properties)
+    - bottomContentPadding: STABLE (marked @Stable or @Immutable)
+    - repository: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
 private fun zed.rainxch.repopages.presentation.code.UnifiedDiffFileCard(file: zed.rainxch.repopages.domain.model.UnifiedDiffFile): kotlin.Unit
@@ -99,11 +155,59 @@ private fun zed.rainxch.repopages.presentation.code.UnifiedDiffFileCard(file: ze
     - file: UNSTABLE (cross-module type without @Stable/@Immutable)
 
 @Composable
+private fun zed.rainxch.repopages.presentation.components.ClassicSegmentedCollabTile(personality: zed.rainxch.core.presentation.personality.ClassicPersonality, index: kotlin.Int, count: kotlin.Int, onClick: kotlin.Function0<kotlin.Unit>?, modifier: androidx.compose.ui.Modifier, content: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - personality: STABLE (marked @Stable or @Immutable)
+    - index: STABLE (primitive type)
+    - count: STABLE (primitive type)
+    - onClick: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - content: STABLE (composable function type)
+
+@Composable
+public fun zed.rainxch.repopages.presentation.components.IssueTileRow(issue: zed.rainxch.repopages.domain.model.RepoIssue, index: kotlin.Int, count: kotlin.Int, onClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - issue: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - index: STABLE (primitive type)
+    - count: STABLE (primitive type)
+    - onClick: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
 internal fun zed.rainxch.repopages.presentation.components.LabelChip(label: zed.rainxch.repopages.domain.model.IssueLabel): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - label: UNSTABLE (cross-module type without @Stable/@Immutable)
+
+@Composable
+public fun zed.rainxch.repopages.presentation.components.NewIssueComposerSheet(title: kotlin.String, body: kotlin.String, isCreating: kotlin.Boolean, onDismiss: kotlin.Function0<kotlin.Unit>, onTitleChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onBodyChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onSubmit: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - title: STABLE (String is immutable)
+    - body: STABLE (String is immutable)
+    - isCreating: STABLE (primitive type)
+    - onDismiss: STABLE (function type)
+    - onTitleChange: STABLE (function type)
+    - onBodyChange: STABLE (function type)
+    - onSubmit: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+public fun zed.rainxch.repopages.presentation.components.PullTileRow(pull: zed.rainxch.repopages.domain.model.RepoPullRequest, index: kotlin.Int, count: kotlin.Int, onClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - pull: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - index: STABLE (primitive type)
+    - count: STABLE (primitive type)
+    - onClick: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
 public fun zed.rainxch.repopages.presentation.components.RepoMarkdown(content: kotlin.String, modifier: androidx.compose.ui.Modifier): kotlin.Unit
@@ -144,6 +248,46 @@ public fun zed.rainxch.repopages.presentation.components.RepoPagesTopBar(title: 
   params:
     - title: STABLE (String is immutable)
     - onBack: STABLE (function type)
+
+@Composable
+public fun zed.rainxch.repopages.presentation.components.RepoStatusPill(label: kotlin.String, dotColor: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier, containerColor: androidx.compose.ui.graphics.Color?, textColor: androidx.compose.ui.graphics.Color?): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - label: STABLE (String is immutable)
+    - dotColor: STABLE (marked @Stable or @Immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - containerColor: STABLE (marked @Stable or @Immutable)
+    - textColor: STABLE (marked @Stable or @Immutable)
+
+@Composable
+public fun zed.rainxch.repopages.presentation.components.SecurityAdvisoryTileCard(advisory: zed.rainxch.repopages.domain.model.SecurityAdvisory, index: kotlin.Int, count: kotlin.Int, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - advisory: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - index: STABLE (primitive type)
+    - count: STABLE (primitive type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+public fun zed.rainxch.repopages.presentation.components.SegmentedCollabTile(index: kotlin.Int, count: kotlin.Int, modifier: androidx.compose.ui.Modifier, onClick: kotlin.Function0<kotlin.Unit>?, content: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - index: STABLE (primitive type)
+    - count: STABLE (primitive type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - onClick: STABLE (function type)
+    - content: STABLE (composable function type)
+
+@Composable
+public fun zed.rainxch.repopages.presentation.components.SeverityStatusPill(severity: zed.rainxch.repopages.domain.model.AdvisorySeverity, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - severity: STABLE (class with no mutable properties)
+    - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
 private fun zed.rainxch.repopages.presentation.issuedetail.CiFailuresCard(failures: kotlin.collections.List<zed.rainxch.repopages.domain.model.CiFailureSummary>, expanded: kotlin.Boolean, onToggle: kotlin.Function0<kotlin.Unit>): kotlin.Unit
@@ -220,19 +364,12 @@ private fun zed.rainxch.repopages.presentation.issuedetail.ThumbChip(count: kotl
     - onClick: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.repopages.presentation.issues.IssueRow(issue: zed.rainxch.repopages.domain.model.RepoIssue, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - issue: UNSTABLE (cross-module type without @Stable/@Immutable)
-    - onClick: STABLE (function type)
-
-@Composable
-private fun zed.rainxch.repopages.presentation.issues.IssuesList(state: zed.rainxch.repopages.presentation.issues.IssuesUiState, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpenIssue: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.repopages.presentation.issues.IssuesList(state: zed.rainxch.repopages.presentation.issues.IssuesUiState, bottomInset: androidx.compose.ui.unit.Dp, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpenIssue: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - onLoadMore: STABLE (function type)
     - onOpenIssue: STABLE (function type)
 
@@ -255,30 +392,12 @@ private fun zed.rainxch.repopages.presentation.issues.IssuesScreen(state: zed.ra
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.repopages.presentation.issues.NewIssueSheet(state: zed.rainxch.repopages.presentation.issues.IssuesUiState, onDismiss: kotlin.Function0<kotlin.Unit>, onTitleChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onBodyChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onSubmit: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.repopages.presentation.pulls.PullsList(state: zed.rainxch.repopages.presentation.pulls.PullsUiState, bottomInset: androidx.compose.ui.unit.Dp, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpenPull: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
-    - onDismiss: STABLE (function type)
-    - onTitleChange: STABLE (function type)
-    - onBodyChange: STABLE (function type)
-    - onSubmit: STABLE (function type)
-
-@Composable
-private fun zed.rainxch.repopages.presentation.pulls.PullRow(pull: zed.rainxch.repopages.domain.model.RepoPullRequest, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - pull: UNSTABLE (cross-module type without @Stable/@Immutable)
-    - onClick: STABLE (function type)
-
-@Composable
-private fun zed.rainxch.repopages.presentation.pulls.PullsList(state: zed.rainxch.repopages.presentation.pulls.PullsUiState, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpenPull: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - onLoadMore: STABLE (function type)
     - onOpenPull: STABLE (function type)
 
@@ -300,13 +419,6 @@ private fun zed.rainxch.repopages.presentation.pulls.PullsScreen(state: zed.rain
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.repopages.presentation.security.AdvisoryCard(advisory: zed.rainxch.repopages.domain.model.SecurityAdvisory): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - advisory: UNSTABLE (cross-module type without @Stable/@Immutable)
-
-@Composable
 private fun zed.rainxch.repopages.presentation.security.SectionHeader(text: kotlin.String): kotlin.Unit
   skippable: true
   restartable: true
@@ -314,11 +426,12 @@ private fun zed.rainxch.repopages.presentation.security.SectionHeader(text: kotl
     - text: STABLE (String is immutable)
 
 @Composable
-private fun zed.rainxch.repopages.presentation.security.SecurityContent(overview: zed.rainxch.repopages.domain.model.SecurityOverview, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+private fun zed.rainxch.repopages.presentation.security.SecurityContent(overview: zed.rainxch.repopages.domain.model.SecurityOverview, bottomInset: androidx.compose.ui.unit.Dp, modifier: androidx.compose.ui.Modifier): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - overview: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
@@ -336,11 +449,4 @@ private fun zed.rainxch.repopages.presentation.security.SecurityScreen(state: ze
   params:
     - state: UNSTABLE (has mutable properties or unstable members)
     - onAction: STABLE (function type)
-
-@Composable
-private fun zed.rainxch.repopages.presentation.security.SeverityBadge(severity: zed.rainxch.repopages.domain.model.AdvisorySeverity): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - severity: STABLE (class with no mutable properties)
 

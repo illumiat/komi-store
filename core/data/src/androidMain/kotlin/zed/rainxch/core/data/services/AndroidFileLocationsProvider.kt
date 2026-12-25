@@ -180,9 +180,17 @@ class AndroidFileLocationsProvider(
     // never deletes in-flight .part files or completed packages.
     private fun tempCacheDir(): File = File(context.cacheDir, TEMP_CACHE_SUBDIR)
 
-    override fun getCacheSizeBytes(): Long = calculateDirSize(tempCacheDir())
+    private fun imageCacheDirFile(): File = File(context.cacheDir, IMAGE_CACHE_SUBDIR)
 
-    override fun clearCacheFiles(): Boolean = deleteDirectoryContents(tempCacheDir())
+    override fun imageCacheDir(): String = imageCacheDirFile().absolutePath
+
+    override fun getCacheSizeBytes(): Long = calculateDirSize(tempCacheDir()) + calculateDirSize(imageCacheDirFile())
+
+    override fun clearCacheFiles(): Boolean {
+        val tempCleared = deleteDirectoryContents(tempCacheDir())
+        val imageCleared = deleteDirectoryContents(imageCacheDirFile())
+        return tempCleared && imageCleared
+    }
 
     // Cache clearing may scan both the external default and the internal fallback download
     // directories, but it must only remove partial transfer artifacts (.part / .part.meta).
@@ -254,6 +262,7 @@ class AndroidFileLocationsProvider(
     private companion object {
         const val TAG = "AndroidFileLocations"
         const val TEMP_CACHE_SUBDIR = "komi_temp_cache"
+        const val IMAGE_CACHE_SUBDIR = "image_cache"
         val sharedDefaultKsafe = WeakHashMap<Context, KSafe>()
 
         fun defaultKsafe(context: Context): KSafe =

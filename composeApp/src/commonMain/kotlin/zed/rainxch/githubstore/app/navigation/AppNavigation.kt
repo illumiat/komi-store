@@ -1,11 +1,6 @@
 package zed.rainxch.githubstore.app.navigation
 
 import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
@@ -41,6 +35,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.toRoute
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -54,8 +50,10 @@ import zed.rainxch.apps.presentation.import.ExternalImportRoot
 import zed.rainxch.apps.presentation.starred.StarredPickerRoot
 import zed.rainxch.apps.presentation.starred.StarredPickerViewModel
 import zed.rainxch.auth.presentation.AuthenticationRoot
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
+import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
@@ -65,13 +63,17 @@ import zed.rainxch.core.presentation.components.bars.KomiTabCardState
 import zed.rainxch.core.presentation.components.bars.LocalTabCardSlot
 import zed.rainxch.core.presentation.components.navigation.KomiPredictiveBackFrame
 import zed.rainxch.core.presentation.locals.LocalAnimatedVisibilityScope
+import zed.rainxch.core.presentation.locals.LocalChromePlacement
 import zed.rainxch.core.presentation.locals.LocalContentWidth
+import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalScrollbarEnabled
 import zed.rainxch.core.presentation.locals.LocalSharedTransitionScope
 import zed.rainxch.core.presentation.locals.ProvideSceneTicket
 import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.core.presentation.personality.ClassicPersonality
+import zed.rainxch.core.presentation.personality.MangaPersonality
+import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 import zed.rainxch.details.presentation.DetailsRoot
 import zed.rainxch.details.presentation.DetailsViewModel
 import zed.rainxch.details.presentation.about.AboutRoot
@@ -85,13 +87,11 @@ import zed.rainxch.favourites.presentation.FavouritesRoot
 import zed.rainxch.favourites.presentation.FavouritesViewModel
 import zed.rainxch.favourites.presentation.import.ImportStarsRoot
 import zed.rainxch.favourites.presentation.import.ImportStarsViewModel
-import zed.rainxch.feed.presentation.FeedRoot
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.app_icon
 import zed.rainxch.githubstore.core.presentation.res.app_name
 import zed.rainxch.githubstore.core.presentation.res.tweaks_title
 import zed.rainxch.home.domain.model.HomeCategory
-import zed.rainxch.home.presentation.HomeRoot
 import zed.rainxch.home.presentation.categorylist.CategoryListRoot
 import zed.rainxch.home.presentation.categorylist.CategoryListViewModel
 import zed.rainxch.profile.presentation.announcements.AnnouncementsScreen
@@ -137,8 +137,11 @@ fun AppNavigation(
     isScrollbarEnabled: Boolean,
     contentWidth: ContentWidth,
 ) {
-    val appsViewModel = koinViewModel<AppsViewModel>()
-    val appsState by appsViewModel.state.collectAsStateWithLifecycle()
+    val installedAppsRepository: InstalledAppsRepository = koinInject()
+    val hasUpdates by
+        remember(installedAppsRepository) {
+            installedAppsRepository.getUpdateCount().map { it > 0 }.distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = false)
 
     val whatsNewViewModel = koinViewModel<WhatsNewViewModel>()
     val announcementsViewModel = koinViewModel<AnnouncementsViewModel>()
@@ -149,7 +152,7 @@ fun AppNavigation(
 
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentScreen = currentBackStackEntry.getCurrentScreen()
-    val hasUpdates = appsState.apps.any { it.installedApp.hasActualUpdate }
+    var exploreTab by remember { mutableStateOf(ExploreHubTab.DISCOVER) }
     val railItems =
         rememberRailItems(
             hasUpdates = hasUpdates,
@@ -176,7 +179,15 @@ fun AppNavigation(
 
     val navigateFromShell: (GithubStoreGraph) -> Unit = { target ->
         tabCardState.unfold()
-        navController.navigate(target)
+        if (target.isTopLevelDestination()) {
+            navController.navigateTopLevel(target)
+        } else {
+            navController.navigate(target)
+        }
+    }
+    val navigateToTweaks: () -> Unit = {
+        tabCardState.unfold()
+        navController.navigateTopLevel(GithubStoreGraph.TweaksScreen)
     }
 
     CompositionLocalProvider(
@@ -199,20 +210,20 @@ fun AppNavigation(
                 )
             },
             settingsItem = settingsItem,
-            onSettingsClick = {
-                tabCardState.unfold()
-                navController.navigate(GithubStoreGraph.TweaksScreen) {
-                    launchSingleTop = true
-                }
-            },
+            onSettingsClick = navigateToTweaks,
             settingsSelected = currentScreen is GithubStoreGraph.TweaksScreen,
         ) { isWideShell ->
-            val tabCard = tabCardState.takeIf { LocalPersonality.current is ClassicPersonality && !isWideShell }
-            val showBottomBar =
+            val chromePlacement = LocalChromePlacement.current
+            val personality = LocalPersonality.current
+            val isCompactClassic = personality is ClassicPersonality && !isWideShell
+            val isCompactBottomClassic = isCompactClassic && chromePlacement == ChromePlacement.BOTTOM
+            val navHostTabCard = tabCardState.takeIf { isCompactClassic }
+            val bottomBarTabCard = tabCardState.takeIf { isCompactBottomClassic }
+            val isPrimaryTab =
                 currentScreen != null &&
-                    !isWideShell &&
                     BottomNavigationUtils.allowedScreens().any { it.screen::class == currentScreen::class }
-            val bottomInset = if (showBottomBar && tabCard == null) bottomBarHeight else 0.dp
+            val showBottomBar = !isWideShell && isPrimaryTab
+            val bottomInset = if (personality is MangaPersonality && showBottomBar) bottomBarHeight else 0.dp
 
             Box(modifier = Modifier.fillMaxSize()) {
                 SharedTransitionLayout(
@@ -224,14 +235,15 @@ fun AppNavigation(
                 ) {
                     AppNavHost(
                         navController = navController,
-                        tabCard = tabCard,
-                        appsViewModel = appsViewModel,
-                        appsState = appsState,
+                        tabCard = navHostTabCard,
+                        exploreTab = exploreTab,
+                        onSelectExploreTab = { exploreTab = it },
                         whatsNewViewModel = whatsNewViewModel,
                         announcementsViewModel = announcementsViewModel,
                         unreadInboxCount = unreadInboxCount,
                         sceneRegistry = sceneRegistry,
                         navigateFromShell = navigateFromShell,
+                        navigateToTweaks = navigateToTweaks,
                         unfoldTabCard = tabCardState::unfold,
                         sharedTransitionScope = this@SharedTransitionLayout,
                     )
@@ -254,13 +266,19 @@ fun AppNavigation(
                         onSearch = { navigateFromShell(GithubStoreGraph.SearchScreen()) },
                         hasUnreadAnnouncements = announcementsUnreadCount > 0,
                         unreadInboxCount = unreadInboxCount,
-                        tabCard = tabCard,
+                        tabCard = bottomBarTabCard,
                     )
                 }
             }
         }
     }
 }
+
+private fun GithubStoreGraph.isTopLevelDestination(): Boolean =
+    this is GithubStoreGraph.ExploreScreen ||
+        this is GithubStoreGraph.AppsScreen ||
+        this is GithubStoreGraph.ProfileGraph.ProfileScreen ||
+        this is GithubStoreGraph.TweaksScreen
 
 @Composable
 private fun rememberRailItems(
@@ -270,7 +288,6 @@ private fun rememberRailItems(
 ): ImmutableList<KomiNavItem> =
     BottomNavigationUtils
         .items()
-        .filterNot { it.screen is GithubStoreGraph.ChartsScreen }
         .map { item ->
             KomiNavItem(
                 id = tabIdOf(item.screen),
@@ -316,22 +333,24 @@ private fun NavBackStackEntry.isMainTabSwitchTo(target: NavBackStackEntry): Bool
     return from != null && to != null && from != to
 }
 
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun AppNavHost(
     navController: NavHostController,
     tabCard: KomiTabCardState?,
-    appsViewModel: AppsViewModel,
-    appsState: zed.rainxch.apps.presentation.AppsState,
+    exploreTab: ExploreHubTab,
+    onSelectExploreTab: (ExploreHubTab) -> Unit,
     whatsNewViewModel: WhatsNewViewModel,
     announcementsViewModel: AnnouncementsViewModel,
     unreadInboxCount: Int,
     sceneRegistry: SceneRegistry,
     navigateFromShell: (GithubStoreGraph) -> Unit,
+    navigateToTweaks: () -> Unit,
     unfoldTabCard: () -> Unit,
     sharedTransitionScope: androidx.compose.animation.SharedTransitionScope,
 ) {
     val motion = LocalPersonality.current.motion
+    val isResizing = LocalIsContinuousResizing.current
 
     NavHost(
         navController = navController,
@@ -339,43 +358,37 @@ private fun AppNavHost(
         modifier = Modifier.fillMaxSize(),
         enterTransition = {
             if (initialState.isMainTabSwitchTo(targetState)) {
-                fadeIn(motion.short())
+                KomiMotionSpecs.topLevelTabEnter(motion)
             } else {
-                slideInHorizontally(initialOffsetX = { it / 6 }, animationSpec = motion.medium()) + fadeIn(motion.medium())
+                KomiMotionSpecs.drillInEnter(motion, isResizing)
             }
         },
         exitTransition = {
-            fadeOut(motion.short())
+            if (initialState.isMainTabSwitchTo(targetState)) {
+                KomiMotionSpecs.topLevelTabExit(motion)
+            } else {
+                KomiMotionSpecs.drillInExit(motion)
+            }
         },
         popEnterTransition = {
-            fadeIn(motion.medium())
+            if (initialState.isMainTabSwitchTo(targetState)) {
+                KomiMotionSpecs.topLevelTabEnter(motion)
+            } else {
+                KomiMotionSpecs.drillOutEnter(motion, isResizing)
+            }
         },
         popExitTransition = {
-            slideOutHorizontally(targetOffsetX = { it / 6 }, animationSpec = motion.medium()) + fadeOut(motion.medium())
-        },
-        predictivePopEnterTransition = { swipeEdge ->
-            val direction = if (swipeEdge == 0) 1 else -1
-            slideInHorizontally(
-                initialOffsetX = { fullWidth -> (-fullWidth / 16) * direction },
-                animationSpec = motion.medium(),
-            )
-        },
-        predictivePopExitTransition = { swipeEdge ->
-            if (!motion.animates) {
-                fadeOut(motion.short())
+            if (initialState.isMainTabSwitchTo(targetState)) {
+                KomiMotionSpecs.topLevelTabExit(motion)
             } else {
-                val direction = if (swipeEdge == 0) 1 else -1
-                val pivotX = if (swipeEdge == 0) 0.92f else 0.08f
-                scaleOut(
-                    targetScale = 0.90f,
-                    transformOrigin = TransformOrigin(pivotX, 0.5f),
-                    animationSpec = motion.medium(),
-                ) +
-                    slideOutHorizontally(
-                        targetOffsetX = { fullWidth -> (fullWidth / 10) * direction },
-                        animationSpec = motion.medium(),
-                    )
+                KomiMotionSpecs.drillOutExit(motion, isResizing)
             }
+        },
+        predictivePopEnterTransition = {
+            KomiMotionSpecs.predictiveBackEnter(motion, isResizing)
+        },
+        predictivePopExitTransition = {
+            KomiMotionSpecs.predictiveBackExit(motion, isResizing)
         },
     ) {
         composable<GithubStoreGraph.ExploreScreen> {
@@ -385,16 +398,14 @@ private fun AppNavHost(
                 LocalAnimatedVisibilityScope provides this@composable,
                 LocalTabCardSlot provides tabCard?.slot(tabKey),
             ) {
-                FeedRoot(
+                ExploreHubRoot(
+                    selectedTab = exploreTab,
+                    onSelectTab = onSelectExploreTab,
                     onNavigateToDetails = { repoId ->
                         navigateFromShell(GithubStoreGraph.DetailsScreen(repositoryId = repoId))
                     },
                     onNavigateToSearch = { navigateFromShell(GithubStoreGraph.SearchScreen()) },
                     onNavigateToProfile = { navigateFromShell(GithubStoreGraph.ProfileGraph.ProfileScreen) },
-                    onNavigateToCharts = {
-                        unfoldTabCard()
-                        navController.navigateTopLevel(GithubStoreGraph.ChartsScreen)
-                    },
                     onNavigateToAuthentication = { navigateFromShell(GithubStoreGraph.AuthenticationScreen) },
                     onOpenRoutingSettings = { navigateFromShell(GithubStoreGraph.MirrorPickerScreen) },
                 )
@@ -402,24 +413,9 @@ private fun AppNavHost(
         }
 
         composable<GithubStoreGraph.ChartsScreen> {
-            val tabKey = tabIdOf(GithubStoreGraph.ChartsScreen)
-            CompositionLocalProvider(
-                LocalSharedTransitionScope provides sharedTransitionScope,
-                LocalAnimatedVisibilityScope provides this@composable,
-                LocalTabCardSlot provides tabCard?.slot(tabKey),
-            ) {
-                HomeRoot(
-                    onNavigateToSearch = { navigateFromShell(GithubStoreGraph.SearchScreen()) },
-                    onNavigateToDetails = { repoId ->
-                        navigateFromShell(GithubStoreGraph.DetailsScreen(repositoryId = repoId))
-                    },
-                    onNavigateToExplore = {
-                        unfoldTabCard()
-                        navController.navigateTopLevel(GithubStoreGraph.ExploreScreen)
-                    },
-                    onNavigateToAuthentication = { navigateFromShell(GithubStoreGraph.AuthenticationScreen) },
-                    onOpenRoutingSettings = { navigateFromShell(GithubStoreGraph.MirrorPickerScreen) },
-                )
+            LaunchedEffect(Unit) {
+                onSelectExploreTab(ExploreHubTab.CHARTS)
+                navController.navigateTopLevel(GithubStoreGraph.ExploreScreen)
             }
         }
 
@@ -575,19 +571,22 @@ private fun AppNavHost(
                                     initialCompareHead = codeArgs.compareHeadTag,
                                 )
                             },
-                            issuesAndPullsTabContent = { owner, repo, sourceHost ->
+                            issuesAndPullsTabContent = { owner, repo, sourceHost, openIssuesCount, bottomInset ->
                                 RepoIssuesAndPullsPane(
                                     owner = owner,
                                     repo = repo,
                                     sourceHost = sourceHost,
-                                    onOpenIssues = { o, r, h ->
-                                        navigateFromShell(GithubStoreGraph.RepoIssuesScreen(owner = o, repo = r, sourceHost = h))
-                                    },
-                                    onOpenPulls = { o, r, h ->
-                                        navigateFromShell(GithubStoreGraph.RepoPullsScreen(owner = o, repo = r, sourceHost = h))
-                                    },
-                                    onOpenSecurity = { o, r, h ->
-                                        navigateFromShell(GithubStoreGraph.RepoSecurityScreen(owner = o, repo = r, sourceHost = h))
+                                    openIssuesCount = openIssuesCount,
+                                    bottomContentPadding = 16.dp + bottomInset,
+                                    onOpenIssueDetail = { o, r, number, h ->
+                                        navigateFromShell(
+                                            GithubStoreGraph.RepoIssueDetailScreen(
+                                                owner = o,
+                                                repo = r,
+                                                issueNumber = number,
+                                                sourceHost = h,
+                                            ),
+                                        )
                                     },
                                 )
                             },
@@ -911,6 +910,7 @@ private fun AppNavHost(
             unreadInboxCount = unreadInboxCount,
             tabCard = tabCard,
             sharedTransitionScope = sharedTransitionScope,
+            onNavigateToTweaks = navigateToTweaks,
         )
 
         composable<GithubStoreGraph.InboxScreen> {
@@ -955,7 +955,7 @@ private fun AppNavHost(
                         onNavigateBack = { navController.popBackStack() },
                         onOpenConnectivitySettings = {
                             TweaksDeepLinkBus.requestConnectivitySection()
-                            navigateFromShell(GithubStoreGraph.TweaksScreen)
+                            navigateToTweaks()
                         },
                     )
                 }
@@ -1072,6 +1072,8 @@ private fun AppNavHost(
         }
 
         composable<GithubStoreGraph.AppsScreen> { backStackEntry ->
+            val appsViewModel = koinViewModel<AppsViewModel>()
+            val appsState by appsViewModel.state.collectAsStateWithLifecycle()
             LaunchedEffect(backStackEntry) {
                 val handle = backStackEntry.savedStateHandle
                 if (handle.get<Boolean>(EXTERNAL_IMPORT_OPEN_LINK_SHEET_KEY) == true) {

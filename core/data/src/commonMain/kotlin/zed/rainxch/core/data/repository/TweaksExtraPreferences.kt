@@ -10,6 +10,7 @@ import zed.rainxch.core.data.secure.safeDelete
 import zed.rainxch.core.data.secure.safeGetFlow
 import zed.rainxch.core.data.secure.safePut
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.installation.InstallerAttribution
 import zed.rainxch.core.domain.model.installation.PresetKey
 import zed.rainxch.core.domain.model.settings.OpenAiCompatibleDefaults
@@ -108,6 +109,12 @@ internal class TweaksExtraPreferences(
 
     suspend fun setAllowInsecureHttp(enabled: Boolean) = gatedPut(K_ALLOW_INSECURE_HTTP, enabled)
 
+    fun getChromePlacement(): Flow<ChromePlacement> =
+        gatedGetFlow(K_CHROME_PLACEMENT, "")
+            .map { raw -> ChromePlacement.fromName(raw.ifEmpty { null }) }
+
+    suspend fun setChromePlacement(placement: ChromePlacement) = gatedPut(K_CHROME_PLACEMENT, placement.name)
+
     private companion object {
         const val K_DIAG_VERBOSE_UNTIL_EPOCH_MS = "diagnostic_verbose_until_epoch_ms"
         const val K_LAST_REPORTED_CRASH_FILE = "last_reported_crash_file"
@@ -120,6 +127,7 @@ internal class TweaksExtraPreferences(
         const val K_OPENAI_API_KEY = "openai_compatible_api_key"
         const val K_OPENAI_PROMPT = "openai_compatible_prompt"
         const val K_ALLOW_INSECURE_HTTP = "allow_insecure_http"
+        const val K_CHROME_PLACEMENT = "chrome_placement"
     }
 }
 

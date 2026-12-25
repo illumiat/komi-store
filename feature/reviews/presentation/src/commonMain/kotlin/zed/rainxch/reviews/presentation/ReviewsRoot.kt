@@ -56,6 +56,7 @@ import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.icons.rounded.RateReview
 import zed.rainxch.core.presentation.icons.rounded.Shield
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -197,24 +198,25 @@ private fun ReviewsScreen(
             }
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val bottomInset = innerPadding.calculateBottomPadding()
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
             when {
                 state.isLoading && state.reviews.isEmpty() && state.mine == null -> {
                     Centered(Modifier.fillMaxSize()) { KomiCircularProgress() }
                 }
 
                 state.isUnavailable -> {
-                    Centered(Modifier.fillMaxSize()) { Message(Res.string.reviews_unavailable) }
+                    Centered(Modifier.fillMaxSize().padding(bottom = bottomInset)) { Message(Res.string.reviews_unavailable) }
                 }
 
                 state.errorMessage != null -> {
-                    Centered(Modifier.fillMaxSize()) {
+                    Centered(Modifier.fillMaxSize().padding(bottom = bottomInset)) {
                         ErrorBlock(state.errorMessage, onRetry = { onAction(ReviewsAction.OnRetry) })
                     }
                 }
 
                 else -> {
-                    ReviewsList(state = state, onAction = onAction)
+                    ReviewsList(state = state, bottomInset = bottomInset, onAction = onAction)
                 }
             }
         }
@@ -224,6 +226,7 @@ private fun ReviewsScreen(
 @Composable
 private fun ReviewsList(
     state: ReviewsUiState,
+    bottomInset: androidx.compose.ui.unit.Dp,
     onAction: (ReviewsAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -239,7 +242,7 @@ private fun ReviewsList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         state.summary?.takeIf { it.count > 0 }?.let { summary ->

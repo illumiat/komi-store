@@ -53,6 +53,7 @@ import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.refresh.KomiPullToRefresh
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -109,11 +110,12 @@ fun StarredReposScreen(
             )
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding.withoutBottom()),
         ) {
             when {
                 !state.isAuthenticated -> {
@@ -125,7 +127,7 @@ fun StarredReposScreen(
                         onActionClick = {
                             onAction(StarredReposAction.OnSignInClick)
                         },
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier.align(Alignment.Center).padding(bottom = bottomInset),
                     )
                 }
 
@@ -149,7 +151,7 @@ fun StarredReposScreen(
                             } else {
                                 null
                             },
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier.align(Alignment.Center).padding(bottom = bottomInset),
                     )
                 }
 
@@ -181,10 +183,13 @@ fun StarredReposScreen(
                                     columns = StaggeredGridCells.Adaptive(350.dp),
                                     verticalItemSpacing = 12.dp,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    contentPadding = PaddingValues(
-                                        horizontal = 8.dp,
-                                        vertical = 12.dp
-                                    ),
+                                    contentPadding =
+                                        PaddingValues(
+                                            start = 8.dp,
+                                            end = 8.dp,
+                                            top = 12.dp,
+                                            bottom = 12.dp + bottomInset,
+                                        ),
                                     modifier = Modifier.fillMaxSize()
                                         .arrowKeyScroll(gridState, autoFocus = true),
                                 ) {

@@ -12,6 +12,7 @@ import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
@@ -134,9 +135,9 @@ data class TweaksState(
     val searchQuery: String = "",
     val mobileSelectedSection: DesktopSection? = null,
     val motionPreference: AppMotionPreference = AppMotionPreference.SYSTEM,
+    val chromePlacement: ChromePlacement = ChromePlacement.Default,
     val autoTranslateRepoCards: Boolean = false,
     val activeMirrorSummary: String = "",
-    val advancedNetworkExpanded: Boolean = false,
     val installerPickerOpen: Boolean = false,
     val attributionPickerOpen: Boolean = false,
     val diagnosticUsedBytes: Long = 0L,

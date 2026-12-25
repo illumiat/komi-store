@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
+import com.materialkolor.ktx.toHct
 import zed.rainxch.core.presentation.locals.LocalAppLanguageTag
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalReducedMotion
@@ -30,6 +31,8 @@ import zed.rainxch.core.presentation.personality.manga.withMangaFonts
 import zed.rainxch.core.presentation.personality.model.PersonalityColors
 import zed.rainxch.core.presentation.personality.model.PersonalityMotion
 import zed.rainxch.core.presentation.personality.model.layoutSpatial
+import zed.rainxch.core.presentation.status.StatusColors
+import zed.rainxch.core.presentation.status.harmonizedWith
 import zed.rainxch.core.presentation.status.statusColors
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -53,10 +56,14 @@ fun PersonalityTheme(
         }
     val typography = resolved.toMaterialTypography()
     val motionScheme = remember(resolved.motion) { resolved.motion.toMaterialMotionScheme() }
+    val resolvedStatusColors =
+        remember(resolved) {
+            resolveStatusColors(resolved)
+        }
     CompositionLocalProvider(
         LocalPersonality provides resolved,
         LocalReducedMotion provides !resolved.motion.animates,
-        LocalStatusColors provides statusColors(resolved.colors.isDark),
+        LocalStatusColors provides resolvedStatusColors,
         LocalContentColor provides resolved.colors.onBackground,
     ) {
         when (resolved) {
@@ -103,6 +110,8 @@ private fun Personality.toMaterialTypography(): Typography {
     val display = materialHeading(roles.display)
     val headline = materialHeading(roles.screenTitle)
     val title = materialHeading(roles.sectionTitle)
+    val largeTitle = if (this is ClassicPersonality) headline else title
+    val mediumTitle = if (this is ClassicPersonality) roles.sectionTitle else roles.cardTitle
     return Typography(
         displayLarge = display,
         displayMedium = display,
@@ -110,8 +119,8 @@ private fun Personality.toMaterialTypography(): Typography {
         headlineLarge = display,
         headlineMedium = headline,
         headlineSmall = headline,
-        titleLarge = title,
-        titleMedium = roles.cardTitle,
+        titleLarge = largeTitle,
+        titleMedium = mediumTitle,
         titleSmall = roles.label,
         bodyLarge = roles.reading,
         bodyMedium = roles.body,
@@ -125,8 +134,8 @@ private fun Personality.toMaterialTypography(): Typography {
         headlineLargeEmphasized = emphasized(display),
         headlineMediumEmphasized = emphasized(headline),
         headlineSmallEmphasized = emphasized(headline),
-        titleLargeEmphasized = emphasized(title),
-        titleMediumEmphasized = emphasized(roles.cardTitle),
+        titleLargeEmphasized = emphasized(largeTitle),
+        titleMediumEmphasized = emphasized(mediumTitle),
         titleSmallEmphasized = emphasized(roles.label),
         bodyLargeEmphasized = emphasized(roles.reading),
         bodyMediumEmphasized = emphasized(roles.body),
@@ -155,8 +164,17 @@ private fun Personality.emphasized(style: TextStyle): TextStyle {
     return if (step in 0 until weights.lastIndex) style.copy(fontWeight = weights[step + 1]) else style
 }
 
-private val ClassicWeights = listOf(FontWeight.Medium, FontWeight.Bold, FontWeight.ExtraBold)
+private val ClassicWeights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
 private val MangaWeights = listOf(FontWeight.Normal, FontWeight.SemiBold, FontWeight.Bold)
+
+private const val STATUS_MONO_CHROMA = 4.0
+
+internal fun resolveStatusColors(personality: Personality): StatusColors {
+    val base = statusColors(personality.colors.isDark)
+    if (personality !is ClassicPersonality) return base
+    val primary = personality.colorScheme.primary
+    return if (primary.toHct().chroma < STATUS_MONO_CHROMA) base else base.harmonizedWith(primary)
+}
 
 private fun PersonalityColors.toMaterialColorScheme(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()

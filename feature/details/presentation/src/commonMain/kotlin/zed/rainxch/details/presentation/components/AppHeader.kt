@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,9 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -34,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +41,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.graphics.shapes.Morph
-import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
@@ -465,7 +461,7 @@ private fun HeaderChips(
     }
 }
 
-// The monorepo app label and one chip per installed app; the selected chip scrolls into view.
+// Wraps monorepo app label and installed package chips across lines so no option clips in the rail.
 @Composable
 private fun AppChipRow(
     installedApp: InstalledApp?,
@@ -478,44 +474,22 @@ private fun AppChipRow(
     val shape = personality.shape
     // A selected Classic filter chip takes the tinted card's own color, so Classic uses tonal ones here.
     val chipKind = if (personality is MangaPersonality) KomiChipKind.Filter else KomiChipKind.Tonal
-    val firstChipIndex = if (appLabel != null) 1 else 0
-    val selectedIndex = switcherApps.indexOfFirst { it.packageName == installedApp?.packageName }
-    val targetIndex =
-        when {
-            appLabel != null -> 0
-            selectedIndex >= 0 -> firstChipIndex + selectedIndex
-            else -> -1
-        }
-    val rowState = rememberLazyListState()
-    LaunchedEffect(targetIndex) {
-        if (targetIndex < 0) return@LaunchedEffect
-        val layout = snapshotFlow { rowState.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
-        val item = layout.visibleItemsInfo.firstOrNull { it.index == targetIndex }
-        val fullyVisible =
-            item != null &&
-                item.offset >= layout.viewportStartOffset &&
-                item.offset + item.size <= layout.viewportEndOffset
-        if (!fullyVisible) rowState.animateScrollToItem(targetIndex)
-    }
-    LazyRow(
-        state = rowState,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         if (appLabel != null) {
-            item(key = "app") {
-                KomiChip(
-                    label = appLabel,
-                    kind = chipKind,
-                    size = KomiChipSize.Sm,
-                    selected = true,
-                    leadingIcon = Icons.Default.UnfoldMore,
-                    onClick = onAppLabelClick,
-                )
-            }
+            KomiChip(
+                label = appLabel,
+                kind = chipKind,
+                size = KomiChipSize.Sm,
+                selected = true,
+                leadingIcon = Icons.Default.UnfoldMore,
+                onClick = onAppLabelClick,
+            )
         }
-        items(switcherApps, key = { it.packageName }) { app ->
+        switcherApps.forEach { app ->
             KomiChip(
                 label = app.appName,
                 kind = chipKind,

@@ -132,14 +132,26 @@ fun ReleaseAssetsPicker(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            KomiText(
-                text = selectedAsset?.name ?: stringResource(Res.string.no_assets_selected),
-                role = KomiTextRole.Label,
-                color = colors.onSurface,
-                overflow = TextOverflow.MiddleEllipsis,
-                maxLines = 1,
+            Column(
                 modifier = Modifier.weight(1f),
-            )
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                KomiText(
+                    text = selectedAsset?.name ?: stringResource(Res.string.no_assets_selected),
+                    role = KomiTextRole.Label,
+                    color = colors.onSurface,
+                    overflow = TextOverflow.MiddleEllipsis,
+                    maxLines = 2,
+                )
+                selectedAsset?.size?.takeIf { it > 0L }?.let { bytes ->
+                    KomiText(
+                        text = formatFileSize(bytes),
+                        role = KomiTextRole.Caption,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
             KomiIcon(
                 imageVector = Icons.Default.UnfoldMore,
                 contentDescription = stringResource(Res.string.select_version),

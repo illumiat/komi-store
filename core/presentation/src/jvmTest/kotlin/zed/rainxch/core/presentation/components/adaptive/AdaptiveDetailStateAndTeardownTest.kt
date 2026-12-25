@@ -29,11 +29,11 @@ class AdaptiveDetailStateAndTeardownTest {
         assertFalse(isWideShellWidth(599.dp))
         assertTrue(isWideShellWidth(600.dp))
         assertEquals(390.dp, workspaceCanvasWidthFor(390.dp))
-        assertEquals(532.dp, workspaceCanvasWidthFor(600.dp))
-        assertEquals(612.dp, workspaceCanvasWidthFor(680.dp))
-        assertEquals(1252.dp, workspaceCanvasWidthFor(1320.dp))
-        assertTrue(workspaceCanvasWidthFor(679.dp) < ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH)
-        assertTrue(workspaceCanvasWidthFor(680.dp) >= ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH)
+        assertEquals(539.dp, workspaceCanvasWidthFor(600.dp))
+        assertEquals(612.dp, workspaceCanvasWidthFor(673.dp))
+        assertEquals(1259.dp, workspaceCanvasWidthFor(1320.dp))
+        assertTrue(workspaceCanvasWidthFor(672.dp) < ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH)
+        assertTrue(workspaceCanvasWidthFor(673.dp) >= ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH)
     }
 
     @Test

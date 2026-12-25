@@ -43,6 +43,7 @@ import zed.rainxch.tweaks.presentation.TweaksState
 import zed.rainxch.tweaks.presentation.components.shell.SettingsDrillRow
 import zed.rainxch.tweaks.presentation.components.shell.SettingsGroup
 import zed.rainxch.tweaks.presentation.components.shell.SettingsRow
+import zed.rainxch.tweaks.presentation.components.shell.SettingsStackedRow
 import zed.rainxch.tweaks.presentation.components.shell.SettingsValuePill
 
 @Suppress("CyclomaticComplexMethod")
@@ -68,7 +69,7 @@ fun installSectionContent(
         SettingsGroup {
             val currentLabel = installerTypeLabel(state.installerType)
             SettingsRow(
-                title = "安装器方式",
+                title = stringResource(Res.string.tweaks_installer_method_title),
                 subtitle = currentLabel,
                 last = state.installerType != InstallerType.THIRD_PARTY && !showAutoUpdateToggle && !silentReady,
                 onClick = { onAction(TweaksAction.OnInstallerPickerOpenChanged(true)) },
@@ -110,7 +111,7 @@ fun installSectionContent(
             if (silentReady) {
                 val attributionLabel = attributionSummary(state.installerAttribution)
                 SettingsRow(
-                    title = "安装来源归属",
+                    title = stringResource(Res.string.tweaks_installer_attribution_title),
                     subtitle = attributionLabel,
                     last = true,
                     onClick = { onAction(TweaksAction.OnAttributionPickerOpenChanged(true)) },
@@ -164,7 +165,7 @@ private fun InstallerTypePickerSheet(
 ) {
     KomiSheet(
         onDismiss = { onAction(TweaksAction.OnInstallerPickerOpenChanged(false)) },
-        title = "选择安装器方式",
+        title = stringResource(Res.string.tweaks_installer_method_sheet),
     ) {
         val selectType: (InstallerType) -> Unit = { type ->
             onAction(TweaksAction.OnInstallerTypeSelected(type))
@@ -215,7 +216,7 @@ private fun AttributionPickerSheet(
     val attribution = state.installerAttribution
     KomiSheet(
         onDismiss = { onAction(TweaksAction.OnAttributionPickerOpenChanged(false)) },
-        title = "选择安装来源归属",
+        title = stringResource(Res.string.tweaks_installer_attribution_sheet),
     ) {
         AttributionRadioRow(
             title = stringResource(Res.string.installer_attribution_preset_system),
@@ -584,19 +585,17 @@ private fun IntervalBlock(
             }.coerceAtLeast(0)
     val maxIndex = IntervalStops.lastIndex
     val colors = LocalPersonality.current.colors
-    Column(modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 4.dp, bottom = 12.dp)) {
-        KomiText(
-            text = stringResource(Res.string.update_check_interval_title),
-            role = KomiTextRole.Caption,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(4.dp))
-        KomiText(
-            text = formatIntervalLabel(IntervalStops[currentIndex]),
-            role = KomiTextRole.CardTitle,
-            color = if (enabled) colors.primary else colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
+    SettingsStackedRow(
+        title = stringResource(Res.string.update_check_interval_title),
+        enabled = enabled,
+        trailingBadge = {
+            KomiText(
+                text = formatIntervalLabel(IntervalStops[currentIndex]),
+                role = KomiTextRole.LabelLarge,
+                color = if (enabled) colors.primary else colors.onSurfaceVariant,
+            )
+        },
+    ) {
         KomiSlider(
             value = currentIndex.toFloat(),
             onValueChange = { v -> onIntervalSelected(IntervalStops[v.toInt().coerceIn(0, maxIndex)]) },

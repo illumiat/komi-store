@@ -23,6 +23,8 @@ data class PersonalityColors(
     val divider: Color,
     val error: Color,
     val onError: Color,
+    val errorContainer: Color,
+    val onErrorContainer: Color,
     val shadow: Color,
     val scrim: Color,
     val screentoneOpacity: Float,

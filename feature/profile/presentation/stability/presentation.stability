@@ -5,6 +5,13 @@
 //   ./gradlew :presentation:stabilityDump
 
 @Composable
+private fun zed.rainxch.profile.presentation.ProfileCompactTopBar(onTweaksClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onTweaksClick: STABLE (function type)
+
+@Composable
 private fun zed.rainxch.profile.presentation.ProfileDialogs(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, onNavigateToHostTokens: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>, onNavigateToAbout: kotlin.Function0<kotlin.Unit>, onNavigateToLicenses: kotlin.Function0<kotlin.Unit>, onNavigateToFeedback: kotlin.Function0<kotlin.Unit>, onNavigateToRepository: kotlin.Function3<@[ParameterName(name = \, onNavigateToDevProfile: kotlin.Function1<@[ParameterName(name = \): kotlin.Unit
   skippable: true
   restartable: true
@@ -252,7 +259,7 @@ private fun zed.rainxch.profile.presentation.components.buildLibraryItems(state:
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.profile.presentation.inbox.InboxContent(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>, onArchiveLocally: kotlin.Function2<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Boolean, kotlin.Unit>, onToggleUnread: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onTogglePin: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMarkDoneRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMuteRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+private fun zed.rainxch.profile.presentation.inbox.InboxContent(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>, onArchiveLocally: kotlin.Function2<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Boolean, kotlin.Unit>, onToggleUnread: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onTogglePin: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMarkDoneRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMuteRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, bottomInset: androidx.compose.ui.unit.Dp): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -266,6 +273,7 @@ private fun zed.rainxch.profile.presentation.inbox.InboxContent(state: zed.rainx
     - onMuteRemotely: STABLE (function type)
     - onOpenTarget: STABLE (function type)
     - modifier: STABLE (marked @Stable or @Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
 
 @Composable
 public fun zed.rainxch.profile.presentation.inbox.InboxRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, viewModel: zed.rainxch.profile.presentation.inbox.InboxViewModel): kotlin.Unit
@@ -283,6 +291,22 @@ private fun zed.rainxch.profile.presentation.inbox.InboxStatusBanner(state: zed.
   restartable: true
   params:
     - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+
+@Composable
+internal fun zed.rainxch.profile.presentation.inbox.InboxSwipeBackground(isUnread: kotlin.Boolean, isArchivedTab: kotlin.Boolean, dragOffsetPx: kotlin.Function0<kotlin.Float>, thresholdPx: kotlin.Float, iconScale: kotlin.Function0<kotlin.Float>, rightContainer: androidx.compose.ui.graphics.Color, rightInk: androidx.compose.ui.graphics.Color, leftContainer: androidx.compose.ui.graphics.Color, leftInk: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - isUnread: STABLE (primitive type)
+    - isArchivedTab: STABLE (primitive type)
+    - dragOffsetPx: STABLE (function type)
+    - thresholdPx: STABLE (primitive type)
+    - iconScale: STABLE (function type)
+    - rightContainer: STABLE (marked @Stable or @Immutable)
+    - rightInk: STABLE (marked @Stable or @Immutable)
+    - leftContainer: STABLE (marked @Stable or @Immutable)
+    - leftInk: STABLE (marked @Stable or @Immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
 private fun zed.rainxch.profile.presentation.inbox.InboxTabStrip(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>): kotlin.Unit

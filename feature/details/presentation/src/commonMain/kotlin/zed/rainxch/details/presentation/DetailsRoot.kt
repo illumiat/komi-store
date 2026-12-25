@@ -3,6 +3,7 @@ package zed.rainxch.details.presentation
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
@@ -65,6 +67,7 @@ import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import zed.rainxch.core.domain.isDesktop
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.error.RefreshError
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
 import zed.rainxch.core.domain.utils.applyThemeAwareImages
@@ -85,8 +88,10 @@ import zed.rainxch.core.presentation.components.refresh.KomiPullToRefresh
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.locals.LocalChromePlacement
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalScrollbarEnabled
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.personality.MangaPersonality
 import zed.rainxch.core.presentation.personality.utils.KomiSeededTheme
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
@@ -103,7 +108,7 @@ import zed.rainxch.details.presentation.components.sections.deferredSections
 import zed.rainxch.details.presentation.components.sections.detailsSkeleton
 import zed.rainxch.details.presentation.components.sections.header
 import zed.rainxch.details.presentation.components.sections.logs
-import zed.rainxch.core.presentation.components.adaptive.ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH
+import zed.rainxch.core.presentation.components.adaptive.ADAPTIVE_DETAILS_MIN_CANVAS_WIDTH
 import zed.rainxch.core.presentation.components.adaptive.KomiMasterDetailLayout
 import zed.rainxch.core.presentation.components.adaptive.detailsMasterColumnWidth
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
@@ -111,11 +116,10 @@ import zed.rainxch.core.presentation.components.update.UpdatePolicyCallbacks
 import zed.rainxch.core.presentation.components.update.UpdatePolicyOverlay
 import zed.rainxch.core.presentation.components.update.UpdatePolicyState
 import zed.rainxch.details.presentation.components.sections.CompactStatsStrip
-import zed.rainxch.details.presentation.components.sections.DetailsCollapsedLeadingPill
 import zed.rainxch.details.presentation.components.sections.DetailsRailHeader
 import zed.rainxch.details.presentation.components.sections.DetailsTabBar
 import zed.rainxch.details.presentation.components.sections.DetailsTopBarActions
-import zed.rainxch.details.presentation.components.sections.StickyMiniAppBar
+import zed.rainxch.details.presentation.components.sections.InlineDetailsContextTitle
 import zed.rainxch.details.presentation.components.sections.reviews
 import zed.rainxch.details.presentation.components.sections.stats
 import zed.rainxch.details.presentation.components.sections.whatsNew
@@ -154,7 +158,9 @@ fun DetailsRoot(
     onNavigateToIssuesWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
     onNavigateToSecurityWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
     codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
-    issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
+    issuesAndPullsTabContent: (
+        @Composable (owner: String, repo: String, sourceHost: String?, openIssuesCount: Int?, bottomInset: Dp) -> Unit
+    )? = null,
     viewModel: DetailsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -653,9 +659,10 @@ fun DetailsScreen(
     onNavigateToAuthentication: (() -> Unit)? = null,
     onOpenRoutingSettings: (() -> Unit)? = null,
     codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
-    issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
+    issuesAndPullsTabContent: (
+        @Composable (owner: String, repo: String, sourceHost: String?, openIssuesCount: Int?, bottomInset: Dp) -> Unit
+    )? = null,
 ) {
-    var isWideDetailChrome by remember { mutableStateOf(false) }
     val activeReadme =
         if (state.aboutTranslation.isShowingTranslation && !state.aboutTranslation.translatedText.isNullOrBlank()) {
             state.aboutTranslation.translatedText
@@ -677,126 +684,190 @@ fun DetailsScreen(
             state
         }
 
-    KomiScaffold(
-        topBar = {
-            KomiStageRail(maxWidth = 960.dp) {
-                KomiTopBar(
-                    title = "",
-                    onBack = { onAction(DetailsAction.OnNavigateBackClick) },
-                    leading =
-                        if (isWideDetailChrome && state.isMasterRailCollapsed && state.repository != null) {
-                            {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    DetailsCollapsedLeadingPill(
-                                        appName = state.installedApp?.appName ?: state.repository.name,
-                                        packageName = state.installedApp?.packageName,
-                                        onExpand = { onAction(DetailsAction.ToggleMasterRail) },
+    val isManga = LocalPersonality.current is MangaPersonality
+    val chromePlacement = LocalChromePlacement.current
+    val contextAppName = state.installedApp?.appName ?: state.repository?.name.orEmpty()
+    val contextVersionLabel = state.selectedRelease?.tagName
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val canvasWidth = maxWidth
+        val isWideDetail = canvasWidth >= ADAPTIVE_DETAILS_MIN_CANVAS_WIDTH
+        val isNonOverviewLoaded = !isWideDetail && state.selectedTab != DetailsTab.OVERVIEW && state.repository != null
+        val hasTopBarChrome = chromePlacement == ChromePlacement.TOP || isManga
+        val showTopBarContextTitle = isNonOverviewLoaded && hasTopBarChrome
+        val showInlineBottomContextHeader = isNonOverviewLoaded && !hasTopBarChrome
+
+        KomiScaffold(
+            topBar = {
+                KomiStageRail(maxWidth = 960.dp) {
+                    KomiTopBar(
+                        title = if (showTopBarContextTitle) contextAppName else "",
+                        subtitle = if (showTopBarContextTitle) contextVersionLabel else null,
+                        onBack = { onAction(DetailsAction.OnNavigateBackClick) },
+                        actions =
+                            if (state.repository != null) {
+                                {
+                                    DetailsTopBarActions(
+                                        state = state,
+                                        onAction = onAction,
+                                        compactWithTitle = showTopBarContextTitle,
                                     )
                                 }
-                            }
-                        } else {
-                            null
-                        },
-                    actions =
-                        if (state.repository != null) {
-                            { DetailsTopBarActions(state = state, onAction = onAction) }
-                        } else {
-                            null
-                        },
-                )
-            }
-        },
-        toastState = toastState,
-    ) { innerPadding ->
-        if (state.repository == null && state.accessNotice != null) {
-            Box(
-                modifier = Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                GatewayAccessNoticeBanner(
-                    notice = state.accessNotice.toUi(),
-                    onSignInClick = onNavigateToAuthentication,
-                    onRetryClick = { onAction(DetailsAction.Retry) },
-                    onOpenRoutingSettingsClick = onOpenRoutingSettings,
-                    modifier = Modifier.widthIn(max = 480.dp),
-                )
-            }
-            return@KomiScaffold
-        }
-
-        if (state.errorMessage != null) {
-            ErrorState(state.errorMessage, onAction)
-            return@KomiScaffold
-        }
-
-        val density = LocalDensity.current
-        var containerHeightDp by remember { mutableStateOf(0.dp) }
-        val collapsedSectionHeight = containerHeightDp * 0.4f
-        val listState = rememberLazyListState()
-        val leftListState = rememberLazyListState()
-        val isScrollbarEnabled = LocalScrollbarEnabled.current
-        val readingWidthDp = contentWidthCap()
-        val pullEnabled = remember { isPullToRefreshSupported() }
-        val isDark = isSystemInDarkTheme()
-        var readmeBlocks by remember(activeReadme, isDark) {
-            mutableStateOf<ImmutableList<MarkdownRenderBlock>?>(null)
-        }
-        LaunchedEffect(activeReadme, isDark) {
-            val raw = activeReadme
-            readmeBlocks =
-                if (raw.isNullOrBlank()) {
-                    null
-                } else {
-                    withContext(Dispatchers.Default) {
-                        val themed = applyThemeAwareImages(raw, isDark = isDark)
-                        splitMarkdownIntoRenderBlocks(themed)
-                    }
+                            } else {
+                                null
+                            },
+                    )
                 }
-        }
-        // Keep the first visible Markdown block anchored across rail collapse toggles (VG-06).
-        LaunchedEffect(state.isMasterRailCollapsed) {
-            val anchorIdx = listState.firstVisibleItemIndex
-            val anchorOffset = listState.firstVisibleItemScrollOffset
-            if (anchorIdx > 0 || anchorOffset > 0) {
-                listState.scrollToItem(anchorIdx, anchorOffset)
+            },
+            toastState = toastState,
+        ) { innerPadding ->
+            val bottomInset = innerPadding.calculateBottomPadding()
+            if (state.repository == null && state.accessNotice != null) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding.withoutBottom())
+                            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp + bottomInset),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GatewayAccessNoticeBanner(
+                        notice = state.accessNotice.toUi(),
+                        onSignInClick = onNavigateToAuthentication,
+                        onRetryClick = { onAction(DetailsAction.Retry) },
+                        onOpenRoutingSettingsClick = onOpenRoutingSettings,
+                        modifier = Modifier.widthIn(max = 480.dp),
+                    )
+                }
+                return@KomiScaffold
             }
-        }
 
-        BoxWithConstraints(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .onSizeChanged { size ->
-                        val newHeight = with(density) { size.height.toDp() }
-                        if (newHeight != containerHeightDp) containerHeightDp = newHeight
-                    },
-        ) {
-            val canvasWidth = maxWidth
-            val isWideDetail = canvasWidth >= ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH
-            LaunchedEffect(isWideDetail) {
-                isWideDetailChrome = isWideDetail
+            if (state.errorMessage != null) {
+                ErrorState(state.errorMessage, onAction)
+                return@KomiScaffold
             }
-            val isTightTwoPane = canvasWidth in ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH..691.dp
-            val rightHPad = if (isTightTwoPane) 12.dp else 16.dp
-            val compactStats = containerHeightDp < 750.dp || detailsMasterColumnWidth(canvasWidth) < 268.dp
 
-            val rightBody: @Composable () -> Unit = {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (!isWideDetail && state.selectedTab != DetailsTab.OVERVIEW && state.repository != null) {
-                        StickyMiniAppBar(
-                            appName = state.installedApp?.appName ?: state.repository.name,
-                            versionLabel = state.selectedRelease?.tagName,
-                            onBackToOverview = { onAction(DetailsAction.SelectDetailsTab(DetailsTab.OVERVIEW)) },
-                        )
+            val density = LocalDensity.current
+            var containerHeightDp by remember { mutableStateOf(0.dp) }
+            val collapsedSectionHeight = containerHeightDp * 0.4f
+            val listState = rememberLazyListState()
+            val leftListState = rememberLazyListState()
+            val isScrollbarEnabled = LocalScrollbarEnabled.current
+            val readingWidthDp = contentWidthCap()
+            val pullEnabled = remember { isPullToRefreshSupported() }
+            val isDark = isSystemInDarkTheme()
+            var readmeBlocks by remember(activeReadme, isDark) {
+                mutableStateOf<ImmutableList<MarkdownRenderBlock>?>(null)
+            }
+            LaunchedEffect(activeReadme, isDark) {
+                val raw = activeReadme
+                readmeBlocks =
+                    if (raw.isNullOrBlank()) {
+                        null
+                    } else {
+                        withContext(Dispatchers.Default) {
+                            val themed = applyThemeAwareImages(raw, isDark = isDark)
+                            splitMarkdownIntoRenderBlocks(themed)
+                        }
                     }
+            }
+            // Keep the first visible Markdown block anchored across rail collapse toggles (VG-06).
+            LaunchedEffect(state.isMasterRailCollapsed) {
+                val anchorIdx = listState.firstVisibleItemIndex
+                val anchorOffset = listState.firstVisibleItemScrollOffset
+                if (anchorIdx > 0 || anchorOffset > 0) {
+                    listState.scrollToItem(anchorIdx, anchorOffset)
+                }
+            }
+
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding.withoutBottom())
+                        .onSizeChanged { size ->
+                            val newHeight = with(density) { size.height.toDp() }
+                            if (newHeight != containerHeightDp) containerHeightDp = newHeight
+                        },
+            ) {
+                val rightHPad = if (isWideDetail) 16.dp else 12.dp
+                val compactStats = containerHeightDp < 750.dp || detailsMasterColumnWidth(canvasWidth) < 268.dp
+
+                val rightBody: @Composable () -> Unit = {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (showInlineBottomContextHeader) {
+                            InlineDetailsContextTitle(
+                                appName = contextAppName,
+                                versionLabel = contextVersionLabel,
+                                onBackToOverview = { onAction(DetailsAction.SelectDetailsTab(DetailsTab.OVERVIEW)) },
+                            )
+                        }
                     DetailsTabBar(
                         selectedTab = state.selectedTab,
                         onSelectTab = { onAction(DetailsAction.SelectDetailsTab(it)) },
+                        showExpandRail = isWideDetail && state.isMasterRailCollapsed && state.repository != null,
+                        onExpandRail = { onAction(DetailsAction.ToggleMasterRail) },
                     )
+                    val repoForTab = state.repository
+                    if (repoForTab != null && state.selectedTab == DetailsTab.ISSUES) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (issuesAndPullsTabContent != null) {
+                                issuesAndPullsTabContent(
+                                    repoForTab.owner.login,
+                                    repoForTab.name,
+                                    repoForTab.sourceHost,
+                                    state.stats?.openIssues,
+                                    bottomInset,
+                                )
+                            } else {
+                                KomiStageRail(
+                                    maxWidth = readingWidthDp,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
+                                ) {
+                                    KomiButton(
+                                        onClick = { onOpenIssues?.invoke() },
+                                        label = stringResource(Res.string.details_open_issues_fallback),
+                                        variant = KomiButtonVariant.Tonal,
+                                        enabled = onOpenIssues != null,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (repoForTab != null && state.selectedTab == DetailsTab.CODE) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                                    .padding(bottom = 16.dp + bottomInset),
+                        ) {
+                            if (codeTabContent != null) {
+                                codeTabContent(
+                                    DetailsCodeTabArgs(
+                                        owner = repoForTab.owner.login,
+                                        repo = repoForTab.name,
+                                        sourceHost = repoForTab.sourceHost,
+                                        defaultBranch = repoForTab.defaultBranch.ifBlank { "main" },
+                                        installedVersionTag =
+                                            state.installedApp
+                                                ?.takeIf { it.isReallyInstalled() }
+                                                ?.installedVersion,
+                                        compareBaseTag = state.compareBaseTag,
+                                        compareHeadTag = state.compareHeadTag,
+                                    ),
+                                )
+                            } else {
+                                KomiStageRail(maxWidth = readingWidthDp, modifier = Modifier.padding(16.dp)) {
+                                    KomiButton(
+                                        onClick = { onAction(DetailsAction.OpenRepoInBrowser) },
+                                        label = stringResource(Res.string.details_browse_code_fallback),
+                                        variant = KomiButtonVariant.Outline,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
                     val isDesktopPlatform = remember { isDesktop() }
                     Box(
                         modifier =
@@ -836,7 +907,13 @@ fun DetailsScreen(
                                                     false
                                                 }
                                             },
-                                    contentPadding = PaddingValues(horizontal = rightHPad, vertical = 16.dp),
+                                    contentPadding =
+                                        PaddingValues(
+                                            start = rightHPad,
+                                            end = rightHPad,
+                                            top = 16.dp,
+                                            bottom = 16.dp + bottomInset,
+                                        ),
                                     verticalArrangement = Arrangement.spacedBy(24.dp),
                                 ) {
                                     if (state.repository == null) {
@@ -922,52 +999,10 @@ fun DetailsScreen(
                                                 }
                                             }
 
-                                            DetailsTab.ISSUES -> {
-                                                item(key = "issues_slot") {
-                                                    val repo = state.repository
-                                                    if (issuesAndPullsTabContent != null) {
-                                                        issuesAndPullsTabContent(repo.owner.login, repo.name, repo.sourceHost)
-                                                    } else {
-                                                        KomiStageRail(maxWidth = readingWidthDp) {
-                                                            KomiButton(
-                                                                onClick = { onOpenIssues?.invoke() },
-                                                                label = "查看议题与 Pull Requests",
-                                                                variant = KomiButtonVariant.Tonal,
-                                                                enabled = onOpenIssues != null,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            DetailsTab.CODE -> {
-                                                item(key = "code_slot") {
-                                                    val repo = state.repository
-                                                    if (codeTabContent != null) {
-                                                        codeTabContent(
-                                                            DetailsCodeTabArgs(
-                                                                owner = repo.owner.login,
-                                                                repo = repo.name,
-                                                                sourceHost = repo.sourceHost,
-                                                                defaultBranch = repo.defaultBranch.ifBlank { "main" },
-                                                                installedVersionTag =
-                                                                    state.installedApp
-                                                                        ?.takeIf { it.isReallyInstalled() }
-                                                                        ?.installedVersion,
-                                                                compareBaseTag = state.compareBaseTag,
-                                                                compareHeadTag = state.compareHeadTag,
-                                                            ),
-                                                        )
-                                                    } else {
-                                                        KomiStageRail(maxWidth = readingWidthDp) {
-                                                            KomiButton(
-                                                                onClick = { onAction(DetailsAction.OpenRepoInBrowser) },
-                                                                label = "在浏览器浏览仓库源码",
-                                                                variant = KomiButtonVariant.Outline,
-                                                            )
-                                                        }
-                                                    }
-                                                }
+                                            DetailsTab.ISSUES,
+                                            DetailsTab.CODE,
+                                            -> {
+                                                // Rendered in dedicated full-height viewports above to avoid nested LazyColumns.
                                             }
                                         }
                                     }
@@ -975,18 +1010,18 @@ fun DetailsScreen(
                             }
                         }
                     }
+                    }
                 }
             }
 
             val currentRightBody by rememberUpdatedState(rightBody)
             val movableRightBody = remember { movableContentOf { currentRightBody() } }
 
-            // KomiMasterDetailLayout handles the 612dp single/two-pane switch directly;
-            // activeDetailKey = Unit keeps detailPane visible in compact mode without duplicating slots.
+            // KomiMasterDetailLayout handles the 720dp single/two-pane switch directly for Details.
             KomiMasterDetailLayout(
                 activeDetailKey = Unit,
                 onBackFromDetail = { onAction(DetailsAction.OnNavigateBackClick) },
-                minCanvasWidth = ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH,
+                minCanvasWidth = ADAPTIVE_DETAILS_MIN_CANVAS_WIDTH,
                 masterWidthFor = ::detailsMasterColumnWidth,
                 masterCollapsed = state.isMasterRailCollapsed,
                 masterPane = {
@@ -995,7 +1030,13 @@ fun DetailsScreen(
                         LazyColumn(
                             state = leftListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding =
+                                PaddingValues(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = 12.dp,
+                                    bottom = 12.dp + bottomInset,
+                                ),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             if (state.repository != null) {
@@ -1023,6 +1064,7 @@ fun DetailsScreen(
                 },
                 detailPane = { movableRightBody() },
             )
+            }
         }
     }
 }

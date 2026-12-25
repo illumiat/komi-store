@@ -64,6 +64,7 @@ import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.icons.filled.ContentCopy
 import zed.rainxch.core.presentation.icons.outlined.DeleteOutline
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalStatusColors
 import zed.rainxch.core.presentation.utils.formatFileSize
@@ -143,10 +144,17 @@ fun DiagnosticsRoot(
         },
         toastState = toastState,
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val bottomInset = innerPadding.calculateBottomPadding()
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                contentPadding =
+                    PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 12.dp + bottomInset,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "control") {
@@ -507,10 +515,11 @@ private fun DiagnosticRecordCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {

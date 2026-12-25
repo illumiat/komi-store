@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
@@ -19,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -39,20 +44,34 @@ fun KomiSwitch(
         }
 
         is ClassicPersonality -> {
-            val colors = personality.colors
+            val haptics = LocalHapticFeedback.current
+            val wrappedOnChange: ((Boolean) -> Unit)? =
+                onCheckedChange?.let { callback ->
+                    { next ->
+                        haptics.performHapticFeedback(
+                            if (next) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff,
+                        )
+                        callback(next)
+                    }
+                }
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = wrappedOnChange,
                 modifier = modifier,
                 enabled = enabled,
-                colors =
-                    SwitchDefaults.colors(
-                        checkedThumbColor = colors.onPrimary,
-                        checkedTrackColor = colors.primary,
-                        uncheckedThumbColor = colors.outline,
-                        uncheckedTrackColor = colors.surfaceVariant,
-                        uncheckedBorderColor = colors.outline,
-                    ),
+                thumbContent =
+                    if (checked) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(SwitchDefaults.IconSize),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                colors = SwitchDefaults.colors(),
             )
         }
     }

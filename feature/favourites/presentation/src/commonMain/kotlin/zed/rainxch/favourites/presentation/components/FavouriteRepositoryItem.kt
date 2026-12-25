@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -194,24 +195,13 @@ private fun FavoriteToggle(
     onClick: () -> Unit,
 ) {
     val colors = LocalPersonality.current.colors
-    val shape = LocalPersonality.current.shape
-    val tint =
-        if (favorited) {
-            colors.error
-        } else {
-            colors.onSurfaceVariant
-        }
-    val container =
-        if (favorited) {
-            colors.error.copy(alpha = 0.45f)
-        } else {
-            colors.surfaceContainerHigh
-        }
+    val tint = if (favorited) colors.onErrorContainer else colors.onSurfaceVariant
+    val container = if (favorited) colors.errorContainer else colors.surfaceContainerHigh
     Box(
         modifier =
             Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(shape.cornerSmall))
+                .clip(CircleShape)
                 .background(container)
                 .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

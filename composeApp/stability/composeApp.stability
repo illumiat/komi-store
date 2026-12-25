@@ -34,19 +34,20 @@ public fun zed.rainxch.githubstore.app.components.SessionExpiredDialog(onDismiss
     - onSignIn: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.githubstore.app.navigation.AppNavHost(navController: androidx.navigation.NavHostController, tabCard: zed.rainxch.core.presentation.components.bars.KomiTabCardState?, appsViewModel: zed.rainxch.apps.presentation.AppsViewModel, appsState: zed.rainxch.apps.presentation.AppsState, whatsNewViewModel: zed.rainxch.profile.presentation.whatsnew.WhatsNewViewModel, announcementsViewModel: zed.rainxch.profile.presentation.announcements.AnnouncementsViewModel, unreadInboxCount: kotlin.Int, sceneRegistry: zed.rainxch.core.domain.scheduling.SceneRegistry, navigateFromShell: kotlin.Function1<zed.rainxch.core.presentation.navigation.GithubStoreGraph, kotlin.Unit>, unfoldTabCard: kotlin.Function0<kotlin.Unit>, sharedTransitionScope: androidx.compose.animation.SharedTransitionScope): kotlin.Unit
+private fun zed.rainxch.githubstore.app.navigation.AppNavHost(navController: androidx.navigation.NavHostController, tabCard: zed.rainxch.core.presentation.components.bars.KomiTabCardState?, exploreTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, onSelectExploreTab: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, whatsNewViewModel: zed.rainxch.profile.presentation.whatsnew.WhatsNewViewModel, announcementsViewModel: zed.rainxch.profile.presentation.announcements.AnnouncementsViewModel, unreadInboxCount: kotlin.Int, sceneRegistry: zed.rainxch.core.domain.scheduling.SceneRegistry, navigateFromShell: kotlin.Function1<zed.rainxch.core.presentation.navigation.GithubStoreGraph, kotlin.Unit>, navigateToTweaks: kotlin.Function0<kotlin.Unit>, unfoldTabCard: kotlin.Function0<kotlin.Unit>, sharedTransitionScope: androidx.compose.animation.SharedTransitionScope): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - navController: UNSTABLE (cross-module type without @Stable/@Immutable)
     - tabCard: STABLE (marked @Stable or @Immutable)
-    - appsViewModel: UNSTABLE (has mutable properties or unstable members)
-    - appsState: UNSTABLE (has mutable properties or unstable members)
+    - exploreTab: STABLE (class with no mutable properties)
+    - onSelectExploreTab: STABLE (function type)
     - whatsNewViewModel: UNSTABLE (has mutable properties or unstable members)
     - announcementsViewModel: UNSTABLE (has mutable properties or unstable members)
     - unreadInboxCount: STABLE (primitive type)
     - sceneRegistry: UNKNOWN (interface or non-final class; concrete implementation unknown)
     - navigateFromShell: STABLE (function type)
+    - navigateToTweaks: STABLE (function type)
     - unfoldTabCard: STABLE (function type)
     - sharedTransitionScope: STABLE (marked @Stable or @Immutable)
 
@@ -74,7 +75,75 @@ public fun zed.rainxch.githubstore.app.navigation.BottomNavigation(currentScreen
     - tabCard: STABLE (marked @Stable or @Immutable)
 
 @Composable
-private fun zed.rainxch.githubstore.app.navigation.ProfileRouteContent(navController: androidx.navigation.NavHostController, announcementsState: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAnnouncementsAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, whatsNewEntries: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>, hasUnreadAnnouncements: kotlin.Boolean, unreadInboxCount: kotlin.Int): kotlin.Unit
+private fun zed.rainxch.githubstore.app.navigation.ExploreHubBody(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, onSelectTab: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, activePlatform: zed.rainxch.core.domain.model.repository.DiscoveryPlatform, showSearchButton: kotlin.Boolean, onOpenPlatformPicker: kotlin.Function0<kotlin.Unit>, feedState: zed.rainxch.feed.presentation.FeedState, homeState: zed.rainxch.home.presentation.HomeState, discoverGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, chartsGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, followingListState: androidx.compose.foundation.lazy.LazyListState, bottomInset: androidx.compose.ui.unit.Dp, onNavigateToDetails: kotlin.Function1<kotlin.Long, kotlin.Unit>, onNavigateToSearch: kotlin.Function0<kotlin.Unit>, onNavigateToProfile: kotlin.Function0<kotlin.Unit>, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, onFeedAction: kotlin.Function1<zed.rainxch.feed.presentation.FeedAction, kotlin.Unit>, onHomeAction: kotlin.Function1<zed.rainxch.home.presentation.HomeAction, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - selectedTab: STABLE (class with no mutable properties)
+    - onSelectTab: STABLE (function type)
+    - activePlatform: STABLE (class with no mutable properties)
+    - showSearchButton: STABLE (primitive type)
+    - onOpenPlatformPicker: STABLE (function type)
+    - feedState: STABLE (marked @Stable or @Immutable)
+    - homeState: STABLE (marked @Stable or @Immutable)
+    - discoverGridState: STABLE (marked @Stable or @Immutable)
+    - chartsGridState: STABLE (marked @Stable or @Immutable)
+    - followingListState: STABLE (marked @Stable or @Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
+    - onNavigateToDetails: STABLE (function type)
+    - onNavigateToSearch: STABLE (function type)
+    - onNavigateToProfile: STABLE (function type)
+    - onNavigateToAuthentication: STABLE (function type)
+    - onOpenRoutingSettings: STABLE (function type)
+    - onFeedAction: STABLE (function type)
+    - onHomeAction: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+private fun zed.rainxch.githubstore.app.navigation.ExploreHubHeaderRow(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, onSelectTab: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, activePlatform: zed.rainxch.core.domain.model.repository.DiscoveryPlatform, showSearchButton: kotlin.Boolean, onOpenPlatformPicker: kotlin.Function0<kotlin.Unit>, onNavigateToSearch: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - selectedTab: STABLE (class with no mutable properties)
+    - onSelectTab: STABLE (function type)
+    - activePlatform: STABLE (class with no mutable properties)
+    - showSearchButton: STABLE (primitive type)
+    - onOpenPlatformPicker: STABLE (function type)
+    - onNavigateToSearch: STABLE (function type)
+
+@Composable
+public fun zed.rainxch.githubstore.app.navigation.ExploreHubRoot(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, onSelectTab: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, onNavigateToDetails: kotlin.Function1<@[ParameterName(name = \, onNavigateToSearch: kotlin.Function0<kotlin.Unit>, onNavigateToProfile: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, feedViewModel: zed.rainxch.feed.presentation.FeedViewModel, homeViewModel: zed.rainxch.home.presentation.HomeViewModel): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - selectedTab: STABLE (class with no mutable properties)
+    - onSelectTab: STABLE (function type)
+    - onNavigateToDetails: STABLE (function type)
+    - onNavigateToSearch: STABLE (function type)
+    - onNavigateToProfile: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - onNavigateToAuthentication: STABLE (function type)
+    - onOpenRoutingSettings: STABLE (function type)
+    - feedViewModel: UNSTABLE (has mutable properties or unstable members)
+    - homeViewModel: UNSTABLE (has mutable properties or unstable members)
+
+@Composable
+private fun zed.rainxch.githubstore.app.navigation.ObserveExploreHubEffects(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, feedEvents: kotlinx.coroutines.flow.Flow<zed.rainxch.feed.presentation.FeedEvent>, homeEvents: kotlinx.coroutines.flow.Flow<zed.rainxch.home.presentation.HomeEvent>, discoverGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, chartsGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, onFeedAction: kotlin.Function1<zed.rainxch.feed.presentation.FeedAction, kotlin.Unit>, onSetVisibleScene: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, onScenesInvisible: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - selectedTab: STABLE (class with no mutable properties)
+    - feedEvents: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - homeEvents: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - discoverGridState: STABLE (marked @Stable or @Immutable)
+    - chartsGridState: STABLE (marked @Stable or @Immutable)
+    - toastState: STABLE (marked @Stable or @Immutable)
+    - onFeedAction: STABLE (function type)
+    - onSetVisibleScene: STABLE (function type)
+    - onScenesInvisible: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.githubstore.app.navigation.ProfileRouteContent(navController: androidx.navigation.NavHostController, announcementsState: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAnnouncementsAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, whatsNewEntries: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>, hasUnreadAnnouncements: kotlin.Boolean, unreadInboxCount: kotlin.Int, onNavigateToTweaks: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -84,6 +153,7 @@ private fun zed.rainxch.githubstore.app.navigation.ProfileRouteContent(navContro
     - whatsNewEntries: UNKNOWN (interface or non-final class; concrete implementation unknown)
     - hasUnreadAnnouncements: STABLE (primitive type)
     - unreadInboxCount: STABLE (primitive type)
+    - onNavigateToTweaks: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.githubstore.app.navigation.ProfileWorkspaceSlot(section: zed.rainxch.profile.presentation.ProfileWorkspaceSection, navController: androidx.navigation.NavHostController, announcementsState: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAnnouncementsAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, whatsNewEntries: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>): kotlin.Unit
@@ -95,6 +165,13 @@ private fun zed.rainxch.githubstore.app.navigation.ProfileWorkspaceSlot(section:
     - announcementsState: UNKNOWN (interface or non-final class; concrete implementation unknown)
     - onAnnouncementsAction: STABLE (function type)
     - whatsNewEntries: UNKNOWN (interface or non-final class; concrete implementation unknown)
+
+@Composable
+private fun zed.rainxch.githubstore.app.navigation.TopExploreSearchPill(onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onClick: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.githubstore.app.navigation.rememberRailItems(hasUpdates: kotlin.Boolean, unreadAnnouncements: kotlin.Int, unreadInbox: kotlin.Int): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.bars.KomiNavItem>

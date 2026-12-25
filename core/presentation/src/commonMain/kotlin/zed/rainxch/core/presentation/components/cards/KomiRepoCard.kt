@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.presentation.components.GitHubStoreImage
 import zed.rainxch.core.presentation.components.chips.KomiChip
@@ -68,6 +69,8 @@ import zed.rainxch.core.presentation.spacing.Spacing
 import zed.rainxch.core.presentation.utils.formatReleasedAgo
 import zed.rainxch.core.presentation.utils.toIcon
 import zed.rainxch.core.presentation.utils.toLabel
+import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.repo_card_read
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -241,11 +244,13 @@ fun KomiRepoCard(
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(top = if (compact) 9.dp else 12.dp),
-                thickness = 2.dp,
-                color = colors.divider,
-            )
+            if (LocalPersonality.current is MangaPersonality) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(top = if (compact) 9.dp else 12.dp),
+                    thickness = 2.dp,
+                    color = colors.divider,
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = if (compact) 9.dp else 11.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -280,7 +285,7 @@ fun KomiRepoCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!compact) {
                         KomiText(
-                            text = "Read",
+                            text = stringResource(Res.string.repo_card_read),
                             role = KomiTextRole.LabelSmall,
                             color = colors.onSurface,
                             modifier = Modifier.padding(end = 2.dp),
