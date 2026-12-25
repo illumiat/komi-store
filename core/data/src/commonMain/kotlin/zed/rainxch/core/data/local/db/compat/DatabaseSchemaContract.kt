@@ -1,11 +1,11 @@
 package zed.rainxch.core.data.local.db.compat
 
-internal const val CURRENT_SCHEMA_VERSION = 27
+internal const val CURRENT_SCHEMA_VERSION = 28
 
 // Baseline columns that every supported pre-26 database already has. Newer columns are additive and
 // are copied by name when present; they are deliberately not required here, otherwise a valid DB21
 // or DB25 file would be classified as structurally broken.
-internal val DB27_CONTRACT =
+internal val DB28_CONTRACT =
     TableContract(
         required =
             mapOf(
@@ -46,5 +46,24 @@ internal val DB27_CONTRACT =
                 // Older databases have no fence; a newer one may. Missing means the conversion
                 // creates it empty and the first update check ensures revision zero.
                 "update_fences" to setOf("packageName", "revision"),
+                "translation_cache" to
+                    setOf("textHash", "targetLang", "provider", "translatedText", "updatedAt"),
+                "inbox_threads" to
+                    setOf(
+                        "host",
+                        "threadId",
+                        "repoOwner",
+                        "repoName",
+                        "subjectType",
+                        "subjectTitle",
+                        "reason",
+                        "remoteUnread",
+                        "localPinned",
+                        "localArchived",
+                        "remoteUpdatedAt",
+                        "remoteUpdatedAtEpochMs",
+                        "lastSyncedUpdatedAtEpochMs",
+                    ),
+                "inbox_poll_cursors" to setOf("host", "pollIntervalSec", "lastPolledAt"),
             ),
     )

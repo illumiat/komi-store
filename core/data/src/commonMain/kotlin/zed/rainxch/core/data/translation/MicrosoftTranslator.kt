@@ -1,4 +1,4 @@
-package zed.rainxch.details.data.translation
+package zed.rainxch.core.data.translation
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.header
@@ -11,6 +11,7 @@ import io.ktor.http.isSuccess
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -18,7 +19,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import zed.rainxch.details.domain.model.TranslationResult
+import zed.rainxch.core.domain.translation.TranslationResult
 
 internal class MicrosoftTranslator(
     private val httpClient: () -> HttpClient,
@@ -26,7 +27,7 @@ internal class MicrosoftTranslator(
     private val subscriptionKey: String,
     private val subscriptionRegion: String,
 ) : Translator {
-    override val maxChunkSize: Int = 45_000
+    override val maxChunkSize: Int = MAX_CHUNK_SIZE
 
     override suspend fun translate(
         text: String,
@@ -34,24 +35,13 @@ internal class MicrosoftTranslator(
         sourceLanguage: String,
     ): TranslationResult {
         if (subscriptionKey.isBlank()) {
-            throw TranslationProviderNotConfiguredException(
-                "Microsoft Translator subscription key not configured",
-            )
+            throw TranslationProviderNotConfiguredException("Microsoft Translator subscription key not configured")
         }
 
         val target = mapLanguageCode(targetLanguage)
-        val source = mapSourceLanguageCode(sourceLanguage)
-        val sourceQuery = source?.let { "&from=$it" }.orEmpty()
-        val url =
-            "https://api.cognitive.microsofttranslator.com/translate" +
-                "?api-version=3.0&to=$target$sourceQuery"
-
-        val requestBody: JsonArray =
-            buildJsonArray {
-                addJsonObject {
-                    put("Text", text)
-                }
-            }
+        val sourceQuery = mapSourceLanguageCode(sourceLanguage)?.let { "&from=$it" }.orEmpty()
+        val url = "$ENDPOINT_BASE?api-version=3.0&to=$target$sourceQuery"
+        val requestBody: JsonArray = buildJsonArray { addJsonObject { put("Text", text) } }
 
         val response =
             httpClient().post(url) {
@@ -65,45 +55,41 @@ internal class MicrosoftTranslator(
 
         val body = response.bodyAsText()
         if (!response.status.isSuccess()) {
-            val errorMsg =
-                runCatching {
-                    json
-                        .parseToJsonElement(body)
-                        .jsonObject["error"]
-                        ?.jsonObject
-                        ?.get("message")
-                        ?.jsonPrimitive
-                        ?.content
-                }.getOrNull()
-            throw RuntimeException(
-                "Microsoft Translator HTTP ${response.status.value}: ${errorMsg ?: body.take(200)}",
+            throw TranslationRequestException(
+                "Microsoft Translator HTTP ${response.status.value}: " +
+                    "${extractErrorMessage(body) ?: body.take(MAX_ERROR_SNIPPET)}",
             )
         }
 
-        val parsed =
-            try {
-                json.parseToJsonElement(body)
-            } catch (e: SerializationException) {
-                throw RuntimeException(
-                    "Microsoft Translator returned non-JSON response: ${body.take(200)}",
-                    e,
-                )
-            }
+        return parseResponse(parseJsonElement(body), body)
+    }
 
-        if (parsed is JsonObject) {
-            val errorMsg =
-                parsed["error"]
-                    ?.jsonObject
-                    ?.get("message")
-                    ?.jsonPrimitive
-                    ?.content
-            throw RuntimeException("Microsoft Translator error: ${errorMsg ?: body}")
+    private fun extractErrorMessage(body: String): String? =
+        runCatching {
+            json
+                .parseToJsonElement(body)
+                .jsonObject["error"]
+                ?.jsonObject
+                ?.get("message")
+                ?.jsonPrimitive
+                ?.content
+        }.getOrNull()
+
+    private fun parseJsonElement(body: String): JsonElement =
+        try {
+            json.parseToJsonElement(body)
+        } catch (e: SerializationException) {
+            throw TranslationRequestException(
+                "Microsoft Translator returned non-JSON response: ${body.take(MAX_ERROR_SNIPPET)}",
+                e,
+            )
         }
 
-        val first =
-            parsed.jsonArray.firstOrNull()?.jsonObject
-                ?: throw RuntimeException("Microsoft Translator response empty")
-
+    private fun parseResponse(
+        parsed: JsonElement,
+        rawBody: String,
+    ): TranslationResult {
+        val first = extractFirstEntry(parsed, rawBody)
         val translation =
             first["translations"]
                 ?.jsonArray
@@ -112,8 +98,7 @@ internal class MicrosoftTranslator(
                 ?.get("text")
                 ?.jsonPrimitive
                 ?.content
-                ?: throw RuntimeException("Microsoft Translator response missing translation text")
-
+                ?: throw TranslationRequestException("Microsoft Translator response missing translation text")
         val detected =
             first["detectedLanguage"]
                 ?.jsonObject
@@ -127,6 +112,23 @@ internal class MicrosoftTranslator(
             translatedText = translation,
             detectedSourceLanguage = detected,
         )
+    }
+
+    private fun extractFirstEntry(
+        parsed: JsonElement,
+        rawBody: String,
+    ): JsonObject {
+        if (parsed is JsonObject) {
+            val errorMsg =
+                parsed["error"]
+                    ?.jsonObject
+                    ?.get("message")
+                    ?.jsonPrimitive
+                    ?.content
+            throw TranslationRequestException("Microsoft Translator error: ${errorMsg ?: rawBody}")
+        }
+        return parsed.jsonArray.firstOrNull()?.jsonObject
+            ?: throw TranslationRequestException("Microsoft Translator response empty")
     }
 
     private fun mapLanguageCode(code: String): String =
@@ -146,4 +148,10 @@ internal class MicrosoftTranslator(
             "", "auto" -> null
             else -> mapLanguageCode(code)
         }
+
+    private companion object {
+        const val MAX_CHUNK_SIZE = 45_000
+        const val MAX_ERROR_SNIPPET = 200
+        const val ENDPOINT_BASE = "https://api.cognitive.microsofttranslator.com/translate"
+    }
 }

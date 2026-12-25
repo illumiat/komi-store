@@ -13,6 +13,10 @@ val feedModule =
                 auxClientProvider = get(),
                 logger = get(),
                 gateway = get(),
+                githubClientProvider = get(),
+                tokenStore = get(),
+                forgejoClientRegistry = get(),
+                hostTokenRepository = get(),
             )
         }
     }

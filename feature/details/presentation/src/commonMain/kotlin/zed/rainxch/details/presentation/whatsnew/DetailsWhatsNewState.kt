@@ -3,8 +3,8 @@ package zed.rainxch.details.presentation.whatsnew
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
-import zed.rainxch.details.domain.model.SupportedLanguage
-import zed.rainxch.details.presentation.model.SupportedLanguages
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.details.presentation.model.WhatsNewReleaseUi
 
@@ -17,5 +17,5 @@ data class DetailsWhatsNewState(
     val translation: TranslationState = TranslationState(),
     val isLanguagePickerVisible: Boolean = false,
     val languagePickerQuery: String = "",
-    val filteredLanguages: ImmutableList<SupportedLanguage> = SupportedLanguages.all.toImmutableList(),
+    val filteredLanguages: ImmutableList<SupportedTranslationLanguage> = SupportedTranslationLanguages.all.toImmutableList(),
 )

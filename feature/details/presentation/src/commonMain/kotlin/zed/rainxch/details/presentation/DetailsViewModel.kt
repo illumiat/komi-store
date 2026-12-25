@@ -54,6 +54,7 @@ import zed.rainxch.core.domain.model.installation.pendingInstallResolution
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.repository.FavoriteRepo
 import zed.rainxch.core.domain.model.reviews.ReviewTarget
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.core.domain.model.system.Platform
 import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.FavouritesRepository
@@ -85,6 +86,7 @@ import zed.rainxch.core.domain.system.Installer
 import zed.rainxch.core.domain.system.OrchestratedDownload
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.system.phase
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 import zed.rainxch.core.domain.utils.AssetFilter
 import zed.rainxch.core.domain.utils.AssetOwnership
@@ -102,7 +104,6 @@ import zed.rainxch.details.domain.model.ReleaseCategory
 import zed.rainxch.details.domain.model.SaveInstalledAppParams
 import zed.rainxch.details.domain.model.UpdateInstalledAppParams
 import zed.rainxch.details.domain.repository.DetailsRepository
-import zed.rainxch.details.domain.repository.TranslationRepository
 import zed.rainxch.details.domain.system.AttestationVerifier
 import zed.rainxch.details.domain.system.InstallationManager
 import zed.rainxch.details.domain.system.VerificationResult
@@ -114,7 +115,6 @@ import zed.rainxch.details.presentation.model.InstallLogItem
 import zed.rainxch.details.presentation.model.LogResult
 import zed.rainxch.details.presentation.model.LogResult.Error
 import zed.rainxch.details.presentation.model.SigningKeyWarning
-import zed.rainxch.details.presentation.model.SupportedLanguages
 import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.details.presentation.res.details_remove_from_library_failure
 import zed.rainxch.details.presentation.res.details_remove_from_library_success
@@ -4772,7 +4772,7 @@ class DetailsViewModel(
                     )
 
                 val langDisplayName =
-                    SupportedLanguages.all
+                    SupportedTranslationLanguages.all
                         .find { it.code == targetLanguageCode }
                         ?.displayName
                         ?: targetLanguageCode

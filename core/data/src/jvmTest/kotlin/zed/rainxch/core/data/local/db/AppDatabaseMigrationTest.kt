@@ -15,6 +15,10 @@ import zed.rainxch.core.data.local.db.DatabaseTestFixtures.setStoredRevision
 import zed.rainxch.core.data.local.db.compat.JvmDatabaseTargetFactory
 import zed.rainxch.core.data.local.db.compat.SqliteSchemaInspector
 import zed.rainxch.core.data.local.db.compat.openBundledConnection
+import zed.rainxch.core.data.local.db.dao.parseInboxTimestampEpochMs
+import zed.rainxch.core.data.local.db.entities.InboxPollCursorEntity
+import zed.rainxch.core.data.local.db.entities.InboxThreadEntity
+import zed.rainxch.core.data.local.db.entities.TranslationCacheEntity
 import zed.rainxch.core.domain.model.installation.InstallSource
 import java.io.File
 import kotlin.test.Test
@@ -367,6 +371,117 @@ class AppDatabaseMigrationTest {
             )
         }
     }
+
+    @Test
+    fun db26_and_db27_upgrade_to_db28_preserving_data_and_supporting_new_tables() {
+        listOf(26, 27).forEach { startVersion ->
+            val file = File(tmp.root, "chain-v$startVersion-to-28.db")
+            openAtVersion(file, startVersion).use { connection ->
+                connection.insertRows()
+                connection.execSQL("INSERT INTO update_fences (packageName, revision) VALUES ('$PACKAGE', 4)")
+            }
+
+            buildDatabase(file).let { db ->
+                try {
+                    runBlocking<Unit> {
+                        assertEquals("1.0.0", assertNotNull(db.installedAppDao.getAppByPackage(PACKAGE)).installedVersion)
+                        assertEquals(4L, db.updateFenceDao.revisionOf(PACKAGE))
+                        verifyDb28TablesWork(db)
+                    }
+                } finally {
+                    db.close()
+                }
+            }
+        }
+    }
+
+    private suspend fun verifyDb28TablesWork(db: AppDatabase) {
+        db.translationCacheDao.upsert(
+            TranslationCacheEntity("hash1", "zh-CN", "GOOGLE", "你好", "en", 100L),
+        )
+        assertEquals("你好", db.translationCacheDao.get("hash1", "zh-CN", "GOOGLE")?.translatedText)
+
+        val utcTs = "2026-12-25T10:00:00Z"
+        db.inboxThreadDao.mergeRemoteThreads(
+            listOf(sampleInboxThread("github.com", "t-1", utcTs, parseInboxTimestampEpochMs(utcTs))),
+        )
+        db.inboxThreadDao.setLocalArchived("github.com", "t-1", true)
+        db.inboxThreadDao.setLocalUnreadOverride("github.com", "t-1", false)
+        db.inboxThreadDao.setLocalPinned("github.com", "t-1", true)
+
+        // Same instant with +08:00 offset must NOT wake archived thread.
+        val sameInstantOffset = "2026-12-25T18:00:00+08:00"
+        db.inboxThreadDao.mergeRemoteThreads(
+            listOf(sampleInboxThread("github.com", "t-1", sameInstantOffset, parseInboxTimestampEpochMs(sameInstantOffset))),
+        )
+        val preserved = db.inboxThreadDao.getByHostAndIds("github.com", listOf("t-1")).single()
+        assertTrue(preserved.localArchived)
+        assertEquals(false, preserved.localUnreadOverride)
+        assertTrue(preserved.localPinned)
+
+        // Newer instant resets localArchived and localUnreadOverride while keeping pin.
+        val newerTs = "2026-12-25T18:01:00+08:00"
+        db.inboxThreadDao.mergeRemoteThreads(
+            listOf(sampleInboxThread("github.com", "t-1", newerTs, parseInboxTimestampEpochMs(newerTs))),
+        )
+        val woken = db.inboxThreadDao.getByHostAndIds("github.com", listOf("t-1")).single()
+        assertFalse(woken.localArchived)
+        assertNull(woken.localUnreadOverride)
+        assertTrue(woken.localPinned)
+
+        db.inboxPollCursorDao.upsert(InboxPollCursorEntity("github.com", "\"etag-1\"", 60, 1234L))
+        assertEquals("\"etag-1\"", db.inboxPollCursorDao.getByHost("github.com")?.etag)
+    }
+
+    @Test
+    fun translation_cache_lru_trim_deterministically_bounds_entries_even_with_equal_timestamps() {
+        val db = DatabaseTestFixtures.inMemoryDatabase()
+        try {
+            runBlocking<Unit> {
+                val sameTimestampRows =
+                    (1..5).map { idx ->
+                        TranslationCacheEntity("hash-$idx", "zh-CN", "GOOGLE", "text-$idx", "en", 1_000L)
+                    }
+                db.translationCacheDao.upsertAll(sameTimestampRows)
+                db.translationCacheDao.trimToMaxEntries(maxEntries = 3)
+                val remaining =
+                    db.translationCacheDao.getBatch(
+                        hashes = (1..5).map { "hash-$it" },
+                        targetLang = "zh-CN",
+                        provider = "GOOGLE",
+                    )
+                assertEquals(3, remaining.size)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun sampleInboxThread(
+        host: String,
+        threadId: String,
+        remoteUpdatedAt: String,
+        epochMs: Long,
+    ): InboxThreadEntity =
+        InboxThreadEntity(
+            host = host,
+            threadId = threadId,
+            repoOwner = "owner",
+            repoName = "repo",
+            subjectType = "Issue",
+            subjectTitle = "Bug report",
+            subjectUrl = "https://$host/owner/repo/issues/1",
+            latestCommentUrl = null,
+            reason = "mention",
+            remoteUnread = true,
+            localUnreadOverride = null,
+            localPinned = false,
+            localArchived = false,
+            cachedSubjectState = "open",
+            remoteUpdatedAt = remoteUpdatedAt,
+            remoteUpdatedAtEpochMs = epochMs,
+            lastSyncedUpdatedAtEpochMs = epochMs,
+        )
 
     @Test
     fun downgradeRecreatesTheDatabase() {

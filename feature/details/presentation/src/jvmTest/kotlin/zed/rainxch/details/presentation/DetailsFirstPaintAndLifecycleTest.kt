@@ -47,15 +47,15 @@ import zed.rainxch.core.domain.system.DownloadOrchestrator
 import zed.rainxch.core.domain.system.Installer
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.system.SystemInstallSerializer
+import zed.rainxch.core.domain.translation.TranslationRepository
+import zed.rainxch.core.domain.translation.TranslationResult
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 import zed.rainxch.details.domain.model.CachedReleases
 import zed.rainxch.details.domain.model.RepoStats
-import zed.rainxch.details.domain.model.TranslationResult
 import zed.rainxch.details.domain.repository.DetailsRepository
 import zed.rainxch.details.domain.repository.LanguageCode
 import zed.rainxch.details.domain.repository.ReadmeContent
 import zed.rainxch.details.domain.repository.ReadmePath
-import zed.rainxch.details.domain.repository.TranslationRepository
 import zed.rainxch.details.domain.system.AttestationVerifier
 import zed.rainxch.details.domain.system.InstallationManager
 import java.lang.reflect.Proxy

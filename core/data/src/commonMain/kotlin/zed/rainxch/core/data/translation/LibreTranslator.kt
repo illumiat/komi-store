@@ -1,4 +1,4 @@
-package zed.rainxch.details.data.translation
+package zed.rainxch.core.data.translation
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.submitForm
@@ -7,9 +7,10 @@ import io.ktor.http.Parameters
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import zed.rainxch.details.domain.model.TranslationResult
+import zed.rainxch.core.domain.translation.TranslationResult
 
 internal class LibreTranslator(
     private val httpClient: () -> HttpClient,
@@ -17,7 +18,7 @@ internal class LibreTranslator(
     private val baseUrl: String,
     private val apiKey: String?,
 ) : Translator {
-    override val maxChunkSize: Int = 2_000
+    override val maxChunkSize: Int = MAX_CHUNK_SIZE
 
     override suspend fun translate(
         text: String,
@@ -25,14 +26,10 @@ internal class LibreTranslator(
         sourceLanguage: String,
     ): TranslationResult {
         if (baseUrl.isBlank()) {
-            throw TranslationProviderNotConfiguredException(
-                "LibreTranslate instance URL not configured",
-            )
+            throw TranslationProviderNotConfiguredException("LibreTranslate instance URL not configured")
         }
 
-        val target =
-            mapTargetLanguageCode(targetLanguage)
-                ?: throw RuntimeException("LibreTranslate target language required (got '$targetLanguage')")
+        val target = requireTargetLanguageCode(targetLanguage)
         val source = mapSourceLanguageCode(sourceLanguage)
         val endpoint = baseUrl.trimEnd('/') + "/translate"
 
@@ -51,36 +48,44 @@ internal class LibreTranslator(
 
         val body = response.bodyAsText()
         if (!response.status.isSuccess()) {
-            val message =
-                runCatching {
-                    json
-                        .parseToJsonElement(body)
-                        .jsonObject["error"]
-                        ?.jsonPrimitive
-                        ?.content
-                }.getOrNull()
-            throw RuntimeException(
-                "LibreTranslate HTTP ${response.status.value}: ${message ?: body.take(200)}",
+            throw TranslationRequestException(
+                "LibreTranslate HTTP ${response.status.value}: ${extractError(body) ?: body.take(MAX_ERROR_SNIPPET)}",
             )
         }
 
-        val root =
-            try {
-                json.parseToJsonElement(body).jsonObject
-            } catch (e: SerializationException) {
-                throw RuntimeException(
-                    "LibreTranslate returned non-JSON response: ${body.take(200)}",
-                    e,
-                )
-            }
+        return parseResponse(parseJsonObject(body))
+    }
 
-        root["error"]?.jsonPrimitive?.content?.let { msg ->
-            throw RuntimeException("LibreTranslate error: $msg")
+    private fun requireTargetLanguageCode(targetLanguage: String): String =
+        mapTargetLanguageCode(targetLanguage)
+            ?: throw TranslationRequestException("LibreTranslate target language required (got '$targetLanguage')")
+
+    private fun extractError(body: String): String? =
+        runCatching {
+            json
+                .parseToJsonElement(body)
+                .jsonObject["error"]
+                ?.jsonPrimitive
+                ?.content
+        }.getOrNull()
+
+    private fun parseJsonObject(body: String): JsonObject =
+        try {
+            json.parseToJsonElement(body).jsonObject
+        } catch (e: SerializationException) {
+            throw TranslationRequestException(
+                "LibreTranslate returned non-JSON response: ${body.take(MAX_ERROR_SNIPPET)}",
+                e,
+            )
         }
 
+    private fun parseResponse(root: JsonObject): TranslationResult {
+        root["error"]?.jsonPrimitive?.content?.let { msg ->
+            throw TranslationRequestException("LibreTranslate error: $msg")
+        }
         val translation =
             root["translatedText"]?.jsonPrimitive?.content
-                ?: throw RuntimeException("LibreTranslate response missing translatedText")
+                ?: throw TranslationRequestException("LibreTranslate response missing translatedText")
         val detected =
             root["detectedLanguage"]
                 ?.jsonObject
@@ -110,4 +115,9 @@ internal class LibreTranslator(
             "zh-tw", "zh-hant" -> "zt"
             else -> code.lowercase().substringBefore('-')
         }
+
+    private companion object {
+        const val MAX_CHUNK_SIZE = 2_000
+        const val MAX_ERROR_SNIPPET = 200
+    }
 }

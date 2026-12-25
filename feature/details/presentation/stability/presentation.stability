@@ -342,7 +342,7 @@ private fun zed.rainxch.details.presentation.components.InstalledSplitRow(onUnin
     - onOpenApp: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.details.presentation.components.LanguageListItem(language: zed.rainxch.details.domain.model.SupportedLanguage, isSelected: kotlin.Boolean, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.details.presentation.components.LanguageListItem(language: zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage, isSelected: kotlin.Boolean, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -351,7 +351,7 @@ private fun zed.rainxch.details.presentation.components.LanguageListItem(languag
     - onClick: STABLE (function type)
 
 @Composable
-public fun zed.rainxch.details.presentation.components.LanguagePicker(isVisible: kotlin.Boolean, query: kotlin.String, languages: kotlinx.collections.immutable.ImmutableList<zed.rainxch.details.domain.model.SupportedLanguage>, selectedLanguageCode: kotlin.String?, deviceLanguageCode: kotlin.String, onQueryChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onLanguageSelected: kotlin.Function1<zed.rainxch.details.domain.model.SupportedLanguage, kotlin.Unit>, onDismiss: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.details.presentation.components.LanguagePicker(isVisible: kotlin.Boolean, query: kotlin.String, languages: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage>, selectedLanguageCode: kotlin.String?, deviceLanguageCode: kotlin.String, onQueryChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onLanguageSelected: kotlin.Function1<zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage, kotlin.Unit>, onDismiss: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:

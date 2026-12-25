@@ -1,4 +1,4 @@
-package zed.rainxch.details.data.translation
+package zed.rainxch.core.data.translation
 
 import io.ktor.client.HttpClient
 import io.ktor.client.request.forms.submitForm
@@ -9,17 +9,18 @@ import io.ktor.http.Parameters
 import io.ktor.http.isSuccess
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import zed.rainxch.details.domain.model.TranslationResult
+import zed.rainxch.core.domain.translation.TranslationResult
 
 internal class DeeplTranslator(
     private val httpClient: () -> HttpClient,
     private val json: Json,
     private val authKey: String,
 ) : Translator {
-    override val maxChunkSize: Int = 30_000
+    override val maxChunkSize: Int = MAX_CHUNK_SIZE
 
     override suspend fun translate(
         text: String,
@@ -27,24 +28,16 @@ internal class DeeplTranslator(
         sourceLanguage: String,
     ): TranslationResult {
         if (authKey.isBlank()) {
-            throw TranslationProviderNotConfiguredException(
-                "DeepL auth key not configured",
-            )
+            throw TranslationProviderNotConfiguredException("DeepL auth key not configured")
         }
 
-        val host =
-            if (authKey.endsWith(":fx")) {
-                "https://api-free.deepl.com"
-            } else {
-                "https://api.deepl.com"
-            }
-        val endpoint = "$host/v2/translate"
+        val host = if (authKey.endsWith(":fx")) FREE_HOST else PAID_HOST
         val target = mapLanguageCode(targetLanguage)
         val source = mapSourceLanguageCode(sourceLanguage)
 
         val response =
             httpClient().submitForm(
-                url = endpoint,
+                url = "$host/v2/translate",
                 formParameters =
                     Parameters.build {
                         append("text", text)
@@ -58,43 +51,41 @@ internal class DeeplTranslator(
 
         val body = response.bodyAsText()
         if (!response.status.isSuccess()) {
-            val message =
-                runCatching {
-                    json
-                        .parseToJsonElement(body)
-                        .jsonObject["message"]
-                        ?.jsonPrimitive
-                        ?.content
-                }.getOrNull()
-            throw RuntimeException(
-                "DeepL HTTP ${response.status.value}: ${message ?: body.take(200)}",
+            throw TranslationRequestException(
+                "DeepL HTTP ${response.status.value}: ${extractErrorMessage(body) ?: body.take(MAX_ERROR_SNIPPET)}",
             )
         }
 
-        val root =
-            try {
-                json.parseToJsonElement(body).jsonObject
-            } catch (e: SerializationException) {
-                throw RuntimeException(
-                    "DeepL returned non-JSON response: ${body.take(200)}",
-                    e,
-                )
-            }
+        return parseResponse(parseJsonObject(body))
+    }
 
+    private fun extractErrorMessage(body: String): String? =
+        runCatching {
+            json
+                .parseToJsonElement(body)
+                .jsonObject["message"]
+                ?.jsonPrimitive
+                ?.content
+        }.getOrNull()
+
+    private fun parseJsonObject(body: String): JsonObject =
+        try {
+            json.parseToJsonElement(body).jsonObject
+        } catch (e: SerializationException) {
+            throw TranslationRequestException("DeepL returned non-JSON response: ${body.take(MAX_ERROR_SNIPPET)}", e)
+        }
+
+    private fun parseResponse(root: JsonObject): TranslationResult {
         val translations = root["translations"]?.jsonArray
         val errorMessage = root["message"]?.jsonPrimitive?.content
-        if (translations.isNullOrEmpty()) {
-            throw RuntimeException(
-                "DeepL ${errorMessage?.let { "error: $it" } ?: "response missing translations"}",
-            )
-        }
-
         val first =
-            translations.firstOrNull()?.jsonObject
-                ?: throw RuntimeException("DeepL response missing translations")
+            translations?.firstOrNull()?.jsonObject
+                ?: throw TranslationRequestException(
+                    "DeepL ${errorMessage?.let { "error: $it" } ?: "response missing translations"}",
+                )
         val translation =
             first["text"]?.jsonPrimitive?.content
-                ?: throw RuntimeException("DeepL response missing translation text")
+                ?: throw TranslationRequestException("DeepL response missing translation text")
         val detected =
             first["detected_source_language"]
                 ?.jsonPrimitive
@@ -121,9 +112,15 @@ internal class DeeplTranslator(
     private fun mapSourceLanguageCode(code: String): String? =
         when (code.lowercase()) {
             "", "auto" -> null
-            "zh", "zh-cn", "zh-hans" -> "ZH"
-            "zh-tw", "zh-hant" -> "ZH"
+            "zh", "zh-cn", "zh-hans", "zh-tw", "zh-hant" -> "ZH"
             "pt-br", "pt" -> "PT"
             else -> code.uppercase().substringBefore('-')
         }
+
+    private companion object {
+        const val MAX_CHUNK_SIZE = 30_000
+        const val MAX_ERROR_SNIPPET = 200
+        const val FREE_HOST = "https://api-free.deepl.com"
+        const val PAID_HOST = "https://api.deepl.com"
+    }
 }

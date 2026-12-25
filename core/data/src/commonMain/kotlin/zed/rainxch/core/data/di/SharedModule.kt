@@ -17,11 +17,14 @@ import zed.rainxch.core.data.local.db.dao.CacheDao
 import zed.rainxch.core.data.local.db.dao.ExternalLinkDao
 import zed.rainxch.core.data.local.db.dao.FavoriteRepoDao
 import zed.rainxch.core.data.local.db.dao.HiddenRepoDao
+import zed.rainxch.core.data.local.db.dao.InboxPollCursorDao
+import zed.rainxch.core.data.local.db.dao.InboxThreadDao
 import zed.rainxch.core.data.local.db.dao.InstalledAppDao
 import zed.rainxch.core.data.local.db.dao.SearchHistoryDao
 import zed.rainxch.core.data.local.db.dao.SeenRepoDao
 import zed.rainxch.core.data.local.db.dao.SigningFingerprintDao
 import zed.rainxch.core.data.local.db.dao.StarredRepoDao
+import zed.rainxch.core.data.local.db.dao.TranslationCacheDao
 import zed.rainxch.core.data.local.db.dao.UpdateHistoryDao
 import zed.rainxch.core.data.logging.KermitLogger
 import zed.rainxch.core.data.mirror.MirrorLatencyProbeImpl
@@ -59,6 +62,7 @@ import zed.rainxch.core.data.scheduling.NetworkGateway
 import zed.rainxch.core.data.services.BuildKonfigAppVersionInfo
 import zed.rainxch.core.data.services.DefaultDownloadOrchestrator
 import zed.rainxch.core.data.services.DefaultSystemInstallSerializer
+import zed.rainxch.core.data.translation.TranslationRepositoryImpl
 import zed.rainxch.core.domain.getPlatform
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.settings.ProxyScope
@@ -90,6 +94,7 @@ import zed.rainxch.core.domain.system.MultiSourceDownloader
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.system.SystemInstallReconciler
 import zed.rainxch.core.domain.system.SystemInstallSerializer
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 
 val coreModule =
@@ -113,6 +118,7 @@ val coreModule =
                 httpClientProvider = { get<GitHubClientProvider>().client },
                 logger = get(),
                 gateway = get(),
+                forgejoClientRegistry = get(),
             )
         }
 
@@ -361,6 +367,16 @@ val coreModule =
         single<DigestVerifier> {
             StreamDigestVerifier
         }
+
+        single<TranslationRepository> {
+            TranslationRepositoryImpl(
+                localizationManager = get(),
+                clientProvider = get(),
+                tweaksRepository = get(),
+                translationCacheDao = get(),
+                gateway = get(),
+            )
+        }
     }
 
 val networkModule =
@@ -441,5 +457,17 @@ val databaseModule =
 
         single<SigningFingerprintDao> {
             get<AppDatabase>().signingFingerprintDao
+        }
+
+        single<TranslationCacheDao> {
+            get<AppDatabase>().translationCacheDao
+        }
+
+        single<InboxThreadDao> {
+            get<AppDatabase>().inboxThreadDao
+        }
+
+        single<InboxPollCursorDao> {
+            get<AppDatabase>().inboxPollCursorDao
         }
     }

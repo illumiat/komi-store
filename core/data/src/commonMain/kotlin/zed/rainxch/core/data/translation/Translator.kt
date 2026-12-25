@@ -1,6 +1,6 @@
-package zed.rainxch.details.data.translation
+package zed.rainxch.core.data.translation
 
-import zed.rainxch.details.domain.model.TranslationResult
+import zed.rainxch.core.domain.translation.TranslationResult
 
 internal interface Translator {
     suspend fun translate(
@@ -15,3 +15,8 @@ internal interface Translator {
 internal class TranslationProviderNotConfiguredException(
     message: String,
 ) : RuntimeException(message)
+
+internal class TranslationRequestException(
+    message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)

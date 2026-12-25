@@ -7,22 +7,28 @@ import zed.rainxch.core.data.local.db.dao.CacheDao
 import zed.rainxch.core.data.local.db.dao.ExternalLinkDao
 import zed.rainxch.core.data.local.db.dao.FavoriteRepoDao
 import zed.rainxch.core.data.local.db.dao.HiddenRepoDao
+import zed.rainxch.core.data.local.db.dao.InboxPollCursorDao
+import zed.rainxch.core.data.local.db.dao.InboxThreadDao
 import zed.rainxch.core.data.local.db.dao.InstalledAppDao
 import zed.rainxch.core.data.local.db.dao.SearchHistoryDao
 import zed.rainxch.core.data.local.db.dao.SeenRepoDao
 import zed.rainxch.core.data.local.db.dao.SigningFingerprintDao
 import zed.rainxch.core.data.local.db.dao.StarredRepoDao
+import zed.rainxch.core.data.local.db.dao.TranslationCacheDao
 import zed.rainxch.core.data.local.db.dao.UpdateFenceDao
 import zed.rainxch.core.data.local.db.dao.UpdateHistoryDao
 import zed.rainxch.core.data.local.db.entities.CacheEntryEntity
 import zed.rainxch.core.data.local.db.entities.ExternalLinkEntity
 import zed.rainxch.core.data.local.db.entities.FavoriteRepoEntity
 import zed.rainxch.core.data.local.db.entities.HiddenRepoEntity
+import zed.rainxch.core.data.local.db.entities.InboxPollCursorEntity
+import zed.rainxch.core.data.local.db.entities.InboxThreadEntity
 import zed.rainxch.core.data.local.db.entities.InstalledAppEntity
 import zed.rainxch.core.data.local.db.entities.SearchHistoryEntity
 import zed.rainxch.core.data.local.db.entities.SeenRepoEntity
 import zed.rainxch.core.data.local.db.entities.SigningFingerprintEntity
 import zed.rainxch.core.data.local.db.entities.StarredRepositoryEntity
+import zed.rainxch.core.data.local.db.entities.TranslationCacheEntity
 import zed.rainxch.core.data.local.db.entities.UpdateFenceEntity
 import zed.rainxch.core.data.local.db.entities.UpdateHistoryEntity
 
@@ -39,8 +45,11 @@ import zed.rainxch.core.data.local.db.entities.UpdateHistoryEntity
         SigningFingerprintEntity::class,
         HiddenRepoEntity::class,
         UpdateFenceEntity::class,
+        TranslationCacheEntity::class,
+        InboxThreadEntity::class,
+        InboxPollCursorEntity::class,
     ],
-    version = 27,
+    version = 28,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 18, to = 19)],
 )
@@ -56,4 +65,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val signingFingerprintDao: SigningFingerprintDao
     abstract val hiddenRepoDao: HiddenRepoDao
     internal abstract val updateFenceDao: UpdateFenceDao
+    abstract val translationCacheDao: TranslationCacheDao
+    abstract val inboxThreadDao: InboxThreadDao
+    abstract val inboxPollCursorDao: InboxPollCursorDao
 }

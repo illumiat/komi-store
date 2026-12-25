@@ -15,6 +15,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import zed.rainxch.core.data.dto.ForgejoRepoNetworkModel
 import zed.rainxch.core.data.dto.ForgejoSearchResponse
+import zed.rainxch.core.data.dto.GithubOwnerNetworkModel
 import zed.rainxch.core.data.dto.GithubReadmeResponseDto
 import zed.rainxch.core.data.dto.ReleaseNetwork
 import zed.rainxch.core.data.network.interceptor.HostTokenInterceptor
@@ -23,24 +24,24 @@ import zed.rainxch.core.domain.repository.HostTokenRepository
 import zed.rainxch.core.domain.repository.RateLimitRepository
 
 class ForgejoApiClient private constructor(
-    private val baseUrl: String,
-    private val client: HttpClient,
+    internal val apiBaseUrl: String,
+    internal val httpClient: HttpClient,
 ) {
     constructor(
         host: String,
         proxyConfig: ProxyConfig = ProxyConfig.System,
         hostTokenRepository: HostTokenRepository,
     ) : this(
-        baseUrl = baseUrlFor(host),
-        client = buildForgejoClient(baseUrlFor(host), proxyConfig, hostTokenRepository),
+        apiBaseUrl = baseUrlFor(host),
+        httpClient = buildForgejoClient(baseUrlFor(host), proxyConfig, hostTokenRepository),
     )
 
     suspend fun getRepository(
         owner: String,
         repo: String,
     ): Result<ForgejoRepoNetworkModel> =
-        client.executeRequest {
-            get("$baseUrl/repos/$owner/$repo")
+        httpClient.executeRequest {
+            get("$apiBaseUrl/repos/$owner/$repo")
         }
 
     suspend fun getReleases(
@@ -49,8 +50,8 @@ class ForgejoApiClient private constructor(
         perPage: Int = 50,
         page: Int = 1,
     ): Result<List<ReleaseNetwork>> =
-        client.executeRequest {
-            get("$baseUrl/repos/$owner/$repo/releases") {
+        httpClient.executeRequest {
+            get("$apiBaseUrl/repos/$owner/$repo/releases") {
                 parameter("limit", perPage)
                 parameter("page", page)
             }
@@ -60,8 +61,8 @@ class ForgejoApiClient private constructor(
         owner: String,
         repo: String,
     ): Result<ReleaseNetwork> =
-        client.executeRequest {
-            get("$baseUrl/repos/$owner/$repo/releases/latest")
+        httpClient.executeRequest {
+            get("$apiBaseUrl/repos/$owner/$repo/releases/latest")
         }
 
     suspend fun searchRepositories(
@@ -69,8 +70,8 @@ class ForgejoApiClient private constructor(
         page: Int = 1,
         limit: Int = 30,
     ): Result<ForgejoSearchResponse> =
-        client.executeRequest {
-            get("$baseUrl/repos/search") {
+        httpClient.executeRequest {
+            get("$apiBaseUrl/repos/search") {
                 parameter("q", query)
                 parameter("page", page)
                 parameter("limit", limit)
@@ -83,8 +84,8 @@ class ForgejoApiClient private constructor(
         filepath: String,
         ref: String,
     ): Result<GithubReadmeResponseDto> =
-        client.executeRequest {
-            get("$baseUrl/repos/$owner/$repo/contents/$filepath") {
+        httpClient.executeRequest {
+            get("$apiBaseUrl/repos/$owner/$repo/contents/$filepath") {
                 parameter("ref", ref)
             }
         }
@@ -94,14 +95,14 @@ class ForgejoApiClient private constructor(
         repo: String,
         ref: String,
     ): Result<List<GithubReadmeResponseDto>> =
-        client.executeRequest {
-            get("$baseUrl/repos/$owner/$repo/contents") {
+        httpClient.executeRequest {
+            get("$apiBaseUrl/repos/$owner/$repo/contents") {
                 parameter("ref", ref)
             }
         }
 
     fun close() {
-        val _ = runCatching { client.close() }
+        val _ = runCatching { httpClient.close() }
     }
 
     companion object {
@@ -122,7 +123,7 @@ class ForgejoApiClient private constructor(
                 configureForgejoClient(baseUrl, hostTokenRepository)
             }
 
-        internal fun createForTesting(
+        fun createForTesting(
             host: String,
             baseClient: HttpClient,
             hostTokenRepository: HostTokenRepository,
@@ -133,7 +134,7 @@ class ForgejoApiClient private constructor(
                 baseClient.config {
                     configureForgejoClient(baseUrl, hostTokenRepository)
                 }
-            return ForgejoApiClient(baseUrl = baseUrl, client = configured)
+            return ForgejoApiClient(apiBaseUrl = baseUrl, httpClient = configured)
         }
 
         // No Ktor-level retry: gateway routing owns all re-admission and re-attempts.
@@ -164,3 +165,47 @@ class ForgejoApiClient private constructor(
         private const val SOCKET_TIMEOUT_MS = 30_000L
     }
 }
+
+suspend fun ForgejoApiClient.getUserStarred(
+    page: Int = 1,
+    limit: Int = 30,
+): Result<List<ForgejoRepoNetworkModel>> =
+    httpClient.executeRequest {
+        get("$apiBaseUrl/user/starred") {
+            parameter("page", page)
+            parameter("limit", limit)
+        }
+    }
+
+suspend fun ForgejoApiClient.getUserRepos(
+    page: Int = 1,
+    limit: Int = 30,
+): Result<List<ForgejoRepoNetworkModel>> =
+    httpClient.executeRequest {
+        get("$apiBaseUrl/user/repos") {
+            parameter("page", page)
+            parameter("limit", limit)
+        }
+    }
+
+suspend fun ForgejoApiClient.getUserFollowers(
+    page: Int = 1,
+    limit: Int = 30,
+): Result<List<GithubOwnerNetworkModel>> =
+    httpClient.executeRequest {
+        get("$apiBaseUrl/user/followers") {
+            parameter("page", page)
+            parameter("limit", limit)
+        }
+    }
+
+suspend fun ForgejoApiClient.getUserFollowing(
+    page: Int = 1,
+    limit: Int = 30,
+): Result<List<GithubOwnerNetworkModel>> =
+    httpClient.executeRequest {
+        get("$apiBaseUrl/user/following") {
+            parameter("page", page)
+            parameter("limit", limit)
+        }
+    }

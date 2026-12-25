@@ -17,15 +17,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.RequestResidencyElement
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.core.presentation.components.markdown.splitMarkdownIntoRenderBlocks
 import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.details.domain.repository.DetailsRepository
-import zed.rainxch.details.domain.repository.TranslationRepository
-import zed.rainxch.details.presentation.model.SupportedLanguages
 import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_load
@@ -80,7 +80,7 @@ class MarkdownViewerViewModel(
         val markdown = _state.value.markdown
         if (markdown.isBlank()) return
         translateJob?.cancel()
-        val displayName = SupportedLanguages.all.firstOrNull { it.code == targetLanguageCode }?.displayName
+        val displayName = SupportedTranslationLanguages.all.firstOrNull { it.code == targetLanguageCode }?.displayName
         _state.update {
             it.copy(
                 translation =
@@ -150,7 +150,7 @@ class MarkdownViewerViewModel(
             it.copy(
                 isLanguagePickerVisible = true,
                 languagePickerQuery = "",
-                filteredLanguages = SupportedLanguages.all.toImmutableList(),
+                filteredLanguages = SupportedTranslationLanguages.all.toImmutableList(),
             )
         }
     }
@@ -162,9 +162,9 @@ class MarkdownViewerViewModel(
     fun onLanguageQueryChange(query: String) {
         val filtered =
             if (query.isBlank()) {
-                SupportedLanguages.all
+                SupportedTranslationLanguages.all
             } else {
-                SupportedLanguages.all.filter {
+                SupportedTranslationLanguages.all.filter {
                     it.displayName.contains(query, ignoreCase = true) ||
                         it.code.contains(query, ignoreCase = true)
                 }
