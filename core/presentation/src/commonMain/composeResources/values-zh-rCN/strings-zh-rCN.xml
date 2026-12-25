@@ -1720,8 +1720,9 @@
     <string name="profile_about_feedback_title">关于与反馈</string>
     <string name="profile_about_feedback_subtitle">版本新特性、开源许可证与反馈</string>
     <string name="repo_pages_tab_issues">议题</string>
-    <string name="repo_pages_tab_issues_count">议题 (%1$d)</string>
+    <string name="repo_pages_tab_issues_count">议题 (%1$s)</string>
     <string name="repo_pages_tab_pulls">PR</string>
+    <string name="repo_pages_tab_pulls_count">PR (%1$s)</string>
     <string name="repo_pages_tab_security">安全</string>
     <string name="repo_pages_state_open">开放</string>
     <string name="repo_pages_state_merged">已合并</string>

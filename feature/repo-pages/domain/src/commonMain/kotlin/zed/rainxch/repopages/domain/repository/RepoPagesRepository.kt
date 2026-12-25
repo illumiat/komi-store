@@ -10,6 +10,7 @@ import zed.rainxch.repopages.domain.model.IssueComment
 import zed.rainxch.repopages.domain.model.IssueState
 import zed.rainxch.repopages.domain.model.IssuesPage
 import zed.rainxch.repopages.domain.model.ReactionKind
+import zed.rainxch.repopages.domain.model.RepoCollaborationCounts
 import zed.rainxch.repopages.domain.model.RepoCompareResult
 import zed.rainxch.repopages.domain.model.RepoFileContent
 import zed.rainxch.repopages.domain.model.RepoIssueDetail
@@ -78,6 +79,13 @@ interface RepoPagesRepository {
         page: Int,
         sourceHost: String? = null,
     ): Result<List<RepoPullRequest>>
+
+    suspend fun getOpenCollaborationCounts(
+        owner: String,
+        repo: String,
+        knownOpenIssuesCount: Int? = null,
+        sourceHost: String? = null,
+    ): Result<RepoCollaborationCounts> = Result.failure(UnsupportedOperationException("Not implemented"))
 
     suspend fun listRefs(
         owner: String,
