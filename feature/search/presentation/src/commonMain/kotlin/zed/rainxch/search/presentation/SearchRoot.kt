@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import zed.rainxch.core.presentation.icons.automirrored.filled.OpenInNew
 import zed.rainxch.core.presentation.icons.automirrored.filled.Sort
@@ -439,20 +440,30 @@ fun SearchScreen(
                     state.recentSearches.isNotEmpty() &&
                     !state.isLoading
                 ) {
-                    SearchHistorySection(
-                        recentSearches = state.recentSearches,
-                        onHistoryItemClick = { query ->
-                            onAction(SearchAction.OnHistoryItemClick(query))
-                        },
-                        onRemoveItem = { query ->
-                            onAction(SearchAction.OnRemoveHistoryItem(query))
-                        },
-                        onClearAll = {
-                            onAction(SearchAction.OnClearAllHistory)
-                        },
-                    )
-                }
-
+                    KomiStageRail(
+                        maxWidth = EXPLORE_STAGE_MAX_WIDTH,
+                        horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        SearchHistorySection(
+                            recentSearches = state.recentSearches,
+                            onHistoryItemClick = { query ->
+                                onAction(SearchAction.OnHistoryItemClick(query))
+                            },
+                            onRemoveItem = { query ->
+                                onAction(SearchAction.OnRemoveHistoryItem(query))
+                            },
+                            onClearAll = {
+                                onAction(SearchAction.OnClearAllHistory)
+                            },
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(bottom = innerPadding.calculateBottomPadding() + 16.dp),
+                        )
+                    }
+                } else {
                 Box(Modifier.fillMaxSize()) {
                     if (state.isLoading && state.repositories.isEmpty()) {
                         Box(
@@ -660,6 +671,7 @@ fun SearchScreen(
                             }
                         }
                     }
+                }
                 }
             }
         }

@@ -5,16 +5,33 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
 import coil3.request.ImageRequest
 import zed.rainxch.core.domain.scheduling.BACKGROUND_RESIDENT_HEADER_VALUE
+import zed.rainxch.core.domain.scheduling.RequestResidency
+import zed.rainxch.core.domain.scheduling.RequestResidencyElement
 import zed.rainxch.core.domain.scheduling.SCENE_TICKET_HEADER
 import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.SceneTicket
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 val LocalSceneTicket = compositionLocalOf<SceneTicket?> { null }
+
+@Composable
+fun rememberSceneResidencyContext(): CoroutineContext {
+    val ticket = LocalSceneTicket.current
+    return remember(ticket) {
+        if (ticket != null) {
+            RequestResidencyElement(RequestResidency.SceneBound(ticket))
+        } else {
+            EmptyCoroutineContext
+        }
+    }
+}
 
 fun ImageRequest.Builder.applySceneTicket(ticket: SceneTicket?): ImageRequest.Builder =
     if (ticket != null) {

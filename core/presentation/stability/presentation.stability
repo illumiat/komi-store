@@ -457,6 +457,13 @@ internal fun zed.rainxch.core.presentation.components.bars.rememberScaffoldChrom
     - enabled: STABLE (primitive type)
 
 @Composable
+private fun zed.rainxch.core.presentation.components.bars.resolveActiveTabCardSlot(personality: zed.rainxch.core.presentation.personality.Personality): zed.rainxch.core.presentation.components.bars.KomiTabCardSlot?
+  skippable: false
+  restartable: false
+  params:
+    - personality: UNKNOWN (interface or non-final class; concrete implementation unknown)
+
+@Composable
 internal fun zed.rainxch.core.presentation.components.bars.tabCardContentInsets(slot: zed.rainxch.core.presentation.components.bars.KomiTabCardSlot?): androidx.compose.foundation.layout.WindowInsets
   skippable: false
   restartable: false
@@ -2401,6 +2408,12 @@ public fun zed.rainxch.core.presentation.locals.ProvideSceneTicket(sceneRegistry
 
 @Composable
 public fun zed.rainxch.core.presentation.locals.appLocale(): androidx.compose.ui.text.intl.Locale
+  skippable: false
+  restartable: false
+  params:
+
+@Composable
+public fun zed.rainxch.core.presentation.locals.rememberSceneResidencyContext(): kotlin.coroutines.CoroutineContext
   skippable: false
   restartable: false
   params:

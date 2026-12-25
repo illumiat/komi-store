@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import zed.rainxch.core.presentation.components.ObserveLazyLoadMore
@@ -46,6 +47,7 @@ import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
+import zed.rainxch.core.presentation.locals.rememberSceneResidencyContext
 import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issues_empty_closed
@@ -102,6 +104,7 @@ fun RepoIssuesAndPullsPane(
     repository: RepoPagesRepository = koinInject(),
 ) {
     val scope = rememberCoroutineScope()
+    val residencyContext = rememberSceneResidencyContext()
     val motion = LocalPersonality.current.motion
     val isResizing = LocalIsContinuousResizing.current
 
@@ -132,53 +135,53 @@ fun RepoIssuesAndPullsPane(
     var isCreatingIssue by remember { mutableStateOf(false) }
     var reloadNonce by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(owner, repo, sourceHost, subTab, filter, reloadNonce) {
+    LaunchedEffect(owner, repo, sourceHost, subTab, filter, reloadNonce, residencyContext) {
         when (subTab) {
             CollabSubTab.ISSUES -> {
                 issuesLoading = true
                 issuesError = null
-                repository
-                    .getIssues(owner, repo, filter, page = 1, sourceHost = sourceHost)
-                    .onSuccess { page ->
-                        issues = page.issues
-                        issuesPage = 1
-                        issuesEndReached = !page.hasMore
-                        issuesLoading = false
-                    }.onFailure { err ->
-                        issuesError = err.message ?: "Error"
-                        issuesLoading = false
-                    }
+                withContext(residencyContext) {
+                    repository.getIssues(owner, repo, filter, page = 1, sourceHost = sourceHost)
+                }.onSuccess { page ->
+                    issues = page.issues
+                    issuesPage = 1
+                    issuesEndReached = !page.hasMore
+                    issuesLoading = false
+                }.onFailure { err ->
+                    issuesError = err.message ?: "Error"
+                    issuesLoading = false
+                }
             }
 
             CollabSubTab.PULLS -> {
                 pullsLoading = true
                 pullsError = null
-                repository
-                    .getPullRequests(owner, repo, filter, page = 1, sourceHost = sourceHost)
-                    .onSuccess { list ->
-                        pulls = list
-                        pullsPage = 1
-                        pullsEndReached = list.size < PULLS_PER_PAGE
-                        pullsLoading = false
-                    }.onFailure { err ->
-                        pullsError = err.message ?: "Error"
-                        pullsLoading = false
-                    }
+                withContext(residencyContext) {
+                    repository.getPullRequests(owner, repo, filter, page = 1, sourceHost = sourceHost)
+                }.onSuccess { list ->
+                    pulls = list
+                    pullsPage = 1
+                    pullsEndReached = list.size < PULLS_PER_PAGE
+                    pullsLoading = false
+                }.onFailure { err ->
+                    pullsError = err.message ?: "Error"
+                    pullsLoading = false
+                }
             }
 
             CollabSubTab.SECURITY -> {
                 if (security != null && reloadNonce == 0) return@LaunchedEffect
                 securityLoading = true
                 securityError = null
-                repository
-                    .getSecurityOverview(owner, repo, sourceHost = sourceHost)
-                    .onSuccess { overview ->
-                        security = overview
-                        securityLoading = false
-                    }.onFailure { err ->
-                        securityError = err.message ?: "Error"
-                        securityLoading = false
-                    }
+                withContext(residencyContext) {
+                    repository.getSecurityOverview(owner, repo, sourceHost = sourceHost)
+                }.onSuccess { overview ->
+                    security = overview
+                    securityLoading = false
+                }.onFailure { err ->
+                    securityError = err.message ?: "Error"
+                    securityLoading = false
+                }
             }
         }
     }
@@ -188,13 +191,17 @@ fun RepoIssuesAndPullsPane(
         if (issuesIdle && !issuesEndReached && issuesError == null) {
             issuesLoadingMore = true
             val nextPage = issuesPage + 1
-            scope.launch {
+            val requestNonce = reloadNonce
+            val requestFilter = filter
+            scope.launch(residencyContext) {
                 repository
-                    .getIssues(owner, repo, filter, page = nextPage, sourceHost = sourceHost)
+                    .getIssues(owner, repo, requestFilter, page = nextPage, sourceHost = sourceHost)
                     .onSuccess { page ->
-                        issues = (issues + page.issues).distinctBy { it.issueId }
-                        issuesPage = nextPage
-                        issuesEndReached = !page.hasMore
+                        if (reloadNonce == requestNonce && filter == requestFilter) {
+                            issues = (issues + page.issues).distinctBy { it.issueId }
+                            issuesPage = nextPage
+                            issuesEndReached = !page.hasMore
+                        }
                         issuesLoadingMore = false
                     }.onFailure {
                         issuesLoadingMore = false
@@ -208,13 +215,17 @@ fun RepoIssuesAndPullsPane(
         if (pullsIdle && !pullsEndReached && pullsError == null) {
             pullsLoadingMore = true
             val nextPage = pullsPage + 1
-            scope.launch {
+            val requestNonce = reloadNonce
+            val requestFilter = filter
+            scope.launch(residencyContext) {
                 repository
-                    .getPullRequests(owner, repo, filter, page = nextPage, sourceHost = sourceHost)
+                    .getPullRequests(owner, repo, requestFilter, page = nextPage, sourceHost = sourceHost)
                     .onSuccess { list ->
-                        pulls = (pulls + list).distinctBy { it.number }
-                        pullsPage = nextPage
-                        pullsEndReached = list.size < PULLS_PER_PAGE
+                        if (reloadNonce == requestNonce && filter == requestFilter) {
+                            pulls = (pulls + list).distinctBy { it.number }
+                            pullsPage = nextPage
+                            pullsEndReached = list.size < PULLS_PER_PAGE
+                        }
                         pullsLoadingMore = false
                     }.onFailure {
                         pullsLoadingMore = false
@@ -301,7 +312,7 @@ fun RepoIssuesAndPullsPane(
             onSubmit = {
                 if (newIssueTitle.isBlank() || isCreatingIssue) return@NewIssueComposerSheet
                 isCreatingIssue = true
-                scope.launch {
+                scope.launch(residencyContext) {
                     repository
                         .createIssue(owner, repo, newIssueTitle.trim(), newIssueBody.trim(), sourceHost = sourceHost)
                         .onSuccess { createdNumber ->
@@ -337,7 +348,7 @@ private fun CollabHeaderBar(
             stringResource(Res.string.repo_pages_tab_issues)
         }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -429,7 +440,7 @@ private fun CollabIssuesPane(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 itemsIndexed(issues, key = { _, item -> item.issueId }) { index, issue ->
@@ -501,7 +512,7 @@ private fun CollabPullsPane(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 itemsIndexed(pulls, key = { _, item -> item.number }) { index, pull ->
@@ -549,7 +560,7 @@ private fun CollabSecurityPane(
         overview != null -> {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = bottomPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 item(key = "advisories_header") {

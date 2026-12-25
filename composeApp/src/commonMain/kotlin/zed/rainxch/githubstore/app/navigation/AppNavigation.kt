@@ -72,6 +72,7 @@ import zed.rainxch.core.presentation.locals.LocalSharedTransitionScope
 import zed.rainxch.core.presentation.locals.ProvideSceneTicket
 import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.core.presentation.personality.ClassicPersonality
+import zed.rainxch.core.presentation.personality.MangaPersonality
 import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 import zed.rainxch.details.presentation.DetailsRoot
 import zed.rainxch.details.presentation.DetailsViewModel
@@ -213,16 +214,16 @@ fun AppNavigation(
             settingsSelected = currentScreen is GithubStoreGraph.TweaksScreen,
         ) { isWideShell ->
             val chromePlacement = LocalChromePlacement.current
-            val isCompactBottomClassic =
-                LocalPersonality.current is ClassicPersonality &&
-                    !isWideShell &&
-                    chromePlacement == ChromePlacement.BOTTOM
-            val tabCard = tabCardState.takeIf { isCompactBottomClassic }
+            val personality = LocalPersonality.current
+            val isCompactClassic = personality is ClassicPersonality && !isWideShell
+            val isCompactBottomClassic = isCompactClassic && chromePlacement == ChromePlacement.BOTTOM
+            val navHostTabCard = tabCardState.takeIf { isCompactClassic }
+            val bottomBarTabCard = tabCardState.takeIf { isCompactBottomClassic }
             val isPrimaryTab =
                 currentScreen != null &&
                     BottomNavigationUtils.allowedScreens().any { it.screen::class == currentScreen::class }
             val showBottomBar = !isWideShell && isPrimaryTab
-            val bottomInset = if (showBottomBar && tabCard == null) bottomBarHeight else 0.dp
+            val bottomInset = if (personality is MangaPersonality && showBottomBar) bottomBarHeight else 0.dp
 
             Box(modifier = Modifier.fillMaxSize()) {
                 SharedTransitionLayout(
@@ -234,7 +235,7 @@ fun AppNavigation(
                 ) {
                     AppNavHost(
                         navController = navController,
-                        tabCard = tabCard,
+                        tabCard = navHostTabCard,
                         exploreTab = exploreTab,
                         onSelectExploreTab = { exploreTab = it },
                         whatsNewViewModel = whatsNewViewModel,
@@ -265,7 +266,7 @@ fun AppNavigation(
                         onSearch = { navigateFromShell(GithubStoreGraph.SearchScreen()) },
                         hasUnreadAnnouncements = announcementsUnreadCount > 0,
                         unreadInboxCount = unreadInboxCount,
-                        tabCard = tabCard,
+                        tabCard = bottomBarTabCard,
                     )
                 }
             }

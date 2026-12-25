@@ -40,10 +40,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
+import zed.rainxch.core.presentation.components.adaptive.rememberIsWideShell
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.locals.LocalChromePlacement
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.appLocale
 import zed.rainxch.core.presentation.personality.ClassicPersonality
@@ -75,13 +78,13 @@ fun KomiTopBar(
     insets: Boolean = true,
 ) {
     val personality = LocalPersonality.current
-    val tabCard = LocalTabCardSlot.current?.takeIf { personality is ClassicPersonality }
+    val tabCard = resolveActiveTabCardSlot(personality)
     if (tabCard != null) {
         HandToTabCard(slot = tabCard, search = search, actions = actions)
         return
     }
 
-    val chrome = LocalScaffoldChrome.current?.takeIf { personality is ClassicPersonality && search == null }
+    val chrome = LocalScaffoldChrome.current?.takeIf { personality is ClassicPersonality }
     if (chrome != null) {
         HandToScaffold(chrome = chrome, onBack = onBack, actions = actions)
     }
@@ -142,6 +145,15 @@ fun KomiTopBar(
             )
         }
     }
+}
+
+@Composable
+private fun resolveActiveTabCardSlot(personality: zed.rainxch.core.presentation.personality.Personality): KomiTabCardSlot? {
+    val isCompactBottomClassic =
+        personality is ClassicPersonality &&
+            !rememberIsWideShell() &&
+            LocalChromePlacement.current == ChromePlacement.BOTTOM
+    return LocalTabCardSlot.current?.takeIf { isCompactBottomClassic }
 }
 
 @Composable

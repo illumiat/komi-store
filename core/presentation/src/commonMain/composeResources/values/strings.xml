@@ -1813,4 +1813,14 @@
     <string name="repo_pages_composer_edit">Edit</string>
     <string name="details_open_issues_fallback">View issues &amp; pull requests</string>
     <string name="details_browse_code_fallback">Browse source code in browser</string>
+    <string name="details_menu_translate_page">Translate page</string>
+    <string name="details_menu_show_original">Show original</string>
+    <string name="details_menu_update_policy">Update &amp; asset policy</string>
+    <string name="details_menu_inspect_apk">Inspect installed APK</string>
+    <string name="details_install_rail_title">Packages &amp; versions</string>
+    <string name="details_collapse_install_rail">Collapse install pane</string>
+    <string name="details_tab_overview">Overview</string>
+    <string name="details_tab_whats_new">Releases</string>
+    <string name="details_tab_issues_and_pulls">Issues &amp; PRs</string>
+    <string name="details_tab_code">Code</string>
 </resources>

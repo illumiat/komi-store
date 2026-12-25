@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import zed.rainxch.core.presentation.code.KomiCodeHighlighter
 import zed.rainxch.core.presentation.components.buttons.KomiButton
@@ -56,6 +57,7 @@ import zed.rainxch.core.presentation.icons.filled.Folder
 import zed.rainxch.core.presentation.icons.outlined.Description
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalStatusColors
+import zed.rainxch.core.presentation.locals.rememberSceneResidencyContext
 import zed.rainxch.repopages.domain.model.PermissionDelta
 import zed.rainxch.repopages.domain.model.RepoCompareResult
 import zed.rainxch.repopages.domain.model.RepoFileContent
@@ -87,6 +89,7 @@ fun RepoCodePane(
     repository: RepoPagesRepository = koinInject(),
 ) {
     val scope = rememberCoroutineScope()
+    val residencyContext = rememberSceneResidencyContext()
     val initialMode =
         if (!initialCompareBase.isNullOrBlank() && !initialCompareHead.isNullOrBlank()) {
             CodeWorkspaceMode.COMPARE
@@ -109,43 +112,45 @@ fun RepoCodePane(
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(owner, repo, sourceHost) {
-        repository.listRefs(owner, repo, sourceHost).onSuccess { list ->
+    LaunchedEffect(owner, repo, sourceHost, residencyContext) {
+        withContext(residencyContext) {
+            repository.listRefs(owner, repo, sourceHost)
+        }.onSuccess { list ->
             refs = list
             if (compareBase.isBlank()) compareBase = installedVersionTag ?: list.firstOrNull()?.name.orEmpty()
             if (compareHead.isBlank()) compareHead = defaultBranch.ifBlank { list.firstOrNull()?.name.orEmpty() }
         }
     }
 
-    LaunchedEffect(owner, repo, sourceHost, selectedRef, currentPath, mode) {
+    LaunchedEffect(owner, repo, sourceHost, selectedRef, currentPath, mode, residencyContext) {
         if (mode != CodeWorkspaceMode.TREE) return@LaunchedEffect
         isLoading = true
         errorMsg = null
         openedFile = null
-        repository
-            .getDirectoryEntries(owner, repo, path = currentPath, ref = selectedRef, sourceHost = sourceHost)
-            .onSuccess { list ->
-                entries = list.sortedWith(compareBy({ it.type != RepoTreeEntryType.DIR }, { it.name.lowercase() }))
-                isLoading = false
-            }.onFailure { err ->
-                errorMsg = err.message ?: "无法加载目录"
-                isLoading = false
-            }
+        withContext(residencyContext) {
+            repository.getDirectoryEntries(owner, repo, path = currentPath, ref = selectedRef, sourceHost = sourceHost)
+        }.onSuccess { list ->
+            entries = list.sortedWith(compareBy({ it.type != RepoTreeEntryType.DIR }, { it.name.lowercase() }))
+            isLoading = false
+        }.onFailure { err ->
+            errorMsg = err.message ?: "无法加载目录"
+            isLoading = false
+        }
     }
 
-    LaunchedEffect(owner, repo, sourceHost, compareBase, compareHead, mode) {
+    LaunchedEffect(owner, repo, sourceHost, compareBase, compareHead, mode, residencyContext) {
         if (mode != CodeWorkspaceMode.COMPARE || compareBase.isBlank() || compareHead.isBlank()) return@LaunchedEffect
         isLoading = true
         errorMsg = null
-        repository
-            .compareRefs(owner, repo, baseRef = compareBase, headRef = compareHead, sourceHost = sourceHost)
-            .onSuccess { result ->
-                compareResult = result
-                isLoading = false
-            }.onFailure { err ->
-                errorMsg = err.message ?: "对比失败"
-                isLoading = false
-            }
+        withContext(residencyContext) {
+            repository.compareRefs(owner, repo, baseRef = compareBase, headRef = compareHead, sourceHost = sourceHost)
+        }.onSuccess { result ->
+            compareResult = result
+            isLoading = false
+        }.onFailure { err ->
+            errorMsg = err.message ?: "对比失败"
+            isLoading = false
+        }
     }
 
     KomiStageRail(maxWidth = CODE_STAGE_MAX_WIDTH, modifier = modifier) {
@@ -185,7 +190,7 @@ fun RepoCodePane(
                             isLoading = isLoading,
                             onOpenDir = { currentPath = it },
                             onOpenFile = { entry ->
-                                scope.launch {
+                                scope.launch(residencyContext) {
                                     isLoading = true
                                     errorMsg = null
                                     repository

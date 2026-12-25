@@ -1713,4 +1713,14 @@
     <string name="repo_pages_composer_edit">编辑</string>
     <string name="details_open_issues_fallback">查看议题与 Pull Requests</string>
     <string name="details_browse_code_fallback">在浏览器浏览仓库源码</string>
+    <string name="details_menu_translate_page">翻译此页</string>
+    <string name="details_menu_show_original">显示原文</string>
+    <string name="details_menu_update_policy">更新与选包设置</string>
+    <string name="details_menu_inspect_apk">检视已装 APK 签名与权限</string>
+    <string name="details_install_rail_title">安装包与版本</string>
+    <string name="details_collapse_install_rail">收起安装包列</string>
+    <string name="details_tab_overview">概览</string>
+    <string name="details_tab_whats_new">更新日志</string>
+    <string name="details_tab_issues_and_pulls">议题&amp;PR</string>
+    <string name="details_tab_code">代码</string>
 </resources>
