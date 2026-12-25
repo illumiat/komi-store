@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.persistentListOf
@@ -116,6 +117,110 @@ fun HomeRoot(
     }
 }
 
+// Scaffold-free charts pane hosted inside ExploreHubRoot so scroll state survives segment switches.
+@Suppress("LongParameterList")
+@Composable
+fun ChartsPaneContent(
+    state: HomeState,
+    listState: LazyStaggeredGridState,
+    bottomInset: Dp,
+    onNavigateToAuthentication: (() -> Unit)?,
+    onOpenRoutingSettings: (() -> Unit)?,
+    onAction: (HomeAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val uriHandler = LocalUriHandler.current
+    val chips = ChartTab.entries.map { DiscoveryChip(id = it.name, label = it.label()) }.toImmutableList()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        state.accessNotice?.let { notice ->
+            KomiStageRail(maxWidth = EXPLORE_STAGE_MAX_WIDTH, horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD) {
+                GatewayAccessNoticeBanner(
+                    notice = notice.toUi(),
+                    onSignInClick = onNavigateToAuthentication,
+                    onRetryClick = { onAction(HomeAction.OnRetry) },
+                    onOpenRoutingSettingsClick = onOpenRoutingSettings,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
+        DiscoveryFeed(
+            chips = chips,
+            selectedChip = state.selectedChart.name,
+            status =
+                DiscoveryFeedStatus(
+                    isLoading = state.isLoading,
+                    isRefreshing = state.isRefreshing,
+                    isLoadingMore = state.isLoadingMore,
+                    hasMore = state.hasMore,
+                    isEmpty = state.repos.isEmpty(),
+                    errorMessage = state.errorMessage,
+                ),
+            listState = listState,
+            gridLayout = state.isGridLayout,
+            bottomInset = bottomInset,
+            onSelectChip = { id -> onAction(HomeAction.OnChartSelected(ChartTab.valueOf(id))) },
+            onRefresh = { onAction(HomeAction.OnRefresh) },
+            onRetry = { onAction(HomeAction.OnRetry) },
+            onLoadMore = { onAction(HomeAction.OnLoadMore) },
+            modifier = Modifier.weight(1f),
+        ) {
+            itemsIndexed(
+                items = state.repos,
+                key = { _, card -> "chart_${card.id}" },
+            ) { index, card ->
+                DiscoveryRepoCard(
+                    discoveryRepositoryUi = card.toDiscoveryUi(),
+                    onClick = { onAction(HomeAction.OnRepoClick(card.rawRepository)) },
+                    onShareClick = { onAction(HomeAction.OnShareClick(card.rawRepository)) },
+                    onLongPress = { onAction(HomeAction.OnRepoLongClick(card.id)) },
+                    rank = if (state.selectedChart == ChartTab.Popular) index + 1 else 1,
+                    feed = state.selectedChart.toFeed(),
+                    compact = state.isGridLayout,
+                    modifier = Modifier.fillMaxWidth().animateItem(),
+                )
+            }
+        }
+    }
+
+    if (state.isPlatformPopupVisible) {
+        DiscoveryPlatformPicker(
+            selected = state.selectedPlatform,
+            onSelect = { onAction(HomeAction.OnPlatformSelected(it)) },
+            onDismiss = { onAction(HomeAction.OnPlatformPopupDismiss) },
+        )
+    }
+
+    state.actionSheetCard?.let { card ->
+        RepositoryActionsSheet(
+            repository = card.rawRepository,
+            isSeen = card.isSeen,
+            onDismiss = { onAction(HomeAction.OnActionSheetDismiss) },
+            onShare = {
+                onAction(HomeAction.OnActionSheetDismiss)
+                onAction(HomeAction.OnShareClick(card.rawRepository))
+            },
+            onOpenOnGithub = {
+                onAction(HomeAction.OnActionSheetDismiss)
+                uriHandler.openUri(card.rawRepository.htmlUrl)
+            },
+            onToggleSeen = {
+                onAction(HomeAction.OnActionSheetDismiss)
+                if (card.isSeen) {
+                    onAction(HomeAction.OnMarkAsUnseen(card.id))
+                } else {
+                    onAction(HomeAction.OnMarkAsSeen(card.rawRepository))
+                }
+            },
+            onHide = {
+                onAction(HomeAction.OnActionSheetDismiss)
+                onAction(HomeAction.OnHideRepository(card.rawRepository))
+            },
+        )
+    }
+}
+
+@Suppress("LongParameterList")
 @Composable
 private fun HomeScreen(
     state: HomeState,
@@ -126,14 +231,12 @@ private fun HomeScreen(
     onOpenRoutingSettings: (() -> Unit)?,
     onAction: (HomeAction) -> Unit,
 ) {
-    val uriHandler = LocalUriHandler.current
-    val chips = ChartTab.entries.map { DiscoveryChip(id = it.name, label = it.label()) }.toImmutableList()
     val isWideShell = rememberIsWideShell()
     val segments =
         persistentListOf(
             KomiSegmentedItem(value = HOME_SEG_DISCOVER, title = "发现"),
-            KomiSegmentedItem(value = HOME_SEG_CHARTS, title = "排行榜"),
-            KomiSegmentedItem(value = HOME_SEG_FOLLOWING, title = "关注动态"),
+            KomiSegmentedItem(value = HOME_SEG_CHARTS, title = "排行"),
+            KomiSegmentedItem(value = HOME_SEG_FOLLOWING, title = "关注"),
         )
 
     KomiScaffold(
@@ -169,92 +272,15 @@ private fun HomeScreen(
         },
         toastState = toastState,
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
-            state.accessNotice?.let { notice ->
-                KomiStageRail(maxWidth = EXPLORE_STAGE_MAX_WIDTH, horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD) {
-                    GatewayAccessNoticeBanner(
-                        notice = notice.toUi(),
-                        onSignInClick = onNavigateToAuthentication,
-                        onRetryClick = { onAction(HomeAction.OnRetry) },
-                        onOpenRoutingSettingsClick = onOpenRoutingSettings,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
-            }
-            DiscoveryFeed(
-                chips = chips,
-                selectedChip = state.selectedChart.name,
-                status =
-                    DiscoveryFeedStatus(
-                        isLoading = state.isLoading,
-                        isRefreshing = state.isRefreshing,
-                        isLoadingMore = state.isLoadingMore,
-                        hasMore = state.hasMore,
-                        isEmpty = state.repos.isEmpty(),
-                        errorMessage = state.errorMessage,
-                    ),
-                listState = listState,
-                gridLayout = state.isGridLayout,
-                bottomInset = innerPadding.calculateBottomPadding(),
-                onSelectChip = { id -> onAction(HomeAction.OnChartSelected(ChartTab.valueOf(id))) },
-                onRefresh = { onAction(HomeAction.OnRefresh) },
-                onRetry = { onAction(HomeAction.OnRetry) },
-                onLoadMore = { onAction(HomeAction.OnLoadMore) },
-                modifier = Modifier.weight(1f),
-            ) {
-                itemsIndexed(
-                    items = state.repos,
-                    key = { _, card -> "chart_${card.id}" },
-                ) { index, card ->
-                    DiscoveryRepoCard(
-                        discoveryRepositoryUi = card.toDiscoveryUi(),
-                        onClick = { onAction(HomeAction.OnRepoClick(card.rawRepository)) },
-                        onShareClick = { onAction(HomeAction.OnShareClick(card.rawRepository)) },
-                        onLongPress = { onAction(HomeAction.OnRepoLongClick(card.id)) },
-                        rank = if (state.selectedChart == ChartTab.Popular) index + 1 else 1,
-                        feed = state.selectedChart.toFeed(),
-                        compact = state.isGridLayout,
-                        modifier = Modifier.fillMaxWidth().animateItem(),
-                    )
-                }
-            }
-        }
-
-        if (state.isPlatformPopupVisible) {
-            DiscoveryPlatformPicker(
-                selected = state.selectedPlatform,
-                onSelect = { onAction(HomeAction.OnPlatformSelected(it)) },
-                onDismiss = { onAction(HomeAction.OnPlatformPopupDismiss) },
-            )
-        }
-
-        state.actionSheetCard?.let { card ->
-            RepositoryActionsSheet(
-                repository = card.rawRepository,
-                isSeen = card.isSeen,
-                onDismiss = { onAction(HomeAction.OnActionSheetDismiss) },
-                onShare = {
-                    onAction(HomeAction.OnActionSheetDismiss)
-                    onAction(HomeAction.OnShareClick(card.rawRepository))
-                },
-                onOpenOnGithub = {
-                    onAction(HomeAction.OnActionSheetDismiss)
-                    uriHandler.openUri(card.rawRepository.htmlUrl)
-                },
-                onToggleSeen = {
-                    onAction(HomeAction.OnActionSheetDismiss)
-                    if (card.isSeen) {
-                        onAction(HomeAction.OnMarkAsUnseen(card.id))
-                    } else {
-                        onAction(HomeAction.OnMarkAsSeen(card.rawRepository))
-                    }
-                },
-                onHide = {
-                    onAction(HomeAction.OnActionSheetDismiss)
-                    onAction(HomeAction.OnHideRepository(card.rawRepository))
-                },
-            )
-        }
+        ChartsPaneContent(
+            state = state,
+            listState = listState,
+            bottomInset = innerPadding.calculateBottomPadding(),
+            onNavigateToAuthentication = onNavigateToAuthentication,
+            onOpenRoutingSettings = onOpenRoutingSettings,
+            onAction = onAction,
+            modifier = Modifier.padding(innerPadding.withoutBottom()),
+        )
     }
 }
 

@@ -42,6 +42,7 @@ fun NavGraphBuilder.profileGraph(
     unreadInboxCount: Int,
     tabCard: KomiTabCardState?,
     sharedTransitionScope: SharedTransitionScope,
+    onNavigateToTweaks: () -> Unit,
 ) {
     navigation<GithubStoreGraph.ProfileGraph>(
         startDestination = GithubStoreGraph.ProfileGraph.ProfileScreen,
@@ -62,12 +63,14 @@ fun NavGraphBuilder.profileGraph(
                     whatsNewEntries = historyEntries.toImmutableList(),
                     hasUnreadAnnouncements = unreadCount > 0,
                     unreadInboxCount = unreadInboxCount,
+                    onNavigateToTweaks = onNavigateToTweaks,
                 )
             }
         }
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ProfileRouteContent(
     navController: NavHostController,
@@ -76,6 +79,7 @@ private fun ProfileRouteContent(
     whatsNewEntries: ImmutableList<WhatsNewEntry>,
     hasUnreadAnnouncements: Boolean,
     unreadInboxCount: Int,
+    onNavigateToTweaks: () -> Unit,
 ) {
     ProfileRoot(
         onNavigateToAuthentication = { navController.navigate(GithubStoreGraph.AuthenticationScreen) },
@@ -85,14 +89,14 @@ private fun ProfileRouteContent(
         onNavigateToDevProfile = { username -> navController.navigate(GithubStoreGraph.DeveloperProfileScreen(username)) },
         onNavigateToWhatsNew = { navController.navigate(GithubStoreGraph.WhatsNewHistoryScreen) },
         onNavigateToAnnouncements = { navController.navigate(GithubStoreGraph.AnnouncementsScreen) },
-        onNavigateToTweaks = { navController.navigate(GithubStoreGraph.TweaksScreen) },
+        onNavigateToTweaks = onNavigateToTweaks,
         onNavigateToAbout = { navController.navigate(GithubStoreGraph.AboutScreen) },
         onNavigateToHostTokens = { navController.navigate(GithubStoreGraph.HostTokensScreen) },
         onNavigateToInbox = { navController.navigate(GithubStoreGraph.InboxScreen) },
         onNavigateToLicenses = { navController.navigate(GithubStoreGraph.LicensesScreen) },
         onNavigateToFeedback = {
             TweaksDeepLinkBus.requestOpenFeedback()
-            navController.navigate(GithubStoreGraph.TweaksScreen)
+            onNavigateToTweaks()
         },
         onNavigateToRepository = { owner, repo, sourceHost ->
             navController.navigate(GithubStoreGraph.DetailsScreen(owner = owner, repo = repo, sourceHost = sourceHost))
@@ -194,7 +198,14 @@ internal fun navigateResolvedTarget(
         }
 
         is KomiResolvedTarget.Release -> {
-            navController.navigate(GithubStoreGraph.DetailsScreen(owner = target.owner, repo = target.repo, sourceHost = target.sourceHost))
+            navController.navigate(
+                GithubStoreGraph.DetailsScreen(
+                    owner = target.owner,
+                    repo = target.repo,
+                    sourceHost = target.sourceHost,
+                    initialTab = "WHATS_NEW",
+                ),
+            )
         }
 
         is KomiResolvedTarget.Issue -> {

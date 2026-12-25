@@ -10,9 +10,9 @@ fun NavBackStackEntry?.bottomNavIndex(): Int? {
     val destination = this?.destination ?: return null
     return when {
         destination.hasRoute<GithubStoreGraph.ExploreScreen>() -> 0
-        destination.hasRoute<GithubStoreGraph.ChartsScreen>() -> 1
-        destination.hasRoute<GithubStoreGraph.AppsScreen>() -> 2
-        destination.hierarchy.any { it.hasRoute<GithubStoreGraph.ProfileGraph.ProfileScreen>() } -> 3
+        destination.hasRoute<GithubStoreGraph.ChartsScreen>() -> 0
+        destination.hasRoute<GithubStoreGraph.AppsScreen>() -> 1
+        destination.hierarchy.any { it.hasRoute<GithubStoreGraph.ProfileGraph.ProfileScreen>() } -> 2
         else -> null
     }
 }

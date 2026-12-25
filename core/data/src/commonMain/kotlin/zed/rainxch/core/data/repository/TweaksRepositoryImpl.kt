@@ -31,6 +31,7 @@ import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
@@ -502,6 +503,10 @@ class TweaksRepositoryImpl(
     override fun getAutoTranslateRepoCards(): Flow<Boolean> = extraPrefs.getAutoTranslateRepoCards()
 
     override suspend fun setAutoTranslateRepoCards(enabled: Boolean) = extraPrefs.setAutoTranslateRepoCards(enabled)
+
+    override fun getChromePlacement(): Flow<ChromePlacement> = extraPrefs.getChromePlacement()
+
+    override suspend fun setChromePlacement(placement: ChromePlacement) = extraPrefs.setChromePlacement(placement)
 
     override fun getAppsSortRule(): Flow<String?> = gatedGetFlow<String?>(K_APPS_SORT_RULE, null)
 

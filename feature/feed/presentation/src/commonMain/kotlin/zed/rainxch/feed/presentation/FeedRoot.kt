@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -29,8 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -100,6 +104,7 @@ fun FeedRoot(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toastState = rememberKomiToastState()
     val listState = rememberLazyStaggeredGridState()
+    val followingListState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     DisposableEffect(viewModel) {
@@ -107,22 +112,9 @@ fun FeedRoot(
         onDispose { viewModel.onSceneInvisible() }
     }
 
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            if (listState.isScrollInProgress) {
-                emptySet()
-            } else {
-                listState.layoutInfo.visibleItemsInfo
-                    .mapNotNull { info ->
-                        (info.key as? String)?.removePrefix(FEED_KEY_PREFIX)?.toLongOrNull()
-                    }.toSet()
-            }
-        }.distinctUntilChanged().collect { ids ->
-            if (ids.isNotEmpty()) {
-                viewModel.onAction(FeedAction.OnVisibleRepoIdsChanged(ids))
-            }
-        }
-    }
+    ObserveFeedVisibleIds(listState = listState, onVisibleIds = { ids ->
+        viewModel.onAction(FeedAction.OnVisibleRepoIdsChanged(ids))
+    })
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
@@ -136,6 +128,7 @@ fun FeedRoot(
             state = state,
             toastState = toastState,
             listState = listState,
+            followingListState = followingListState,
             onNavigateToCharts = onNavigateToCharts,
             onNavigateToAuthentication = onNavigateToAuthentication,
             onOpenRoutingSettings = onOpenRoutingSettings,
@@ -152,23 +145,157 @@ fun FeedRoot(
 }
 
 @Composable
+fun ObserveFeedVisibleIds(
+    listState: LazyStaggeredGridState,
+    onVisibleIds: (Set<Long>) -> Unit,
+) {
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            if (listState.isScrollInProgress) {
+                emptySet()
+            } else {
+                listState.layoutInfo.visibleItemsInfo
+                    .mapNotNull { info ->
+                        (info.key as? String)?.removePrefix(FEED_KEY_PREFIX)?.toLongOrNull()
+                    }.toSet()
+            }
+        }.distinctUntilChanged().collect { ids ->
+            if (ids.isNotEmpty()) {
+                onVisibleIds(ids)
+            }
+        }
+    }
+}
+
+// Scaffold-free feed pane hosted inside ExploreHubRoot so switching between Discover, Charts,
+// and Following preserves each tab's independent scroll state without tearing down KomiScaffold.
+@Suppress("LongParameterList")
+@Composable
+fun FeedPaneContent(
+    state: FeedState,
+    mode: FeedMode,
+    listState: LazyStaggeredGridState,
+    followingListState: LazyListState,
+    bottomInset: Dp,
+    onNavigateToAuthentication: (() -> Unit)?,
+    onOpenRoutingSettings: (() -> Unit)?,
+    onAction: (FeedAction) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val chips = state.categories.map { DiscoveryChip(id = it.name, label = it.toLabel()) }.toImmutableList()
+
+    Column(modifier = modifier.fillMaxSize()) {
+        state.accessNotice?.let { notice ->
+            KomiStageRail(maxWidth = EXPLORE_STAGE_MAX_WIDTH, horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD) {
+                GatewayAccessNoticeBanner(
+                    notice = notice.toUi(),
+                    onSignInClick = onNavigateToAuthentication,
+                    onRetryClick = { onAction(FeedAction.OnRetry) },
+                    onOpenRoutingSettingsClick = onOpenRoutingSettings,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
+
+        if (mode == FeedMode.FOLLOWING) {
+            ReleaseFeedList(
+                items = state.releaseFeedItems,
+                listState = followingListState,
+                isLoading = state.releaseFeedLoading,
+                requiresSignIn = state.releaseFeedRequiresSignIn,
+                errorMessage = state.releaseFeedError,
+                bottomInset = bottomInset,
+                onSignIn = onNavigateToAuthentication,
+                onRetry = { onAction(FeedAction.OnRetry) },
+                onOpenRepo = { item -> onAction(FeedAction.OnRepoClick(item.repository.toUi())) },
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            DiscoveryFeed(
+                chips = chips,
+                selectedChip = state.selectedCategory.name,
+                status =
+                    DiscoveryFeedStatus(
+                        isLoading = state.isLoading,
+                        isRefreshing = state.isRefreshing,
+                        isLoadingMore = state.isLoadingMore,
+                        hasMore = state.hasMore,
+                        isEmpty = state.repos.isEmpty(),
+                        errorMessage = state.errorMessage,
+                        isOffline = state.isOffline,
+                    ),
+                listState = listState,
+                gridLayout = state.isGridLayout,
+                bottomInset = bottomInset,
+                onSelectChip = { id -> onAction(FeedAction.OnCategorySelected(FeedCategory.valueOf(id))) },
+                onRefresh = { onAction(FeedAction.OnRefresh) },
+                onRetry = { onAction(FeedAction.OnRetry) },
+                onLoadMore = { onAction(FeedAction.OnLoadMore) },
+                modifier = Modifier.weight(1f),
+                empty = {
+                    FeedEmpty(
+                        category = state.selectedCategory,
+                        platform = state.selectedPlatform,
+                        onReset = { onAction(FeedAction.OnResetFilters) },
+                    )
+                },
+            ) {
+                items(
+                    state.repos,
+                    key = { card -> "$FEED_KEY_PREFIX${card.repository.id}" },
+                ) { card ->
+                    DiscoveryRepoCard(
+                        discoveryRepositoryUi = card,
+                        descriptionOverride = state.translatedDescriptions[card.repository.id],
+                        onClick = { onAction(FeedAction.OnRepoClick(card.repository)) },
+                        onShareClick = { onAction(FeedAction.OnShareClick(card.repository)) },
+                        onToggleFavourite = { onAction(FeedAction.OnToggleFavourite(card.repository)) },
+                        onToggleStar = { onAction(FeedAction.OnToggleStar(card.repository)) },
+                        onHideClick = { onAction(FeedAction.OnHideRepository(card.repository)) },
+                        onToggleSeen = {
+                            if (card.isSeen) {
+                                onAction(FeedAction.OnMarkAsUnseen(card.repository.id))
+                            } else {
+                                onAction(FeedAction.OnMarkAsSeen(card.repository))
+                            }
+                        },
+                        feed = if (state.isGridLayout) KomiRepoCardFeed.Plain else KomiRepoCardFeed.Release,
+                        compact = state.isGridLayout,
+                        modifier = Modifier.fillMaxWidth().animateItem(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (state.isPlatformPickerVisible) {
+        DiscoveryPlatformPicker(
+            selected = state.selectedPlatform,
+            onSelect = { onAction(FeedAction.OnPlatformSelected(it)) },
+            onDismiss = { onAction(FeedAction.OnPlatformPickerDismiss) },
+        )
+    }
+}
+
+@Suppress("LongParameterList")
+@Composable
 private fun FeedScreen(
     state: FeedState,
     toastState: KomiToastState,
     listState: LazyStaggeredGridState,
+    followingListState: LazyListState,
     onNavigateToCharts: (() -> Unit)?,
     onNavigateToAuthentication: (() -> Unit)?,
     onOpenRoutingSettings: (() -> Unit)?,
     onAction: (FeedAction) -> Unit,
 ) {
-    val chips = state.categories.map { DiscoveryChip(id = it.name, label = it.toLabel()) }.toImmutableList()
     val isWideShell = rememberIsWideShell()
     val selectedSegment = if (state.mode == FeedMode.FOLLOWING) EXPLORE_SEG_FOLLOWING else EXPLORE_SEG_DISCOVER
     val segments =
         persistentListOf(
             KomiSegmentedItem(value = EXPLORE_SEG_DISCOVER, title = "发现"),
-            KomiSegmentedItem(value = EXPLORE_SEG_CHARTS, title = "排行榜"),
-            KomiSegmentedItem(value = EXPLORE_SEG_FOLLOWING, title = "关注动态"),
+            KomiSegmentedItem(value = EXPLORE_SEG_CHARTS, title = "排行"),
+            KomiSegmentedItem(value = EXPLORE_SEG_FOLLOWING, title = "关注"),
         )
 
     KomiScaffold(
@@ -209,106 +336,29 @@ private fun FeedScreen(
         },
         toastState = toastState,
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
-            state.accessNotice?.let { notice ->
-                KomiStageRail(maxWidth = EXPLORE_STAGE_MAX_WIDTH, horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD) {
-                    GatewayAccessNoticeBanner(
-                        notice = notice.toUi(),
-                        onSignInClick = onNavigateToAuthentication,
-                        onRetryClick = { onAction(FeedAction.OnRetry) },
-                        onOpenRoutingSettingsClick = onOpenRoutingSettings,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                }
-            }
-
-            if (state.mode == FeedMode.FOLLOWING) {
-                ReleaseFeedList(
-                    items = state.releaseFeedItems,
-                    isLoading = state.releaseFeedLoading,
-                    requiresSignIn = state.releaseFeedRequiresSignIn,
-                    errorMessage = state.releaseFeedError,
-                    bottomInset = innerPadding.calculateBottomPadding(),
-                    onSignIn = onNavigateToAuthentication,
-                    onRetry = { onAction(FeedAction.OnRetry) },
-                    onOpenRepo = { item -> onAction(FeedAction.OnRepoClick(item.repository.toUi())) },
-                    modifier = Modifier.weight(1f),
-                )
-            } else {
-                DiscoveryFeed(
-                    chips = chips,
-                    selectedChip = state.selectedCategory.name,
-                    status =
-                        DiscoveryFeedStatus(
-                            isLoading = state.isLoading,
-                            isRefreshing = state.isRefreshing,
-                            isLoadingMore = state.isLoadingMore,
-                            hasMore = state.hasMore,
-                            isEmpty = state.repos.isEmpty(),
-                            errorMessage = state.errorMessage,
-                            isOffline = state.isOffline,
-                        ),
-                    listState = listState,
-                    gridLayout = state.isGridLayout,
-                    bottomInset = innerPadding.calculateBottomPadding(),
-                    onSelectChip = { id -> onAction(FeedAction.OnCategorySelected(FeedCategory.valueOf(id))) },
-                    onRefresh = { onAction(FeedAction.OnRefresh) },
-                    onRetry = { onAction(FeedAction.OnRetry) },
-                    onLoadMore = { onAction(FeedAction.OnLoadMore) },
-                    modifier = Modifier.weight(1f),
-                    empty = {
-                        FeedEmpty(
-                            category = state.selectedCategory,
-                            platform = state.selectedPlatform,
-                            onReset = { onAction(FeedAction.OnResetFilters) },
-                        )
-                    },
-                ) {
-                    items(
-                        state.repos,
-                        key = { card -> "$FEED_KEY_PREFIX${card.repository.id}" },
-                    ) { card ->
-                        DiscoveryRepoCard(
-                            discoveryRepositoryUi = card,
-                            descriptionOverride = state.translatedDescriptions[card.repository.id],
-                            onClick = { onAction(FeedAction.OnRepoClick(card.repository)) },
-                            onShareClick = { onAction(FeedAction.OnShareClick(card.repository)) },
-                            onToggleFavourite = { onAction(FeedAction.OnToggleFavourite(card.repository)) },
-                            onToggleStar = { onAction(FeedAction.OnToggleStar(card.repository)) },
-                            onHideClick = { onAction(FeedAction.OnHideRepository(card.repository)) },
-                            onToggleSeen = {
-                                if (card.isSeen) {
-                                    onAction(FeedAction.OnMarkAsUnseen(card.repository.id))
-                                } else {
-                                    onAction(FeedAction.OnMarkAsSeen(card.repository))
-                                }
-                            },
-                            feed = if (state.isGridLayout) KomiRepoCardFeed.Plain else KomiRepoCardFeed.Release,
-                            compact = state.isGridLayout,
-                            modifier = Modifier.fillMaxWidth().animateItem(),
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    if (state.isPlatformPickerVisible) {
-        DiscoveryPlatformPicker(
-            selected = state.selectedPlatform,
-            onSelect = { onAction(FeedAction.OnPlatformSelected(it)) },
-            onDismiss = { onAction(FeedAction.OnPlatformPickerDismiss) },
+        FeedPaneContent(
+            state = state,
+            mode = state.mode,
+            listState = listState,
+            followingListState = followingListState,
+            bottomInset = innerPadding.calculateBottomPadding(),
+            onNavigateToAuthentication = onNavigateToAuthentication,
+            onOpenRoutingSettings = onOpenRoutingSettings,
+            onAction = onAction,
+            modifier = Modifier.padding(innerPadding.withoutBottom()),
         )
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ReleaseFeedList(
-    items: kotlinx.collections.immutable.ImmutableList<ReleaseFeedItem>,
+    items: ImmutableList<ReleaseFeedItem>,
+    listState: LazyListState,
     isLoading: Boolean,
     requiresSignIn: Boolean,
     errorMessage: String?,
-    bottomInset: androidx.compose.ui.unit.Dp,
+    bottomInset: Dp,
     onSignIn: (() -> Unit)?,
     onRetry: () -> Unit,
     onOpenRepo: (ReleaseFeedItem) -> Unit,
@@ -350,6 +400,7 @@ private fun ReleaseFeedList(
 
         else -> {
             LazyColumn(
+                state = listState,
                 modifier = modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp + bottomInset),
                 verticalArrangement = Arrangement.spacedBy(10.dp),

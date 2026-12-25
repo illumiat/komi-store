@@ -5,6 +5,19 @@
 //   ./gradlew :presentation:stabilityDump
 
 @Composable
+public fun zed.rainxch.home.presentation.ChartsPaneContent(state: zed.rainxch.home.presentation.HomeState, listState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, bottomInset: androidx.compose.ui.unit.Dp, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, onAction: kotlin.Function1<zed.rainxch.home.presentation.HomeAction, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: STABLE (marked @Stable or @Immutable)
+    - listState: STABLE (marked @Stable or @Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
+    - onNavigateToAuthentication: STABLE (function type)
+    - onOpenRoutingSettings: STABLE (function type)
+    - onAction: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
 public fun zed.rainxch.home.presentation.HomeRoot(onNavigateToSearch: kotlin.Function0<kotlin.Unit>, onNavigateToDetails: kotlin.Function1<@[ParameterName(name = \, onNavigateToExplore: kotlin.Function0<kotlin.Unit>?, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, viewModel: zed.rainxch.home.presentation.HomeViewModel): kotlin.Unit
   skippable: true
   restartable: true

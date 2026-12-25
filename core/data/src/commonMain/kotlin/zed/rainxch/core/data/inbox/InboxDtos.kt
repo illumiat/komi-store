@@ -7,6 +7,7 @@ import zed.rainxch.core.data.local.db.entities.InboxThreadEntity
 import zed.rainxch.core.domain.inbox.CrossRepoWorkItem
 import zed.rainxch.core.domain.inbox.CrossRepoWorkItemState
 import zed.rainxch.core.domain.inbox.InboxThread
+import zed.rainxch.core.domain.navigation.KomiLinkRouter
 
 @Serializable
 internal data class GithubNotificationDto(
@@ -136,8 +137,8 @@ internal fun GithubNotificationDto.toEntity(): InboxThreadEntity {
         repoName = repoName,
         subjectType = subject.type,
         subjectTitle = subject.title,
-        subjectUrl = subject.url,
-        latestCommentUrl = subject.latestCommentUrl,
+        subjectUrl = KomiLinkRouter.normalizeInboxSubjectUrl(subject.url),
+        latestCommentUrl = KomiLinkRouter.normalizeInboxSubjectUrl(subject.latestCommentUrl),
         reason = reason,
         remoteUnread = unread,
         localUnreadOverride = null,
@@ -161,8 +162,8 @@ internal fun ForgejoNotificationDto.toEntity(host: String): InboxThreadEntity {
         repoName = repoName,
         subjectType = subject.type,
         subjectTitle = subject.title,
-        subjectUrl = subject.url,
-        latestCommentUrl = subject.latestCommentUrl,
+        subjectUrl = KomiLinkRouter.normalizeInboxSubjectUrl(subject.url),
+        latestCommentUrl = KomiLinkRouter.normalizeInboxSubjectUrl(subject.latestCommentUrl),
         reason = if (pinned) "pinned" else "subscribed",
         remoteUnread = unread,
         localUnreadOverride = null,

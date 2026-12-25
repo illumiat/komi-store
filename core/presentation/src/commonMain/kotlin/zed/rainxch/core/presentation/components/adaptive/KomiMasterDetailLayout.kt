@@ -3,10 +3,6 @@ package zed.rainxch.core.presentation.components.adaptive
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,16 +16,48 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
-import zed.rainxch.core.presentation.personality.model.layoutSpatial
+import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 
 private const val DEFAULT_MASTER_FRACTION = 0.29f
-private const val DETAILS_MASTER_FRACTION = 0.33f
+private const val DETAILS_MASTER_FRACTION = 0.34f
+private val DEFAULT_MASTER_MIN_WIDTH = 216.dp
+private val DEFAULT_MASTER_MAX_WIDTH = 260.dp
+private val DETAILS_MASTER_MIN_WIDTH = 310.dp
+private val DETAILS_MASTER_MAX_WIDTH = 360.dp
+
+internal data class TwoPaneGeometry(
+    val masterMeasureWidthPx: Int,
+    val masterOffsetXPx: Int,
+    val detailWidthPx: Int,
+    val detailOffsetXPx: Int,
+    val masterVisible: Boolean,
+)
+
+internal fun computeTwoPaneGeometry(
+    totalWidthPx: Int,
+    fullMasterPx: Int,
+    visibleMasterPx: Int,
+): TwoPaneGeometry {
+    val safeTotal = totalWidthPx.coerceAtLeast(0)
+    val clampedFull = fullMasterPx.coerceIn(0, safeTotal)
+    val clampedVisible = visibleMasterPx.coerceIn(0, clampedFull)
+    return TwoPaneGeometry(
+        masterMeasureWidthPx = clampedFull,
+        masterOffsetXPx = clampedVisible - clampedFull,
+        detailWidthPx = (safeTotal - clampedVisible).coerceAtLeast(0),
+        detailOffsetXPx = clampedVisible,
+        masterVisible = clampedVisible > 0,
+    )
+}
 
 // Returns the key to keep rendered while exiting; returns null only once the empty transition settles (VG-07 / MD-1).
 fun <T : Any> resolveRetainedDetailKey(
@@ -43,9 +71,11 @@ fun <T : Any> resolveRetainedDetailKey(
     return if (settledEmpty) null else previousRetained ?: currentState
 }
 
-fun defaultMasterColumnWidth(canvasWidth: Dp): Dp = (canvasWidth * DEFAULT_MASTER_FRACTION).coerceIn(216.dp, 260.dp)
+fun defaultMasterColumnWidth(canvasWidth: Dp): Dp =
+    (canvasWidth * DEFAULT_MASTER_FRACTION).coerceIn(DEFAULT_MASTER_MIN_WIDTH, DEFAULT_MASTER_MAX_WIDTH)
 
-fun detailsMasterColumnWidth(canvasWidth: Dp): Dp = (canvasWidth * DETAILS_MASTER_FRACTION).coerceIn(236.dp, 296.dp)
+fun detailsMasterColumnWidth(canvasWidth: Dp): Dp =
+    (canvasWidth * DETAILS_MASTER_FRACTION).coerceIn(DETAILS_MASTER_MIN_WIDTH, DETAILS_MASTER_MAX_WIDTH)
 
 @Composable
 fun <T : Any> KomiMasterDetailLayout(
@@ -84,23 +114,34 @@ fun <T : Any> KomiMasterDetailLayout(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val canvasWidth = maxWidth
         val isTwoPane = canvasWidth >= minCanvasWidth
-        val targetMasterWidth =
-            if (isTwoPane && !masterCollapsed) {
-                masterWidthFor(canvasWidth).coerceAtMost(canvasWidth)
-            } else {
-                0.dp
-            }
-        // Independent animateDpAsState ensures toggling masterCollapsed animates even when activeDetailKey is unchanged.
+        val fullMasterWidth = masterWidthFor(canvasWidth).coerceAtMost(canvasWidth)
+        val targetMasterWidth = if (isTwoPane && !masterCollapsed) fullMasterWidth else 0.dp
         val animatedMasterWidth by animateDpAsState(
             targetValue = targetMasterWidth,
-            animationSpec = motion.layoutSpatial(resizing = isResizing),
+            animationSpec = KomiMotionSpecs.paneSlide(motion = motion, resizing = isResizing),
             label = "master-width",
         )
+        val effectiveVisibleWidth = if (isResizing) targetMasterWidth else animatedMasterWidth
 
         if (isTwoPane) {
+            val masterOffscreen = effectiveVisibleWidth <= 0.dp
             TwoPaneLayout(
-                masterWidth = if (isResizing) targetMasterWidth else animatedMasterWidth,
-                masterContent = movableMaster,
+                fullMasterWidth = fullMasterWidth,
+                visibleMasterWidth = effectiveVisibleWidth,
+                masterContent = {
+                    val isolationModifier =
+                        if (masterOffscreen) {
+                            Modifier
+                                .fillMaxSize()
+                                .clearAndSetSemantics {}
+                                .focusProperties { canFocus = false }
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                    Box(modifier = isolationModifier) {
+                        movableMaster()
+                    }
+                },
                 detailContent = {
                     val key = displayDetailKey
                     if (key != null) {
@@ -116,14 +157,12 @@ fun <T : Any> KomiMasterDetailLayout(
             drillTransition.AnimatedContent(
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
-                    val spec = motion.layoutSpatial<androidx.compose.ui.unit.IntOffset>(resizing = isResizing)
-                    val fadeSpec = motion.fastEffects<Float>()
                     if (targetState) {
-                        (slideInHorizontally(spec) { it / 4 } + fadeIn(fadeSpec)) togetherWith
-                            (slideOutHorizontally(spec) { -it / 8 } + fadeOut(fadeSpec))
+                        KomiMotionSpecs.drillInEnter(motion, isResizing) togetherWith
+                            KomiMotionSpecs.drillInExit(motion)
                     } else {
-                        (slideInHorizontally(spec) { -it / 8 } + fadeIn(fadeSpec)) togetherWith
-                            (slideOutHorizontally(spec) { it / 4 } + fadeOut(fadeSpec))
+                        KomiMotionSpecs.drillOutEnter(motion, isResizing) togetherWith
+                            KomiMotionSpecs.drillOutExit(motion, isResizing)
                     }
                 },
             ) { showingDetail ->
@@ -141,37 +180,44 @@ fun <T : Any> KomiMasterDetailLayout(
 
 @Composable
 private fun TwoPaneLayout(
-    masterWidth: Dp,
+    fullMasterWidth: Dp,
+    visibleMasterWidth: Dp,
     masterContent: @Composable () -> Unit,
     detailContent: @Composable () -> Unit,
 ) {
     Layout(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().clipToBounds(),
         contents = listOf(masterContent, detailContent),
     ) { measurables, constraints ->
         val totalWidth = constraints.maxWidth
         val totalHeight = constraints.maxHeight
-        val clampedMasterPx = masterWidth.roundToPx().coerceIn(0, totalWidth)
-        val detailPx = (totalWidth - clampedMasterPx).coerceAtLeast(0)
+        val geometry =
+            computeTwoPaneGeometry(
+                totalWidthPx = totalWidth,
+                fullMasterPx = fullMasterWidth.roundToPx(),
+                visibleMasterPx = visibleMasterWidth.roundToPx(),
+            )
 
+        // Master is always measured at its settled full width and translated horizontally
+        // to eliminate mid-transition re-wrapping and reflow jitter.
         val masterPlaceables =
             measurables[0].map { measurable ->
                 measurable.measure(
-                    Constraints.fixed(width = clampedMasterPx, height = totalHeight),
+                    Constraints.fixed(width = geometry.masterMeasureWidthPx, height = totalHeight),
                 )
             }
         val detailPlaceables =
             measurables[1].map { measurable ->
                 measurable.measure(
-                    Constraints.fixed(width = detailPx, height = totalHeight),
+                    Constraints.fixed(width = geometry.detailWidthPx, height = totalHeight),
                 )
             }
 
         layout(totalWidth, totalHeight) {
-            if (clampedMasterPx > 0) {
-                masterPlaceables.forEach { it.placeRelative(0, 0) }
+            if (geometry.masterVisible) {
+                masterPlaceables.forEach { it.placeRelative(geometry.masterOffsetXPx, 0) }
             }
-            detailPlaceables.forEach { it.placeRelative(clampedMasterPx, 0) }
+            detailPlaceables.forEach { it.placeRelative(geometry.detailOffsetXPx, 0) }
         }
     }
 }

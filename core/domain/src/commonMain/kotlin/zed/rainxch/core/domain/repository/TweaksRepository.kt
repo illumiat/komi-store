@@ -8,6 +8,7 @@ import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.FontTheme
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
@@ -222,6 +223,10 @@ interface TweaksRepository {
     fun getAutoTranslateRepoCards(): Flow<Boolean> = flowOf(false)
 
     suspend fun setAutoTranslateRepoCards(enabled: Boolean) = Unit
+
+    fun getChromePlacement(): Flow<ChromePlacement> = flowOf(ChromePlacement.Default)
+
+    suspend fun setChromePlacement(placement: ChromePlacement) = Unit
 
     fun getAppsSortRule(): Flow<String?>
 

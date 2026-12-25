@@ -18,6 +18,7 @@ import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.repository.RateLimitRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
@@ -117,6 +118,8 @@ class MainViewModel(
                     appearance.copy(appLanguageTag = appLanguageTag)
                 }.combine(tweaksRepository.getMotionPreference()) { appearance, motionPref ->
                     appearance.copy(motionPreference = motionPref)
+                }.combine(tweaksRepository.getChromePlacement()) { appearance, chromePlacement ->
+                    appearance.copy(chromePlacement = chromePlacement)
                 }.collect { snapshot ->
                     localizationManager.setActiveLanguageTag(snapshot.appLanguageTag)
                     _state.update { it.withAppearance(snapshot).copy(isAppearanceLoaded = true) }
@@ -187,6 +190,7 @@ private data class Appearance(
     val isDarkTheme: Boolean?,
     val appLanguageTag: String? = null,
     val motionPreference: AppMotionPreference = AppMotionPreference.SYSTEM,
+    val chromePlacement: ChromePlacement = ChromePlacement.Default,
 )
 
 private fun MainState.withAppearance(snapshot: Appearance): MainState =
@@ -198,4 +202,5 @@ private fun MainState.withAppearance(snapshot: Appearance): MainState =
         isDarkTheme = snapshot.isDarkTheme,
         appLanguageTag = snapshot.appLanguageTag,
         motionPreference = snapshot.motionPreference,
+        chromePlacement = snapshot.chromePlacement,
     )

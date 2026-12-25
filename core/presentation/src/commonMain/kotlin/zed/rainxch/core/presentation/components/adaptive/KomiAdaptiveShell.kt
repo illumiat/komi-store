@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,20 +54,23 @@ import zed.rainxch.core.presentation.testing.KomiTestTags
 // Single shell switch breakpoint across Android, foldables, tablets, and Desktop (VG-01).
 val ADAPTIVE_WIDE_SHELL_WIDTH: Dp = 600.dp
 val ADAPTIVE_RAIL_WIDTH: Dp = 60.dp
-val ADAPTIVE_INSET_MARGIN: Dp = 8.dp
+val ADAPTIVE_RAIL_DIVIDER_CLASSIC: Dp = 1.dp
+val ADAPTIVE_RAIL_DIVIDER_MANGA: Dp = 2.dp
 val ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH: Dp = 612.dp
+val ADAPTIVE_DETAILS_MIN_CANVAS_WIDTH: Dp = 720.dp
 
 private const val RESIZE_SETTLE_DELAY_MS = 160L
 private val RailItemShapeClassic = RoundedCornerShape(14.dp)
 private val RailItemShapeManga = RoundedCornerShape(6.dp)
-private val CanvasShapeClassic = RoundedCornerShape(20.dp)
-private val CanvasShapeManga = RoundedCornerShape(8.dp)
 
 fun isWideShellWidth(windowWidth: Dp): Boolean = windowWidth >= ADAPTIVE_WIDE_SHELL_WIDTH
 
-fun workspaceCanvasWidthFor(windowWidth: Dp): Dp =
+fun workspaceCanvasWidthFor(
+    windowWidth: Dp,
+    dividerWidth: Dp = ADAPTIVE_RAIL_DIVIDER_CLASSIC,
+): Dp =
     if (isWideShellWidth(windowWidth)) {
-        (windowWidth - ADAPTIVE_RAIL_WIDTH - ADAPTIVE_INSET_MARGIN).coerceAtLeast(0.dp)
+        (windowWidth - ADAPTIVE_RAIL_WIDTH - dividerWidth).coerceAtLeast(0.dp)
     } else {
         windowWidth
     }
@@ -89,7 +94,11 @@ fun KomiAdaptiveShell(
     val isWideShell = isWideShellWidth(windowSize.width)
     val isResizing = rememberContinuousResizing(windowSize)
     val personality = LocalPersonality.current
+    val isManga = personality is MangaPersonality
     val colors = personality.colors
+    val dividerWidth = if (isManga) ADAPTIVE_RAIL_DIVIDER_MANGA else ADAPTIVE_RAIL_DIVIDER_CLASSIC
+    val dividerColor = if (isManga) colors.outline else colors.outlineVariant
+    val staticInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     // Wrap in movableContentOf with rememberUpdatedState so crossing 600dp preserves NavHost
     // state without capturing a stale lambda or recreating the movable slot on recomposition.
     val currentContent by rememberUpdatedState(content)
@@ -101,10 +110,7 @@ fun KomiAdaptiveShell(
                 modifier =
                     modifier
                         .fillMaxSize()
-                        .background(colors.shellTray)
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start),
-                        ),
+                        .background(colors.stageCanvas),
             ) {
                 KomiRailColumn(
                     items = items,
@@ -114,9 +120,24 @@ fun KomiAdaptiveShell(
                     settingsItem = settingsItem,
                     onSettingsClick = onSettingsClick,
                     settingsSelected = settingsSelected,
+                    modifier =
+                        Modifier
+                            .background(colors.shellTray)
+                            .windowInsetsPadding(staticInsets.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start)),
                 )
-                WorkspaceInsetCanvas(
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                Box(
+                    modifier =
+                        Modifier
+                            .width(dividerWidth)
+                            .fillMaxHeight()
+                            .background(dividerColor),
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .windowInsetsPadding(staticInsets.only(WindowInsetsSides.End)),
                 ) {
                     movableBody(true)
                 }
@@ -160,10 +181,11 @@ private fun KomiRailColumn(
     settingsItem: KomiNavItem?,
     onSettingsClick: (() -> Unit)?,
     settingsSelected: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier =
-            Modifier
+            modifier
                 .width(ADAPTIVE_RAIL_WIDTH)
                 .fillMaxHeight()
                 .padding(vertical = 12.dp),
@@ -249,32 +271,5 @@ private fun KomiRailItem(
                 modifier = Modifier.size(22.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun WorkspaceInsetCanvas(
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val personality = LocalPersonality.current
-    val isManga = personality is MangaPersonality
-    val colors = personality.colors
-    val shape = if (isManga) CanvasShapeManga else CanvasShapeClassic
-    val borderWidth = if (isManga) 2.5.dp else 1.dp
-    val borderColor = if (isManga) colors.outline else colors.outlineVariant
-
-    Box(
-        modifier =
-            modifier
-                .padding(
-                    top = ADAPTIVE_INSET_MARGIN,
-                    end = ADAPTIVE_INSET_MARGIN,
-                    bottom = ADAPTIVE_INSET_MARGIN,
-                ).clip(shape)
-                .background(colors.stageCanvas, shape)
-                .border(width = borderWidth, color = borderColor, shape = shape),
-    ) {
-        content()
     }
 }

@@ -27,6 +27,8 @@ interface FileLocationsProvider {
 
     fun setExecutableIfNeeded(path: String)
 
+    fun imageCacheDir(): String? = null
+
     fun getCacheSizeBytes(): Long
 
     fun clearCacheFiles(): Boolean

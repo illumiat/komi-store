@@ -3,6 +3,7 @@ package zed.rainxch.githubstore
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.model.error.RateLimitInfo
@@ -21,6 +22,7 @@ data class MainState(
     val contentWidth: ContentWidth = ContentWidth.COMPACT,
     val appLanguageTag: String? = null,
     val motionPreference: AppMotionPreference = AppMotionPreference.SYSTEM,
+    val chromePlacement: ChromePlacement = ChromePlacement.Default,
     val signedInAvatarUrl: String? = null,
     val isAppearanceLoaded: Boolean = false,
 )

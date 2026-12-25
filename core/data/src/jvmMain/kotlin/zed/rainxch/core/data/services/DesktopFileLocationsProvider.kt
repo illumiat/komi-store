@@ -138,6 +138,8 @@ class DesktopFileLocationsProvider(
             }
         }
 
+    override fun imageCacheDir(): String = File(tempCacheDir(), IMAGE_CACHE_SUBDIR).absolutePath
+
     override fun getCacheSizeBytes(): Long = calculateDirSize(tempCacheDir())
 
     override fun clearCacheFiles(): Boolean = deleteDirectoryContents(tempCacheDir())
@@ -181,5 +183,9 @@ class DesktopFileLocationsProvider(
             Logger.w { "Failed to read XDG user dirs: ${e.message}" }
             null
         }
+    }
+
+    private companion object {
+        const val IMAGE_CACHE_SUBDIR = "image_cache"
     }
 }

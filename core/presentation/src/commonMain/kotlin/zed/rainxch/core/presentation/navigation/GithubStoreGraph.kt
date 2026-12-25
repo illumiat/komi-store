@@ -26,6 +26,7 @@ sealed interface GithubStoreGraph {
         val isComingFromUpdate: Boolean = false,
         val sourceHost: String? = null,
         val packageName: String? = null,
+        val initialTab: String? = null,
     ) : GithubStoreGraph
 
     @Serializable

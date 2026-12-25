@@ -63,6 +63,98 @@ class KomiLinkRouterAndCapabilitiesTest {
     }
 
     @Test
+    fun resolves_github_and_forgejo_api_urls_without_leaking_raw_json() {
+        assertEquals(
+            KomiResolvedTarget.Issue(null, "kurikomi-labs", "komi-store", 1370),
+            KomiLinkRouter.resolve("https://api.github.com/repos/kurikomi-labs/komi-store/issues/1370"),
+        )
+        assertEquals(
+            KomiResolvedTarget.PullRequest(null, "kurikomi-labs", "komi-store", 1223),
+            KomiLinkRouter.resolve("https://api.github.com/repos/kurikomi-labs/komi-store/pulls/1223"),
+        )
+        assertEquals(
+            KomiResolvedTarget.Release(null, "kurikomi-labs", "komi-store", "v1.9.4"),
+            KomiLinkRouter.resolve("https://api.github.com/repos/kurikomi-labs/komi-store/releases/tags/v1.9.4"),
+        )
+        assertEquals(
+            KomiResolvedTarget.Release(null, "kurikomi-labs", "komi-store", ""),
+            KomiLinkRouter.resolve("https://api.github.com/repos/kurikomi-labs/komi-store/releases/987654321"),
+        )
+        assertEquals(
+            KomiResolvedTarget.ExternalBrowser("https://github.com/kurikomi-labs/komi-store/commit/abcdef1"),
+            KomiLinkRouter.resolve("https://api.github.com/repos/kurikomi-labs/komi-store/commits/abcdef1"),
+        )
+        assertEquals(
+            KomiResolvedTarget.ExternalBrowser("https://github.com/kurikomi-labs/komi-store/discussions/88"),
+            KomiLinkRouter.resolve("https://api.github.com/repos/kurikomi-labs/komi-store/discussions/88"),
+        )
+        assertEquals(
+            KomiResolvedTarget.Repository(null, "repos", "demo"),
+            KomiLinkRouter.resolve("https://github.com/repos/demo"),
+        )
+    }
+
+    @Test
+    fun preserves_custom_ports_and_ipv6_hosts_for_forgejo_api_and_inbox_threads() {
+        assertEquals(
+            KomiResolvedTarget.Issue("git.local", "team", "app", 9),
+            KomiLinkRouter.resolve(
+                "http://git.local:3000/api/v1/repos/team/app/issues/9",
+                customForgeHosts = setOf("git.local"),
+            ),
+        )
+        assertEquals(
+            KomiResolvedTarget.ExternalBrowser("http://git.local:3000/team/app/commit/1234abcd"),
+            KomiLinkRouter.resolve(
+                "http://git.local:3000/api/v1/repos/team/app/commits/1234abcd",
+                customForgeHosts = setOf("git.local"),
+            ),
+        )
+        assertEquals(
+            KomiResolvedTarget.ExternalBrowser("http://[::1]:3000/team/app/commit/1234abcd"),
+            KomiLinkRouter.resolve(
+                "http://[::1]:3000/api/v1/repos/team/app/commits/1234abcd",
+                customForgeHosts = setOf("::1"),
+            ),
+        )
+        assertEquals(
+            KomiResolvedTarget.PullRequest("git.corp.internal", "alice", "core", 77),
+            KomiLinkRouter.resolveInboxThread(
+                host = "git.corp.internal",
+                repoOwner = "alice",
+                repoName = "core",
+                subjectType = "PullRequest",
+                subjectUrl = "https://git.corp.internal/api/v1/repos/alice/core/pulls/77",
+            ),
+        )
+        assertEquals(
+            KomiResolvedTarget.Repository(null, "owner", "ci-repo"),
+            KomiLinkRouter.resolveInboxThread(
+                host = "github.com",
+                repoOwner = "owner",
+                repoName = "ci-repo",
+                subjectType = "CheckSuite",
+                subjectUrl = null,
+                latestCommentUrl = null,
+            ),
+        )
+        assertEquals(
+            KomiResolvedTarget.Release(null, "owner", "rel-repo", ""),
+            KomiLinkRouter.resolveInboxThread(
+                host = "github.com",
+                repoOwner = "owner",
+                repoName = "rel-repo",
+                subjectType = "Release",
+                subjectUrl = null,
+            ),
+        )
+        assertEquals(
+            "https://github.com/owner/app/releases/123456",
+            KomiLinkRouter.normalizeInboxSubjectUrl("https://api.github.com/repos/owner/app/releases/123456"),
+        )
+    }
+
+    @Test
     fun capability_guard_and_optimistic_star_bus_prevent_stale_rollback() {
         assertFalse(ForgeCapabilityGuard.canUploadDirectUserAttachment(RepoPermissions(push = false, pull = true)))
         assertTrue(ForgeCapabilityGuard.canUploadDirectUserAttachment(RepoPermissions(push = true)))

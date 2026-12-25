@@ -1,0 +1,99 @@
+package zed.rainxch.core.presentation.personality.model
+
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.unit.IntOffset
+
+// Single motion registry for navigation, segmented switching, and two-pane layout.
+// All specs derive from PersonalityMotion tokens and respect MotionLevel.OFF / resizing.
+object KomiMotionSpecs {
+    private const val SEGMENT_SLIDE_FRACTION = 0.12f
+    private const val DRILL_IN_ENTER_FRACTION = 0.18f
+    private const val DRILL_OUT_ENTER_FRACTION = -0.07f
+    private const val DRILL_OUT_EXIT_FRACTION = 0.33f
+    private const val PREDICTIVE_BACK_TARGET_SCALE = 0.92f
+    private const val CENTER_PIVOT = 0.5f
+
+    fun topLevelTabEnter(motion: PersonalityMotion): EnterTransition = fadeIn(animationSpec = motion.fastEffects())
+
+    fun topLevelTabExit(motion: PersonalityMotion): ExitTransition = fadeOut(animationSpec = motion.fastEffects())
+
+    fun segmentedSwitch(
+        motion: PersonalityMotion,
+        forward: Boolean,
+        resizing: Boolean = false,
+    ): ContentTransform {
+        val spatial = motion.layoutSpatial<IntOffset>(resizing = resizing)
+        val effects = motion.fastEffects<Float>()
+        val sign = if (forward) 1 else -1
+        val enter =
+            slideInHorizontally(animationSpec = spatial) { fullWidth ->
+                (fullWidth * SEGMENT_SLIDE_FRACTION).toInt() * sign
+            } + fadeIn(animationSpec = effects)
+        val exit =
+            slideOutHorizontally(animationSpec = spatial) { fullWidth ->
+                -(fullWidth * SEGMENT_SLIDE_FRACTION).toInt() * sign
+            } + fadeOut(animationSpec = effects)
+        return enter togetherWith exit
+    }
+
+    fun drillInEnter(
+        motion: PersonalityMotion,
+        resizing: Boolean = false,
+    ): EnterTransition =
+        slideInHorizontally(animationSpec = motion.layoutSpatial(resizing = resizing)) { fullWidth ->
+            (fullWidth * DRILL_IN_ENTER_FRACTION).toInt()
+        } + fadeIn(animationSpec = motion.fastEffects())
+
+    fun drillInExit(motion: PersonalityMotion): ExitTransition = fadeOut(animationSpec = motion.fastEffects())
+
+    fun drillOutEnter(
+        motion: PersonalityMotion,
+        resizing: Boolean = false,
+    ): EnterTransition =
+        slideInHorizontally(animationSpec = motion.layoutSpatial(resizing = resizing)) { fullWidth ->
+            (fullWidth * DRILL_OUT_ENTER_FRACTION).toInt()
+        } + fadeIn(animationSpec = motion.defaultEffects())
+
+    fun drillOutExit(
+        motion: PersonalityMotion,
+        resizing: Boolean = false,
+    ): ExitTransition =
+        if (!motion.animates) {
+            fadeOut(animationSpec = motion.fastEffects())
+        } else {
+            slideOutHorizontally(animationSpec = motion.layoutSpatial(resizing = resizing)) { fullWidth ->
+                (fullWidth * DRILL_OUT_EXIT_FRACTION).toInt()
+            } +
+                scaleOut(
+                    targetScale = PREDICTIVE_BACK_TARGET_SCALE,
+                    transformOrigin = TransformOrigin(CENTER_PIVOT, CENTER_PIVOT),
+                    animationSpec = motion.layoutSpatial(resizing = resizing),
+                ) +
+                fadeOut(animationSpec = motion.defaultEffects())
+        }
+
+    fun predictiveBackEnter(
+        motion: PersonalityMotion,
+        resizing: Boolean = false,
+    ): EnterTransition = drillOutEnter(motion, resizing)
+
+    fun predictiveBackExit(
+        motion: PersonalityMotion,
+        resizing: Boolean = false,
+    ): ExitTransition = drillOutExit(motion, resizing)
+
+    fun <T> paneSlide(
+        motion: PersonalityMotion,
+        resizing: Boolean = false,
+    ): FiniteAnimationSpec<T> = motion.layoutSpatial(resizing = resizing)
+}

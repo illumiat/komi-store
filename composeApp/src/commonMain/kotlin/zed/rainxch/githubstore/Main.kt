@@ -4,6 +4,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,8 +29,10 @@ import zed.rainxch.core.data.network.CoilHttpClientProvider
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
+import zed.rainxch.core.domain.system.FileLocationsProvider
 import zed.rainxch.core.presentation.ProfileAvatarSpec
 import zed.rainxch.core.presentation.components.createKomiImageLoader
+import zed.rainxch.core.presentation.locals.LocalChromePlacement
 import zed.rainxch.core.presentation.locals.applyBackgroundResidentMedia
 import zed.rainxch.core.presentation.locals.rememberSystemReducedMotion
 import zed.rainxch.core.presentation.personality.classic.systemWallpaperColorScheme
@@ -72,10 +75,12 @@ fun App(
     }
 
     val coilHttpClientProvider: CoilHttpClientProvider = koinInject()
+    val fileLocationsProvider: FileLocationsProvider = koinInject()
     setSingletonImageLoaderFactory { context ->
         createKomiImageLoader(
             context = context,
             httpClientProvider = { coilHttpClientProvider.client },
+            diskCacheDir = fileLocationsProvider.imageCacheDir(),
         )
     }
 
@@ -170,11 +175,13 @@ fun App(
         }
 
     PersonalityTheme(personality, languageTag = mainState.appLanguageTag) {
-        AppNavigation(
-            navController = navController,
-            isScrollbarEnabled = mainState.isScrollbarEnabled,
-            contentWidth = mainState.contentWidth,
-        )
+        CompositionLocalProvider(LocalChromePlacement provides mainState.chromePlacement) {
+            AppNavigation(
+                navController = navController,
+                isScrollbarEnabled = mainState.isScrollbarEnabled,
+                contentWidth = mainState.contentWidth,
+            )
+        }
 
         if (mainState.showRateLimitDialog && mainState.rateLimitInfo != null && !isEscapeScreen) {
             RateLimitDialog(
