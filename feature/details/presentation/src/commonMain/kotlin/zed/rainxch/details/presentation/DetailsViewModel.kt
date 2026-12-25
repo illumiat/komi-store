@@ -899,7 +899,14 @@ class DetailsViewModel(
             }
 
             DetailsAction.OpenPolicySheet -> {
-                _state.update { it.copy(isPolicySheetVisible = true) }
+                val app = _state.value.installedApp
+                _state.update {
+                    it.copy(
+                        isPolicySheetVisible = true,
+                        assetFilterDraft = app?.assetFilterRegex.orEmpty(),
+                        assetFilterFallbackDraft = app?.fallbackToOlderReleases ?: false,
+                    )
+                }
             }
 
             DetailsAction.DismissPolicySheet -> {
@@ -922,6 +929,53 @@ class DetailsViewModel(
 
             DetailsAction.ResetPreferredVariant -> {
                 unpinPreferredVariant()
+            }
+
+            is DetailsAction.UpdateAssetFilterDraft -> {
+                _state.update { it.copy(assetFilterDraft = action.value) }
+            }
+
+            is DetailsAction.ToggleAssetFilterFallback -> {
+                _state.update { it.copy(assetFilterFallbackDraft = action.enabled) }
+            }
+
+            DetailsAction.SaveAssetFilter -> {
+                val pkg = _state.value.installedApp?.packageName ?: return
+                val regex =
+                    _state.value.assetFilterDraft
+                        .trim()
+                        .takeIf { it.isNotEmpty() }
+                val fallback = _state.value.assetFilterFallbackDraft
+                updatePolicySetting("setAssetFilter", pkg) {
+                    installedAppsRepository.setAssetFilter(
+                        packageName = pkg,
+                        regex = regex,
+                        fallbackToOlderReleases = fallback,
+                    )
+                    _state.update { it.copy(isPolicySheetVisible = false) }
+                }
+            }
+
+            DetailsAction.ClearAssetFilter -> {
+                val pkg = _state.value.installedApp?.packageName ?: return
+                updatePolicySetting("setAssetFilter", pkg) {
+                    installedAppsRepository.setAssetFilter(
+                        packageName = pkg,
+                        regex = null,
+                        fallbackToOlderReleases = false,
+                    )
+                    _state.update { it.copy(assetFilterDraft = "", assetFilterFallbackDraft = false) }
+                }
+            }
+
+            is DetailsAction.OpenCompareVersions -> {
+                _state.update {
+                    it.copy(
+                        selectedTab = DetailsTab.CODE,
+                        compareBaseTag = action.baseTag,
+                        compareHeadTag = action.headTag,
+                    )
+                }
             }
         }
     }

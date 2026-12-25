@@ -46,6 +46,9 @@ sealed interface GithubStoreGraph {
     data object DiagnosticsScreen : GithubStoreGraph
 
     @Serializable
+    data object InboxScreen : GithubStoreGraph
+
+    @Serializable
     data object AboutScreen : GithubStoreGraph
 
     @Serializable
@@ -130,6 +133,7 @@ sealed interface GithubStoreGraph {
     data class RepoIssuesScreen(
         val owner: String,
         val repo: String,
+        val sourceHost: String? = null,
     ) : GithubStoreGraph
 
     @Serializable
@@ -137,18 +141,21 @@ sealed interface GithubStoreGraph {
         val owner: String,
         val repo: String,
         val issueNumber: Int,
+        val sourceHost: String? = null,
     ) : GithubStoreGraph
 
     @Serializable
     data class RepoSecurityScreen(
         val owner: String,
         val repo: String,
+        val sourceHost: String? = null,
     ) : GithubStoreGraph
 
     @Serializable
     data class RepoPullsScreen(
         val owner: String,
         val repo: String,
+        val sourceHost: String? = null,
     ) : GithubStoreGraph
 
     @Serializable

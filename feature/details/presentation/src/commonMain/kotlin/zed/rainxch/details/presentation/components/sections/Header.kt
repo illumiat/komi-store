@@ -210,6 +210,34 @@ fun LazyListScope.header(
             }
         }
 
+        val currentInstalled = state.installedApp
+        val targetTag = currentInstalled?.latestVersion ?: state.selectedRelease?.tagName
+        val hasInstalledUpdate =
+            currentInstalled != null &&
+                currentInstalled.isReallyInstalled() &&
+                currentInstalled.isUpdateAvailable
+        val hasDistinctTags =
+            currentInstalled != null &&
+                !targetTag.isNullOrBlank() &&
+                currentInstalled.installedVersion.isNotBlank() &&
+                currentInstalled.installedVersion != targetTag
+        if (hasInstalledUpdate && hasDistinctTags) {
+            item(key = "compare_installed_update") {
+                ReleaseHint(
+                    text = "对比已装版与新版改动 (${currentInstalled.installedVersion} -> $targetTag)",
+                    onClick = {
+                        onAction(
+                            DetailsAction.OpenCompareVersions(
+                                baseTag = currentInstalled.installedVersion,
+                                headTag = targetTag,
+                            ),
+                        )
+                    },
+                    emphasized = true,
+                )
+            }
+        }
+
         val deviceBuildTarget = state.deviceBuildTarget
         if (!state.selectedHasDeviceBuild && deviceBuildTarget != null) {
             item {

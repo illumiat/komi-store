@@ -14,7 +14,7 @@ feature/profile/presentation/
 
 ## Navigation
 
-`GithubStoreGraph.ProfileGraph` > `ProfileScreen`, built by `profileGraph()` in `composeApp/.../app/navigation/ProfileGraph.kt`. Also `AnnouncementsScreen` and `WhatsNewHistoryScreen` (wired in `AppNavigation`).
+`GithubStoreGraph.ProfileGraph` > `ProfileScreen`, built by `profileGraph()` in `composeApp/.../app/navigation/ProfileGraph.kt`. Also `InboxScreen` (`inbox/`), `AnnouncementsScreen` and `WhatsNewHistoryScreen` (wired in `AppNavigation`).
 
 ## Notes
 

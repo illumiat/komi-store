@@ -73,7 +73,21 @@ fun KomiTopBar(
 ) {
     val personality = LocalPersonality.current
     val topBarBack: (@Composable () -> Unit)? = onBack?.let { back -> @Composable { TopBarBack(back) } }
-    val resolvedLeading = leading ?: topBarBack
+    val resolvedLeading: (@Composable () -> Unit)? =
+        when {
+            topBarBack != null && leading != null -> {
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        topBarBack()
+                        leading()
+                    }
+                }
+            }
+
+            else -> {
+                leading ?: topBarBack
+            }
+        }
     when {
         search != null -> {
             SearchTopBar(

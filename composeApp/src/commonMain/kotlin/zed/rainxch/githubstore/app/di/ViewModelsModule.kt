@@ -21,6 +21,7 @@ import zed.rainxch.home.presentation.HomeViewModel
 import zed.rainxch.home.presentation.categorylist.CategoryListViewModel
 import zed.rainxch.profile.presentation.ProfileViewModel
 import zed.rainxch.profile.presentation.announcements.AnnouncementsViewModel
+import zed.rainxch.profile.presentation.inbox.InboxViewModel
 import zed.rainxch.profile.presentation.whatsnew.WhatsNewViewModel
 import zed.rainxch.recentlyviewed.presentation.RecentlyViewedViewModel
 import zed.rainxch.repopages.presentation.issuedetail.IssueDetailViewModel
@@ -135,6 +136,7 @@ val viewModelsModule =
             )
         }
         viewModelOf(::ProfileViewModel)
+        viewModelOf(::InboxViewModel)
         viewModel {
             TweaksViewModel(
                 tweaksRepository = get(),

@@ -151,6 +151,10 @@ fun DetailsRoot(
     ) -> Unit,
     onNavigateToAuthentication: (() -> Unit)? = null,
     onOpenRoutingSettings: (() -> Unit)? = null,
+    onNavigateToIssuesWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
+    onNavigateToSecurityWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
+    codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
+    issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
     viewModel: DetailsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -263,12 +267,28 @@ fun DetailsRoot(
                     )
                 }
             },
-            onOpenIssues = state.repository?.takeIf { it.sourceHost == null }?.let { repo ->
-                { onNavigateToIssues(repo.owner.login, repo.name) }
-            },
-            onOpenSecurity = state.repository?.takeIf { it.sourceHost == null }?.let { repo ->
-                { onNavigateToSecurity(repo.owner.login, repo.name) }
-            },
+            onOpenIssues =
+                state.repository?.let { repo ->
+                    {
+                        if (onNavigateToIssuesWithHost != null) {
+                            onNavigateToIssuesWithHost(repo.owner.login, repo.name, repo.sourceHost)
+                        } else if (repo.sourceHost == null) {
+                            onNavigateToIssues(repo.owner.login, repo.name)
+                        }
+                    }
+                },
+            onOpenSecurity =
+                state.repository?.let { repo ->
+                    {
+                        if (onNavigateToSecurityWithHost != null) {
+                            onNavigateToSecurityWithHost(repo.owner.login, repo.name, repo.sourceHost)
+                        } else if (repo.sourceHost == null) {
+                            onNavigateToSecurity(repo.owner.login, repo.name)
+                        }
+                    }
+                },
+            codeTabContent = codeTabContent,
+            issuesAndPullsTabContent = issuesAndPullsTabContent,
             onOpenReviews = state.repository?.let { repo ->
                 { composerRating ->
                     onNavigateToReviews(
@@ -598,7 +618,8 @@ fun DetailsRoot(
                             includePreReleases = app.includePreReleases,
                             detectAssetRebuilds = app.detectAssetRebuildsInRelease,
                             preferredVariant = app.preferredAssetVariant,
-                            assetFilter = app.assetFilterRegex.orEmpty(),
+                            assetFilter = state.assetFilterDraft,
+                            assetFilterFallbackEnabled = state.assetFilterFallbackDraft,
                         ),
                     callbacks =
                         UpdatePolicyCallbacks(
@@ -607,6 +628,10 @@ fun DetailsRoot(
                             onTogglePreReleases = { viewModel.onAction(DetailsAction.ToggleIncludeBetas) },
                             onToggleDetectRebuilds = { viewModel.onAction(DetailsAction.ToggleDetectAssetRebuilds(it)) },
                             onResetVariant = { viewModel.onAction(DetailsAction.ResetPreferredVariant) },
+                            onAssetFilterChanged = { viewModel.onAction(DetailsAction.UpdateAssetFilterDraft(it)) },
+                            onToggleAssetFilterFallback = { viewModel.onAction(DetailsAction.ToggleAssetFilterFallback(it)) },
+                            onSaveAssetFilter = { viewModel.onAction(DetailsAction.SaveAssetFilter) },
+                            onClearAssetFilter = { viewModel.onAction(DetailsAction.ClearAssetFilter) },
                         ),
                 )
             }
@@ -627,7 +652,10 @@ fun DetailsScreen(
     onOpenReviews: ((composerRating: Int?) -> Unit)? = null,
     onNavigateToAuthentication: (() -> Unit)? = null,
     onOpenRoutingSettings: (() -> Unit)? = null,
+    codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
+    issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
 ) {
+    var isWideDetailChrome by remember { mutableStateOf(false) }
     val activeReadme =
         if (state.aboutTranslation.isShowingTranslation && !state.aboutTranslation.translatedText.isNullOrBlank()) {
             state.aboutTranslation.translatedText
@@ -656,7 +684,7 @@ fun DetailsScreen(
                     title = "",
                     onBack = { onAction(DetailsAction.OnNavigateBackClick) },
                     leading =
-                        if (state.isMasterRailCollapsed && state.repository != null) {
+                        if (isWideDetailChrome && state.isMasterRailCollapsed && state.repository != null) {
                             {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -749,6 +777,9 @@ fun DetailsScreen(
         ) {
             val canvasWidth = maxWidth
             val isWideDetail = canvasWidth >= ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH
+            LaunchedEffect(isWideDetail) {
+                isWideDetailChrome = isWideDetail
+            }
             val isTightTwoPane = canvasWidth in ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH..691.dp
             val rightHPad = if (isTightTwoPane) 12.dp else 16.dp
             val compactStats = containerHeightDp < 750.dp || detailsMasterColumnWidth(canvasWidth) < 268.dp
@@ -892,26 +923,49 @@ fun DetailsScreen(
                                             }
 
                                             DetailsTab.ISSUES -> {
-                                                item(key = "issues_slot_hint") {
-                                                    KomiStageRail(maxWidth = readingWidthDp) {
-                                                        KomiButton(
-                                                            onClick = { onOpenIssues?.invoke() },
-                                                            label = "查看议题与 Pull Requests",
-                                                            variant = KomiButtonVariant.Tonal,
-                                                            enabled = onOpenIssues != null,
-                                                        )
+                                                item(key = "issues_slot") {
+                                                    val repo = state.repository
+                                                    if (issuesAndPullsTabContent != null) {
+                                                        issuesAndPullsTabContent(repo.owner.login, repo.name, repo.sourceHost)
+                                                    } else {
+                                                        KomiStageRail(maxWidth = readingWidthDp) {
+                                                            KomiButton(
+                                                                onClick = { onOpenIssues?.invoke() },
+                                                                label = "查看议题与 Pull Requests",
+                                                                variant = KomiButtonVariant.Tonal,
+                                                                enabled = onOpenIssues != null,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
 
                                             DetailsTab.CODE -> {
-                                                item(key = "code_slot_hint") {
-                                                    KomiStageRail(maxWidth = readingWidthDp) {
-                                                        KomiButton(
-                                                            onClick = { onAction(DetailsAction.OpenRepoInBrowser) },
-                                                            label = "在浏览器浏览仓库源码",
-                                                            variant = KomiButtonVariant.Outline,
+                                                item(key = "code_slot") {
+                                                    val repo = state.repository
+                                                    if (codeTabContent != null) {
+                                                        codeTabContent(
+                                                            DetailsCodeTabArgs(
+                                                                owner = repo.owner.login,
+                                                                repo = repo.name,
+                                                                sourceHost = repo.sourceHost,
+                                                                defaultBranch = repo.defaultBranch.ifBlank { "main" },
+                                                                installedVersionTag =
+                                                                    state.installedApp
+                                                                        ?.takeIf { it.isReallyInstalled() }
+                                                                        ?.installedVersion,
+                                                                compareBaseTag = state.compareBaseTag,
+                                                                compareHeadTag = state.compareHeadTag,
+                                                            ),
                                                         )
+                                                    } else {
+                                                        KomiStageRail(maxWidth = readingWidthDp) {
+                                                            KomiButton(
+                                                                onClick = { onAction(DetailsAction.OpenRepoInBrowser) },
+                                                                label = "在浏览器浏览仓库源码",
+                                                                variant = KomiButtonVariant.Outline,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }

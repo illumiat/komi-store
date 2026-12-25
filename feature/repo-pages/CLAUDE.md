@@ -15,7 +15,7 @@ feature/repo-pages/
 
 ## Navigation
 
-`GithubStoreGraph.RepoIssuesScreen(owner, repo)`, `RepoIssueDetailScreen(owner, repo, issueNumber)`, `RepoSecurityScreen(owner, repo)`, `RepoPullsScreen(owner, repo)`. Details opens them from its stats grid, only for GitHub repos (`sourceHost == null`): the Issues tile and a Security tile become tappable. `RepoPullsScreen` is registered in `AppNavigation` but nothing navigates to it today; `PullsRoot` opens a PR in `RepoIssueDetailScreen` by number.
+`GithubStoreGraph.RepoIssuesScreen(owner, repo, sourceHost)`, `RepoIssueDetailScreen(owner, repo, issueNumber, sourceHost)`, `RepoSecurityScreen(owner, repo, sourceHost)`, `RepoPullsScreen(owner, repo, sourceHost)`. Details embeds `RepoCodePane` (tree + Tag Compare diff + `PermissionDelta`) and `RepoIssuesAndPullsPane` via slots wired in `composeApp/.../app/navigation/AppNavigation.kt` for both GitHub and Forgejo repositories.
 
 ## Notes
 

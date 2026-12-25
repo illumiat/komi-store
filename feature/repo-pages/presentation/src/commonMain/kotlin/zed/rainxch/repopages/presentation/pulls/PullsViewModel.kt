@@ -40,6 +40,7 @@ class PullsViewModel(
     private val route = savedStateHandle.toRoute<GithubStoreGraph.RepoPullsScreen>()
     private val owner: String = route.owner
     private val repo: String = route.repo
+    private val sourceHost: String? = route.sourceHost
 
     val sceneTicket: SceneTicket = SceneTicket(SceneSlot.StackScreen, "pulls:$owner/$repo:${hashCode()}")
     private val sceneScope: CoroutineScope
@@ -104,7 +105,7 @@ class PullsViewModel(
             _state.update {
                 if (append) it.copy(isLoadingMore = true) else it.copy(isLoading = true, errorMessage = null)
             }
-            val response = repository.getPullRequests(owner, repo, filter, page)
+            val response = repository.getPullRequests(owner, repo, filter, page, sourceHost = sourceHost)
             response
                 .onSuccess { newPulls ->
                     if (generation != requestGeneration) return@onSuccess

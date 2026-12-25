@@ -37,6 +37,17 @@ enum class DetailsTab {
 }
 
 @Immutable
+data class DetailsCodeTabArgs(
+    val owner: String,
+    val repo: String,
+    val sourceHost: String?,
+    val defaultBranch: String,
+    val installedVersionTag: String?,
+    val compareBaseTag: String?,
+    val compareHeadTag: String?,
+)
+
+@Immutable
 data class DetailsState(
     val isLoading: Boolean = true,
     val areSectionsPending: Boolean = true,
@@ -123,6 +134,10 @@ data class DetailsState(
     val isMasterRailCollapsed: Boolean = false,
     val selectedTab: DetailsTab = DetailsTab.OVERVIEW,
     val isPolicySheetVisible: Boolean = false,
+    val assetFilterDraft: String = "",
+    val assetFilterFallbackDraft: Boolean = false,
+    val compareBaseTag: String? = null,
+    val compareHeadTag: String? = null,
     val isPageTranslated: Boolean = false,
     val isTranslatingPage: Boolean = false,
     val translatedDescription: String? = null,

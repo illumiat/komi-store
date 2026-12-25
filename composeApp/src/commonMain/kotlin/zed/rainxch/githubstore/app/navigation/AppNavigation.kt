@@ -96,9 +96,12 @@ import zed.rainxch.home.presentation.categorylist.CategoryListRoot
 import zed.rainxch.home.presentation.categorylist.CategoryListViewModel
 import zed.rainxch.profile.presentation.announcements.AnnouncementsScreen
 import zed.rainxch.profile.presentation.announcements.AnnouncementsViewModel
+import zed.rainxch.profile.presentation.inbox.InboxRoot
 import zed.rainxch.profile.presentation.whatsnew.WhatsNewHistoryScreen
 import zed.rainxch.profile.presentation.whatsnew.WhatsNewViewModel
 import zed.rainxch.recentlyviewed.presentation.RecentlyViewedRoot
+import zed.rainxch.repopages.presentation.code.RepoCodePane
+import zed.rainxch.repopages.presentation.code.RepoIssuesAndPullsPane
 import zed.rainxch.repopages.presentation.issuedetail.IssueDetailRoot
 import zed.rainxch.repopages.presentation.issuedetail.IssueDetailViewModel
 import zed.rainxch.repopages.presentation.issues.IssuesRoot
@@ -140,12 +143,19 @@ fun AppNavigation(
     val whatsNewViewModel = koinViewModel<WhatsNewViewModel>()
     val announcementsViewModel = koinViewModel<AnnouncementsViewModel>()
     val announcementsUnreadCount by announcementsViewModel.unreadCount.collectAsStateWithLifecycle()
+    val inboxRepository: zed.rainxch.core.domain.inbox.InboxRepository = koinInject()
+    val unreadInboxCount by inboxRepository.observeUnreadCount().collectAsStateWithLifecycle(initialValue = 0)
     val sceneRegistry: SceneRegistry = koinInject()
 
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentScreen = currentBackStackEntry.getCurrentScreen()
     val hasUpdates = appsState.apps.any { it.installedApp.hasActualUpdate }
-    val railItems = rememberRailItems(hasUpdates = hasUpdates, unreadAnnouncements = announcementsUnreadCount)
+    val railItems =
+        rememberRailItems(
+            hasUpdates = hasUpdates,
+            unreadAnnouncements = announcementsUnreadCount,
+            unreadInbox = unreadInboxCount,
+        )
     val settingsItem =
         KomiNavItem(
             id = SETTINGS_RAIL_ID,
@@ -219,6 +229,7 @@ fun AppNavigation(
                         appsState = appsState,
                         whatsNewViewModel = whatsNewViewModel,
                         announcementsViewModel = announcementsViewModel,
+                        unreadInboxCount = unreadInboxCount,
                         sceneRegistry = sceneRegistry,
                         navigateFromShell = navigateFromShell,
                         unfoldTabCard = tabCardState::unfold,
@@ -242,6 +253,7 @@ fun AppNavigation(
                         isUpdateAvailable = hasUpdates,
                         onSearch = { navigateFromShell(GithubStoreGraph.SearchScreen()) },
                         hasUnreadAnnouncements = announcementsUnreadCount > 0,
+                        unreadInboxCount = unreadInboxCount,
                         tabCard = tabCard,
                     )
                 }
@@ -254,6 +266,7 @@ fun AppNavigation(
 private fun rememberRailItems(
     hasUpdates: Boolean,
     unreadAnnouncements: Int,
+    unreadInbox: Int = 0,
 ): ImmutableList<KomiNavItem> =
     BottomNavigationUtils
         .items()
@@ -267,7 +280,8 @@ private fun rememberRailItems(
                 badgeCount =
                     when {
                         item.screen == GithubStoreGraph.AppsScreen && hasUpdates -> 1
-                        item.screen == GithubStoreGraph.ProfileGraph.ProfileScreen && unreadAnnouncements > 0 -> 1
+                        item.screen == GithubStoreGraph.ProfileGraph.ProfileScreen ->
+                            unreadInbox + if (unreadAnnouncements > 0) 1 else 0
                         else -> 0
                     },
             )
@@ -311,6 +325,7 @@ private fun AppNavHost(
     appsState: zed.rainxch.apps.presentation.AppsState,
     whatsNewViewModel: WhatsNewViewModel,
     announcementsViewModel: AnnouncementsViewModel,
+    unreadInboxCount: Int,
     sceneRegistry: SceneRegistry,
     navigateFromShell: (GithubStoreGraph) -> Unit,
     unfoldTabCard: () -> Unit,
@@ -543,6 +558,39 @@ private fun AppNavHost(
                             },
                             onNavigateToAuthentication = { navigateFromShell(GithubStoreGraph.AuthenticationScreen) },
                             onOpenRoutingSettings = { navigateFromShell(GithubStoreGraph.MirrorPickerScreen) },
+                            onNavigateToIssuesWithHost = { owner, repo, sourceHost ->
+                                navigateFromShell(GithubStoreGraph.RepoIssuesScreen(owner = owner, repo = repo, sourceHost = sourceHost))
+                            },
+                            onNavigateToSecurityWithHost = { owner, repo, sourceHost ->
+                                navigateFromShell(GithubStoreGraph.RepoSecurityScreen(owner = owner, repo = repo, sourceHost = sourceHost))
+                            },
+                            codeTabContent = { codeArgs ->
+                                RepoCodePane(
+                                    owner = codeArgs.owner,
+                                    repo = codeArgs.repo,
+                                    sourceHost = codeArgs.sourceHost,
+                                    defaultBranch = codeArgs.defaultBranch,
+                                    installedVersionTag = codeArgs.installedVersionTag,
+                                    initialCompareBase = codeArgs.compareBaseTag,
+                                    initialCompareHead = codeArgs.compareHeadTag,
+                                )
+                            },
+                            issuesAndPullsTabContent = { owner, repo, sourceHost ->
+                                RepoIssuesAndPullsPane(
+                                    owner = owner,
+                                    repo = repo,
+                                    sourceHost = sourceHost,
+                                    onOpenIssues = { o, r, h ->
+                                        navigateFromShell(GithubStoreGraph.RepoIssuesScreen(owner = o, repo = r, sourceHost = h))
+                                    },
+                                    onOpenPulls = { o, r, h ->
+                                        navigateFromShell(GithubStoreGraph.RepoPullsScreen(owner = o, repo = r, sourceHost = h))
+                                    },
+                                    onOpenSecurity = { o, r, h ->
+                                        navigateFromShell(GithubStoreGraph.RepoSecurityScreen(owner = o, repo = r, sourceHost = h))
+                                    },
+                                )
+                            },
                             viewModel = detailsViewModel,
                         )
                     }
@@ -651,6 +699,7 @@ private fun AppNavHost(
                                         owner = args.owner,
                                         repo = args.repo,
                                         issueNumber = issueNumber,
+                                        sourceHost = args.sourceHost,
                                     ),
                                 )
                             },
@@ -703,6 +752,7 @@ private fun AppNavHost(
                                         owner = args.owner,
                                         repo = args.repo,
                                         issueNumber = number,
+                                        sourceHost = args.sourceHost,
                                     ),
                                 )
                             },
@@ -857,9 +907,21 @@ private fun AppNavHost(
         profileGraph(
             navController = navController,
             unreadAnnouncementsCount = announcementsViewModel.unreadCount,
+            unreadInboxCount = unreadInboxCount,
             tabCard = tabCard,
             sharedTransitionScope = sharedTransitionScope,
         )
+
+        composable<GithubStoreGraph.InboxScreen> {
+            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                KomiPredictiveBackFrame {
+                    InboxRoot(
+                        onNavigateBack = { navController.navigateUp() },
+                        onOpenTarget = { target -> navigateResolvedTarget(navController, target) },
+                    )
+                }
+            }
+        }
 
         composable<GithubStoreGraph.RecentlyViewedScreen> {
             CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {

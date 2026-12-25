@@ -193,4 +193,21 @@ sealed interface DetailsAction {
     ) : DetailsAction
 
     data object ResetPreferredVariant : DetailsAction
+
+    data class UpdateAssetFilterDraft(
+        val value: String,
+    ) : DetailsAction
+
+    data class ToggleAssetFilterFallback(
+        val enabled: Boolean,
+    ) : DetailsAction
+
+    data object SaveAssetFilter : DetailsAction
+
+    data object ClearAssetFilter : DetailsAction
+
+    data class OpenCompareVersions(
+        val baseTag: String,
+        val headTag: String,
+    ) : DetailsAction
 }

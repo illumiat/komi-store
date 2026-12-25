@@ -35,6 +35,7 @@ class SecurityViewModel(
     private val route = savedStateHandle.toRoute<GithubStoreGraph.RepoSecurityScreen>()
     private val owner: String = route.owner
     private val repo: String = route.repo
+    private val sourceHost: String? = route.sourceHost
 
     val sceneTicket: SceneTicket = SceneTicket(SceneSlot.StackScreen, "security:$owner/$repo:${hashCode()}")
     private val sceneScope: CoroutineScope
@@ -57,7 +58,7 @@ class SecurityViewModel(
         sceneScope.launch {
             _state.update { it.copy(isLoading = true, errorMessage = null) }
             repository
-                .getSecurityOverview(owner, repo)
+                .getSecurityOverview(owner, repo, sourceHost = sourceHost)
                 .onSuccess { overview ->
                     _state.update { it.copy(isLoading = false, overview = overview, errorMessage = null) }
                 }.onFailure { e ->

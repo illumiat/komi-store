@@ -55,6 +55,7 @@ class IssuesViewModel(
     private val route = savedStateHandle.toRoute<GithubStoreGraph.RepoIssuesScreen>()
     private val owner: String = route.owner
     private val repo: String = route.repo
+    private val sourceHost: String? = route.sourceHost
 
     val sceneTicket: SceneTicket = SceneTicket(SceneSlot.StackScreen, "issues:$owner/$repo:${hashCode()}")
     private val sceneScope: CoroutineScope
@@ -161,7 +162,7 @@ class IssuesViewModel(
         _state.update { it.copy(isCreatingIssue = true) }
         writeRunner.submit(
             key = opKey,
-            block = { repository.createIssue(owner, repo, title, body) },
+            block = { repository.createIssue(owner, repo, title, body, sourceHost = sourceHost) },
             onOutcome = { outcome ->
                 when (outcome) {
                     is WriteOutcome.Succeeded -> {
@@ -224,7 +225,7 @@ class IssuesViewModel(
             _state.update {
                 if (append) it.copy(isLoadingMore = true) else it.copy(isLoading = true, errorMessage = null)
             }
-            val response = repository.getIssues(owner, repo, filter, page)
+            val response = repository.getIssues(owner, repo, filter, page, sourceHost = sourceHost)
             response
                 .onSuccess { result ->
                     if (generation != requestGeneration) return@onSuccess

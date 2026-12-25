@@ -112,6 +112,7 @@ class ViewModelsKoinGraphSmokeTest {
         assertNotNull(koin.get<AppsViewModel>())
         assertNotNull(koin.get<TweaksViewModel>())
         assertNotNull(koin.get<zed.rainxch.tweaks.presentation.diagnostics.DiagnosticsViewModel>())
+        assertNotNull(koin.get<zed.rainxch.profile.presentation.inbox.InboxViewModel>())
         assertNotNull(koin.get<HostTokensViewModel>())
         assertNotNull(koin.get<MirrorPickerViewModel>())
 

@@ -251,6 +251,95 @@ private fun zed.rainxch.profile.presentation.components.buildLibraryItems(state:
     - onAction: STABLE (function type)
 
 @Composable
+private fun zed.rainxch.profile.presentation.inbox.InboxContent(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>, onArchiveLocally: kotlin.Function2<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Boolean, kotlin.Unit>, onToggleUnread: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onTogglePin: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMarkDoneRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMuteRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onSelectTab: STABLE (function type)
+    - onRefresh: STABLE (function type)
+    - onArchiveLocally: STABLE (function type)
+    - onToggleUnread: STABLE (function type)
+    - onTogglePin: STABLE (function type)
+    - onMarkDoneRemotely: STABLE (function type)
+    - onMuteRemotely: STABLE (function type)
+    - onOpenTarget: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+public fun zed.rainxch.profile.presentation.inbox.InboxRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, viewModel: zed.rainxch.profile.presentation.inbox.InboxViewModel): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onNavigateBack: STABLE (function type)
+    - onOpenTarget: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - viewModel: UNSTABLE (has mutable properties or unstable members)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.InboxStatusBanner(state: zed.rainxch.profile.presentation.inbox.InboxState): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.InboxTabStrip(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onSelectTab: STABLE (function type)
+    - onRefresh: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.InboxThreadMenu(isArchivedTab: kotlin.Boolean, isUnread: kotlin.Boolean, isPinned: kotlin.Boolean, showRemoteMute: kotlin.Boolean, onArchiveLocally: kotlin.Function0<kotlin.Unit>, onToggleUnread: kotlin.Function0<kotlin.Unit>, onTogglePin: kotlin.Function0<kotlin.Unit>, onMarkDoneRemotely: kotlin.Function0<kotlin.Unit>, onMuteRemotely: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - isArchivedTab: STABLE (primitive type)
+    - isUnread: STABLE (primitive type)
+    - isPinned: STABLE (primitive type)
+    - showRemoteMute: STABLE (primitive type)
+    - onArchiveLocally: STABLE (function type)
+    - onToggleUnread: STABLE (function type)
+    - onTogglePin: STABLE (function type)
+    - onMarkDoneRemotely: STABLE (function type)
+    - onMuteRemotely: STABLE (function type)
+
+@Composable
+public fun zed.rainxch.profile.presentation.inbox.InboxWorkspacePane(onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, viewModel: zed.rainxch.profile.presentation.inbox.InboxViewModel): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onOpenTarget: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - viewModel: UNSTABLE (has mutable properties or unstable members)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.SwipeableInboxThreadRow(thread: zed.rainxch.core.domain.inbox.InboxThread, isArchivedTab: kotlin.Boolean, showInlineArchive: kotlin.Boolean, onOpen: kotlin.Function0<kotlin.Unit>, onArchiveLocally: kotlin.Function0<kotlin.Unit>, onToggleUnread: kotlin.Function0<kotlin.Unit>, onTogglePin: kotlin.Function0<kotlin.Unit>, onMarkDoneRemotely: kotlin.Function0<kotlin.Unit>, onMuteRemotely: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - thread: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - isArchivedTab: STABLE (primitive type)
+    - showInlineArchive: STABLE (primitive type)
+    - onOpen: STABLE (function type)
+    - onArchiveLocally: STABLE (function type)
+    - onToggleUnread: STABLE (function type)
+    - onTogglePin: STABLE (function type)
+    - onMarkDoneRemotely: STABLE (function type)
+    - onMuteRemotely: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.WorkItemRow(item: zed.rainxch.core.domain.inbox.CrossRepoWorkItem, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - item: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - onClick: STABLE (function type)
+
+@Composable
 private fun zed.rainxch.profile.presentation.whatsnew.BulletRow(text: kotlin.String): kotlin.Unit
   skippable: true
   restartable: true
