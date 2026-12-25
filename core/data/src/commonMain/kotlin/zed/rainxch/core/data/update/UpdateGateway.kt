@@ -6,6 +6,7 @@ import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.UpdateDecision
+import zed.rainxch.core.domain.diagnostics.UpdatePortOutcome
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
@@ -67,7 +68,17 @@ internal class UpdateGateway(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.error("Failed to check updates for ${snapshot.app.packageName}", e)
+            reporter.report(
+                UpdatePortOutcome(
+                    port = "gateway",
+                    outcome = "failed",
+                    severity = DiagnosticSeverity.ERROR,
+                    operationId = operationId,
+                    reasonCode = e::class.simpleName ?: "unexpected",
+                    stage = "gateway-check",
+                ),
+            )
+            logger.debug("Failed to check updates for ${snapshot.app.packageName}: ${e::class.simpleName}")
             store.markChecked(snapshot.app.packageName)
             storedResult(snapshot.app)
         }
@@ -126,7 +137,17 @@ internal class UpdateGateway(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            logger.error("Failed to record the refreshed release for ${snapshot.app.packageName}", e)
+            reporter.report(
+                UpdatePortOutcome(
+                    port = "gateway",
+                    outcome = "failed",
+                    severity = DiagnosticSeverity.ERROR,
+                    operationId = operationId,
+                    reasonCode = e::class.simpleName ?: "unexpected",
+                    stage = "gateway-check-forced",
+                ),
+            )
+            logger.debug("Failed to record the refreshed release for ${snapshot.app.packageName}: ${e::class.simpleName}")
             storedResult(snapshot.app)
         }
 
@@ -163,15 +184,27 @@ internal class UpdateGateway(
     ): UpdateCheckResult {
         val attemptId = (ATTEMPTS - attemptsLeft + 1).toString()
         val app = snapshot.app
-        val evalInput = buildEvaluationInput(snapshot, forced == null)
+        val evalInput = buildEvaluationInput(snapshot, forced == null, operationId)
         val baseNarrowed = buildInitialNarrowed(batch, evalInput, forced, matcher)
         val target = baseNarrowed.matchedTarget
         val guardRegression = WindowRegressionGuard.shouldGuard(app, batch, forced, userInitiated)
         return if (guardRegression && WindowRegressionGuard.regressesStored(app, batch, target)) {
+            reporter.report(
+                UpdatePortOutcome(
+                    port = "gateway",
+                    outcome = "regressedIgnored",
+                    severity = DiagnosticSeverity.INFO,
+                    operationId = operationId,
+                    attemptId = attemptId,
+                    reasonCode = "windowRegressed",
+                    stage = "window-regression-guard",
+                    extraData = mapOf("sourceKind" to batch.sourceProfile.sourceKind.name),
+                ),
+            )
             logger.debug("No progress for ${app.packageName}: the window is older than the stored release ${app.latestVersion}")
             storedResult(app)
         } else {
-            val finalDecision = evaluateWithOptionalProbe(batch, baseNarrowed, evalInput, forced != null)
+            val finalDecision = evaluateWithOptionalProbe(batch, baseNarrowed, evalInput, forced != null, operationId)
             reportDecision(finalDecision, operationId, attemptId)
             logger.debug(
                 "[UPDATE-CHECK] ${app.packageName}: matched=${finalDecision.matchedTarget?.release?.tagName} " +
@@ -198,9 +231,15 @@ internal class UpdateGateway(
     private suspend fun buildEvaluationInput(
         snapshot: UpdateSnapshot,
         canReadInstalledFile: Boolean,
+        operationId: String,
     ): UpdateEvaluationInput {
         val app = snapshot.app
-        val systemInfo = if (canReadInstalledFile) localProbePort.readSystemInfo(app.packageName) else null
+        val systemInfo =
+            if (canReadInstalledFile) {
+                localProbePort.readSystemInfo(app.packageName, operationId)
+            } else {
+                null
+            }
         return UpdateEvaluationInput(
             app = app.toDomain(),
             binding = snapshot.toBindingState(),
@@ -254,6 +293,7 @@ internal class UpdateGateway(
         initialNarrowed: NarrowedContext,
         initialInput: UpdateEvaluationInput,
         isForced: Boolean,
+        operationId: String,
     ): ArbiterDecision.Final =
         when (val first = UpdateArbiter.decide(initialNarrowed, initialInput)) {
             is ArbiterDecision.Final -> {
@@ -261,7 +301,7 @@ internal class UpdateGateway(
             }
 
             is ArbiterDecision.NeedsLocalProbe -> {
-                val probe = localProbePort.probe(initialInput.app, first.request, matcher)
+                val probe = localProbePort.probe(initialInput.app, first.request, matcher, operationId)
                 val upgradedInput = upgradeInputFromProbe(initialInput, probe, matcher)
                 val canRenarrow = !isForced && !probe.driftedDuringProbe
                 val newlyClaimedVariant = hasNewVariantPin(initialInput.app, upgradedInput.app)

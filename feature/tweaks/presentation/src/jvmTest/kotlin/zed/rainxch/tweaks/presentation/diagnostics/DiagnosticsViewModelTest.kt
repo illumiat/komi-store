@@ -16,6 +16,7 @@ import zed.rainxch.core.domain.diagnostics.DiagnosticPage
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.diagnostics.DiagnosticStatus
 import zed.rainxch.core.domain.helpers.ShareManager
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.repository.TweaksRepository
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
@@ -132,6 +133,15 @@ class DiagnosticsViewModelTest {
             return true
         }
 
+        override suspend fun setVerboseCaptureUntil(untilEpochMs: Long?): Boolean {
+            _status.value =
+                _status.value.copy(
+                    captureThreshold = if (untilEpochMs != null) DiagnosticSeverity.DEBUG else DiagnosticSeverity.WARN,
+                    verboseCaptureUntilEpochMs = untilEpochMs,
+                )
+            return true
+        }
+
         override suspend fun clearHistory(): Boolean {
             clears.incrementAndGet()
             return true
@@ -158,6 +168,10 @@ class DiagnosticsViewModelTest {
     ) {
         private val visibleFlow = MutableStateFlow(visible)
         private val capacityFlow = MutableStateFlow(capacity)
+        private val verboseUntilFlow = MutableStateFlow<Long?>(null)
+        private val lastCrashFlow = MutableStateFlow<String?>(null)
+        private val motionFlow = MutableStateFlow(AppMotionPreference.SYSTEM)
+        private val autoTranslateCardsFlow = MutableStateFlow(false)
 
         @Volatile var savedVisible: Set<DiagnosticSeverity>? = null
 
@@ -176,6 +190,42 @@ class DiagnosticsViewModelTest {
 
                     "getDiagnosticCapacityMiB" -> {
                         capacityFlow
+                    }
+
+                    "getDiagnosticVerboseUntilEpochMs" -> {
+                        verboseUntilFlow
+                    }
+
+                    "setDiagnosticVerboseUntilEpochMs" -> {
+                        verboseUntilFlow.value = args[0] as Long?
+                        Unit
+                    }
+
+                    "getLastReportedCrashFile" -> {
+                        lastCrashFlow
+                    }
+
+                    "setLastReportedCrashFile" -> {
+                        lastCrashFlow.value = args[0] as String
+                        Unit
+                    }
+
+                    "getMotionPreference" -> {
+                        motionFlow
+                    }
+
+                    "setMotionPreference" -> {
+                        motionFlow.value = args[0] as AppMotionPreference
+                        Unit
+                    }
+
+                    "getAutoTranslateRepoCards" -> {
+                        autoTranslateCardsFlow
+                    }
+
+                    "setAutoTranslateRepoCards" -> {
+                        autoTranslateCardsFlow.value = args[0] as Boolean
+                        Unit
                     }
 
                     "setDiagnosticVisibleLevels" -> {

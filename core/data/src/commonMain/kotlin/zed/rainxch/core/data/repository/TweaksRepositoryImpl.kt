@@ -28,6 +28,7 @@ import zed.rainxch.core.data.secure.safePut
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.model.announcement.AnnouncementCategory
 import zed.rainxch.core.domain.model.appearance.AccentId
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
@@ -59,6 +60,7 @@ class TweaksRepositoryImpl(
             )
         }
     private val rmwLock = Mutex()
+    private val extraPrefs = TweaksExtraPreferences(ksafe, migrationGate)
     private val customDownloadDirectoryState = MutableStateFlow(getCustomDownloadDirectoryValue())
     private val internalDownloadFallbackState = MutableStateFlow(readInternalDownloadFallback())
 
@@ -144,53 +146,12 @@ class TweaksRepositoryImpl(
     }
 
     override fun getInstallerAttribution(): Flow<zed.rainxch.core.domain.model.installation.InstallerAttribution> =
-        gatedGetFlow(K_INSTALLER_ATTRIBUTION, "").map { decodeInstallerAttribution(it.ifEmpty { null }) }
+        gatedGetFlow(K_INSTALLER_ATTRIBUTION, "").map { decodeInstallerAttributionPreference(it.ifEmpty { null }) }
 
     override suspend fun setInstallerAttribution(attribution: zed.rainxch.core.domain.model.installation.InstallerAttribution) {
         migrationGate.await()
-        ksafe.safePut(K_INSTALLER_ATTRIBUTION, encodeInstallerAttribution(attribution))
+        ksafe.safePut(K_INSTALLER_ATTRIBUTION, encodeInstallerAttributionPreference(attribution))
     }
-
-    private fun decodeInstallerAttribution(raw: String?): zed.rainxch.core.domain.model.installation.InstallerAttribution {
-        if (raw.isNullOrBlank()) return zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault
-        val parts = raw.split(":", limit = 2)
-        return when (parts[0]) {
-            "preset" -> {
-                val key =
-                    parts.getOrNull(1)?.let {
-                        zed.rainxch.core.domain.model.installation.PresetKey
-                            .fromName(it)
-                    }
-                if (key != null) {
-                    zed.rainxch.core.domain.model.installation.InstallerAttribution
-                        .Preset(key)
-                } else {
-                    zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault
-                }
-            }
-
-            "custom" -> {
-                val name = parts.getOrNull(1).orEmpty()
-                if (name.isNotBlank()) {
-                    zed.rainxch.core.domain.model.installation.InstallerAttribution
-                        .Custom(name)
-                } else {
-                    zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault
-                }
-            }
-
-            else -> {
-                zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault
-            }
-        }
-    }
-
-    private fun encodeInstallerAttribution(attribution: zed.rainxch.core.domain.model.installation.InstallerAttribution): String =
-        when (attribution) {
-            zed.rainxch.core.domain.model.installation.InstallerAttribution.SystemDefault -> ""
-            is zed.rainxch.core.domain.model.installation.InstallerAttribution.Preset -> "preset:${attribution.key.name}"
-            is zed.rainxch.core.domain.model.installation.InstallerAttribution.Custom -> "custom:${attribution.packageName.trim()}"
-        }
 
     override fun getAutoUpdateEnabled(): Flow<Boolean> = gatedGetFlow(K_AUTO_UPDATE, false)
 
@@ -525,6 +486,22 @@ class TweaksRepositoryImpl(
         migrationGate.await()
         ksafe.safePut(K_DIAG_CAPACITY_MIB, mebibytes)
     }
+
+    override fun getDiagnosticVerboseUntilEpochMs(): Flow<Long?> = extraPrefs.getDiagnosticVerboseUntilEpochMs()
+
+    override suspend fun setDiagnosticVerboseUntilEpochMs(untilEpochMs: Long?) = extraPrefs.setDiagnosticVerboseUntilEpochMs(untilEpochMs)
+
+    override fun getLastReportedCrashFile(): Flow<String?> = extraPrefs.getLastReportedCrashFile()
+
+    override suspend fun setLastReportedCrashFile(fileName: String) = extraPrefs.setLastReportedCrashFile(fileName)
+
+    override fun getMotionPreference(): Flow<AppMotionPreference> = extraPrefs.getMotionPreference()
+
+    override suspend fun setMotionPreference(pref: AppMotionPreference) = extraPrefs.setMotionPreference(pref)
+
+    override fun getAutoTranslateRepoCards(): Flow<Boolean> = extraPrefs.getAutoTranslateRepoCards()
+
+    override suspend fun setAutoTranslateRepoCards(enabled: Boolean) = extraPrefs.setAutoTranslateRepoCards(enabled)
 
     override fun getAppsSortRule(): Flow<String?> = gatedGetFlow<String?>(K_APPS_SORT_RULE, null)
 

@@ -204,7 +204,6 @@ internal fun testRepository(
         windowCheckRunner = runner,
         updateTasks = updateTasks,
         logger = logger,
-        diagnosticReporter = diagnosticReporter,
     )
 }
 

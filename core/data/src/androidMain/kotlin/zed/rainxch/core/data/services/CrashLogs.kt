@@ -26,6 +26,11 @@ object CrashLogs {
 
     fun latest(context: Context): File? = crashDir(context).listFiles()?.filter { it.isFile }?.maxByOrNull { it.lastModified() }
 
+    fun latestReportPair(context: Context): Pair<String, String>? =
+        latest(context)?.let { file ->
+            runCatching { file.readText() }.getOrNull()?.let { text -> file.name to text }
+        }
+
     private fun write(
         context: Context,
         thread: Thread,

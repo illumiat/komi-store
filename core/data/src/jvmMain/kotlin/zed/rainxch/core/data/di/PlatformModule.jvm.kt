@@ -3,9 +3,11 @@ package zed.rainxch.core.data.di
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.koin.dsl.module
 import zed.rainxch.core.data.diagnostics.DesktopDiagnosticSessionController
 import zed.rainxch.core.data.diagnostics.JvmDiagnosticSink
+import zed.rainxch.core.data.diagnostics.restoreDiagnosticSession
 import zed.rainxch.core.data.download.DefaultDownloadTargetResolver
 import zed.rainxch.core.data.download.DesktopDownloadStoragePreflight
 import zed.rainxch.core.data.download.DownloadStoragePreflight
@@ -14,6 +16,7 @@ import zed.rainxch.core.data.local.data_store.createDataStore
 import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.compat.DatabaseBootstrap
 import zed.rainxch.core.data.local.db.createDatabaseBootstrap
+import zed.rainxch.core.data.logging.KermitLogger
 import zed.rainxch.core.data.scheduling.ConnectivityJudge
 import zed.rainxch.core.data.scheduling.DesktopConnectivityJudge
 import zed.rainxch.core.data.scheduling.DesktopMonotonicClock
@@ -145,11 +148,17 @@ actual val corePlatformModule =
 
         single { JvmDiagnosticSink() }
 
-        single {
+        single(createdAtStart = true) {
+            val scope = get<CoroutineScope>()
             DiagnosticRecorder(
                 sink = get<JvmDiagnosticSink>(),
-                scope = get<CoroutineScope>(),
-            )
+                scope = scope,
+            ).also { recorder ->
+                KermitLogger.bindDiagnosticReporter(recorder)
+                scope.launch {
+                    restoreDiagnosticSession(management = recorder, tweaks = get<TweaksRepository>())
+                }
+            }
         }
 
         single<DiagnosticReporter> { get<DiagnosticRecorder>() }

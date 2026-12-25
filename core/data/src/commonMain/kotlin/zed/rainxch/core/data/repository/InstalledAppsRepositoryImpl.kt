@@ -16,8 +16,6 @@ import zed.rainxch.core.data.network.isBackgroundRequestActive
 import zed.rainxch.core.data.update.UpdateCheckMetadataCodec
 import zed.rainxch.core.data.update.UpdateStore
 import zed.rainxch.core.data.update.storedResult
-import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
-import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
@@ -53,7 +51,6 @@ class InstalledAppsRepositoryImpl internal constructor(
     private val windowCheckRunner: InstalledAppsWindowCheckRunner,
     private val updateTasks: UpdateTasks,
     private val logger: KomiStoreLogger,
-    private val diagnosticReporter: DiagnosticReporter = NoOpDiagnosticReporter,
     private val packageMonitor: PackageMonitor? = null,
 ) : InstalledAppsRepository {
     internal val scheduledUpdates: UpdateTasks get() = updateTasks
@@ -381,15 +378,7 @@ class InstalledAppsRepositoryImpl internal constructor(
         packageName: String,
         enabled: Boolean,
     ) {
-        val operationId = newDiagnosticOperationId()
-        val updated = updateStore.setUpdateCheckEnabled(packageName, enabled)
-        reportDbWrite(
-            reporter = diagnosticReporter,
-            operationId = operationId,
-            stage = "setUpdateCheckEnabled",
-            writeKind = "updateCheckEnabled",
-            affectedRows = updated,
-        )
+        val _ = updateStore.setUpdateCheckEnabled(packageName, enabled)
         if (enabled) {
             try {
                 checkForUpdates(packageName, userInitiated = true)

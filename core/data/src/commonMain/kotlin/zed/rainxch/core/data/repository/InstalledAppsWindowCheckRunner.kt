@@ -87,6 +87,7 @@ internal class InstalledAppsWindowCheckRunner(
                 gateway = gateway,
                 monotonicClock = monotonicClock,
                 appScope = appScope,
+                reporter = diagnosticReporter,
             )
 
     private val localProbePort: LocalProbePort =
@@ -95,6 +96,7 @@ internal class InstalledAppsWindowCheckRunner(
                 packageMonitor = packageMonitor,
                 digestVerifier = digestVerifier,
                 logger = logger.withTag("LocalProbePort"),
+                reporter = diagnosticReporter,
             )
 
     private val parkedInstallSettler =

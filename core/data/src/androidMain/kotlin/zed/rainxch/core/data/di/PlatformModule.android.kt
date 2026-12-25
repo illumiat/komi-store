@@ -3,10 +3,13 @@ package zed.rainxch.core.data.di
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.bind
 import org.koin.dsl.module
 import zed.rainxch.core.data.diagnostics.AndroidDiagnosticSink
+import zed.rainxch.core.data.diagnostics.reportUncaughtCrashIfNew
+import zed.rainxch.core.data.diagnostics.restoreDiagnosticSession
 import zed.rainxch.core.data.download.AndroidDownloadStoragePreflight
 import zed.rainxch.core.data.download.DefaultDownloadTargetResolver
 import zed.rainxch.core.data.download.DownloadStoragePreflight
@@ -15,6 +18,7 @@ import zed.rainxch.core.data.local.data_store.createDataStore
 import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.compat.DatabaseBootstrap
 import zed.rainxch.core.data.local.db.createDatabaseBootstrap
+import zed.rainxch.core.data.logging.KermitLogger
 import zed.rainxch.core.data.network.AndroidLocalNetworkAccessCoordinator
 import zed.rainxch.core.data.scheduling.AndroidConnectivityJudge
 import zed.rainxch.core.data.scheduling.AndroidMonotonicClock
@@ -32,6 +36,7 @@ import zed.rainxch.core.data.services.AndroidLocalizationManager
 import zed.rainxch.core.data.services.AndroidPackageMonitor
 import zed.rainxch.core.data.services.AndroidPendingInstallNotifier
 import zed.rainxch.core.data.services.AndroidUpdateScheduleManager
+import zed.rainxch.core.data.services.CrashLogs
 import zed.rainxch.core.data.services.DownloadForegroundController
 import zed.rainxch.core.data.services.DownloadNotificationObserver
 import zed.rainxch.core.data.services.LocalizationManager
@@ -235,11 +240,24 @@ actual val corePlatformModule =
 
         single { AndroidDiagnosticSink(androidContext()) }
 
-        single {
+        single(createdAtStart = true) {
+            val scope = get<CoroutineScope>()
+            val context = androidContext()
             DiagnosticRecorder(
                 sink = get<AndroidDiagnosticSink>(),
-                scope = get<CoroutineScope>(),
-            )
+                scope = scope,
+            ).also { recorder ->
+                KermitLogger.bindDiagnosticReporter(recorder)
+                scope.launch {
+                    val tweaks = get<TweaksRepository>()
+                    restoreDiagnosticSession(management = recorder, tweaks = tweaks)
+                    reportUncaughtCrashIfNew(
+                        latestCrash = { CrashLogs.latestReportPair(context) },
+                        reporter = recorder,
+                        tweaks = tweaks,
+                    )
+                }
+            }
         }
 
         single<DiagnosticReporter> { get<DiagnosticRecorder>() }

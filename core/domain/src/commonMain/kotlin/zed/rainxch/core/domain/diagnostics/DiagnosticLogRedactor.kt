@@ -2,6 +2,8 @@ package zed.rainxch.core.domain.diagnostics
 
 object DiagnosticLogRedactor {
     private const val REDACTED = "[REDACTED]"
+    private const val REDACTED_USER = "<user>"
+    private const val REDACTED_APP_DATA = "<app-data>"
 
     private const val SECRET_PARAMETER_NAMES =
         "access_token|refresh_token|id_token|token|api_key|apikey|client_secret|password"
@@ -20,6 +22,18 @@ object DiagnosticLogRedactor {
     private val githubToken = Regex("""\b(?:gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,})""")
 
     private val urlUserInfoPassword = Regex("""(?i)\b([a-z][a-z0-9+.-]*://)([^/\s:@]+):([^/\s@]+)@""")
+
+    private val windowsUserPath =
+        Regex("""(?i)([A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/))([^\\/\s"'`<>|:,;\]\)]+)""")
+
+    private val posixUserPath =
+        Regex("""(?<![A-Za-z0-9_.-])(/(?:Users|home)/)([^/\s"'`<>|:,;\]\)]+)""")
+
+    private val androidAppDataPath =
+        Regex("""(?<![A-Za-z0-9_.-])/data/(?:user/\d+|data)(?:/[^/\s"'`<>|:,;\]\)]+)?""")
+
+    private val androidStoragePath =
+        Regex("""(?<![A-Za-z0-9_.-])/storage/emulated/\d+""")
 
     fun redact(text: String): String {
         if (text.isEmpty()) return text
@@ -42,6 +56,16 @@ object DiagnosticLogRedactor {
             urlUserInfoPassword.replace(result) { match ->
                 "${match.groupValues[1]}${match.groupValues[2]}:[REDACTED]@"
             }
+        result =
+            windowsUserPath.replace(result) { match ->
+                "${match.groupValues[1]}$REDACTED_USER"
+            }
+        result =
+            posixUserPath.replace(result) { match ->
+                "${match.groupValues[1]}$REDACTED_USER"
+            }
+        result = androidAppDataPath.replace(result, REDACTED_APP_DATA)
+        result = androidStoragePath.replace(result, REDACTED_APP_DATA)
         return result
     }
 }

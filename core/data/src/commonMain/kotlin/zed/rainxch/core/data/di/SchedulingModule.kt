@@ -172,6 +172,7 @@ private fun Module.registerUpdatePorts() {
             gateway = get(),
             monotonicClock = get(),
             appScope = get(),
+            reporter = get(),
         )
     }
 
@@ -184,6 +185,7 @@ private fun Module.registerUpdatePorts() {
             packageMonitor = get(),
             digestVerifier = get(),
             logger = get<KomiStoreLogger>().withTag("LocalProbePort"),
+            reporter = get(),
         )
     }
 }
@@ -237,7 +239,6 @@ internal fun Module.registerScheduling() {
             windowCheckRunner = get(),
             updateTasks = get(),
             logger = get(),
-            diagnosticReporter = get(),
             packageMonitor = get(),
         )
     }

@@ -17,6 +17,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -41,6 +42,7 @@ class DiagnosticRecorder(
     private val sink: DiagnosticSink,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val defaultCaptureThreshold: DiagnosticSeverity = DiagnosticSeverity.WARN,
 ) : DiagnosticReporter,
     DiagnosticManagement {
     private val processSessionId = Random.nextLong().toHexString()
@@ -49,6 +51,7 @@ class DiagnosticRecorder(
     private val capacity = MutableStateFlow(DiagnosticCapacity.DEFAULT)
     private val dropped = MutableStateFlow(emptyMap<DiagnosticSeverity, Long>())
     private val failures = MutableStateFlow(emptyMap<DiagnosticSeverity, Long>())
+    private val verboseUntilEpochMs = AtomicLong(NO_VERBOSE_DEADLINE)
     private val _status = MutableStateFlow(statusSnapshot(DiagnosticCapacity.DEFAULT, 0L))
     private var generation = 0L
     private var recordOrder = now() * ORDER_PER_MILLISECOND
@@ -84,7 +87,11 @@ class DiagnosticRecorder(
     }
 
     override fun report(event: DiagnosticEvent) {
-        val queued = QueuedEvent(event = event, reportedAt = Clock.System.now().toString(), generation = generation)
+        val nowMs = now()
+        val threshold = effectiveThreshold(nowMs)
+        if (!event.alwaysRecord && event.severity.rank < threshold.rank) return
+        val reportedAt = Instant.fromEpochMilliseconds(nowMs).toString()
+        val queued = QueuedEvent(event = event, reportedAt = reportedAt, generation = generation)
         if (!queues.getValue(event.severity).trySend(queued).isSuccess) {
             dropped.update { counts -> counts + (event.severity to ((counts[event.severity] ?: 0L) + 1L)) }
         }
@@ -126,6 +133,13 @@ class DiagnosticRecorder(
         return true
     }
 
+    override suspend fun setVerboseCaptureUntil(untilEpochMs: Long?): Boolean {
+        val normalized = untilEpochMs?.takeIf { it > now() } ?: NO_VERBOSE_DEADLINE
+        verboseUntilEpochMs.set(normalized)
+        refreshStatus()
+        return true
+    }
+
     override suspend fun clearHistory(): Boolean {
         generation += 1
         queues.values.forEach { queue ->
@@ -154,15 +168,41 @@ class DiagnosticRecorder(
             }
         val effectiveFilter = filter.copy(levels = levels)
         val records = readAll(effectiveFilter).sortedByDescending { it.recordOrder }
+        val snapshot = _status.value
         return DiagnosticExport(
             content = records.joinToString("\n") { it.line },
             scope = scope,
             levelCounts = records.groupingBy { it.level }.eachCount(),
             capacity = capacity.value,
+            schemaVersion = SCHEMA_VERSION,
+            captureThreshold = snapshot.captureThreshold,
+            verboseCaptureUntilEpochMs = snapshot.verboseCaptureUntilEpochMs,
+            droppedEvents = snapshot.levels.values.sumOf { it.droppedEvents },
+            writeFailures = snapshot.levels.values.sumOf { it.writeFailures },
         )
     }
 
     fun observeCapacity(): StateFlow<DiagnosticCapacity> = capacity.asStateFlow()
+
+    private fun effectiveThreshold(nowMs: Long): DiagnosticSeverity {
+        val until = verboseUntilEpochMs.get()
+        return when {
+            until <= NO_VERBOSE_DEADLINE -> {
+                defaultCaptureThreshold
+            }
+
+            nowMs < until -> {
+                DiagnosticSeverity.DEBUG
+            }
+
+            else -> {
+                if (verboseUntilEpochMs.compareAndSet(until, NO_VERBOSE_DEADLINE)) {
+                    scope.launch { refreshStatus() }
+                }
+                defaultCaptureThreshold
+            }
+        }
+    }
 
     private suspend fun write(
         level: DiagnosticSeverity,
@@ -198,8 +238,15 @@ class DiagnosticRecorder(
     private fun statusSnapshot(
         capacity: DiagnosticCapacity,
         used: Long,
-    ): DiagnosticStatus =
-        DiagnosticStatus(
+    ): DiagnosticStatus {
+        val nowMs = now()
+        val rawUntil = verboseUntilEpochMs.get()
+        val activeUntil = rawUntil.takeIf { it > NO_VERBOSE_DEADLINE && nowMs < it }
+        if (rawUntil > NO_VERBOSE_DEADLINE && activeUntil == null) {
+            val _ = verboseUntilEpochMs.compareAndSet(rawUntil, NO_VERBOSE_DEADLINE)
+        }
+        val threshold = if (activeUntil != null) DiagnosticSeverity.DEBUG else defaultCaptureThreshold
+        return DiagnosticStatus(
             capacity = capacity,
             usedBytes = used,
             levels =
@@ -210,7 +257,10 @@ class DiagnosticRecorder(
                     )
                 },
             historyGeneration = generation,
+            captureThreshold = threshold,
+            verboseCaptureUntilEpochMs = activeUntil,
         )
+    }
 
     private fun render(
         level: DiagnosticSeverity,
@@ -254,13 +304,15 @@ class DiagnosticRecorder(
         val done: CompletableDeferred<Unit>,
     ) : QueueItem
 
-    private companion object {
+    companion object {
         const val SCHEMA_VERSION = 1
-        const val QUEUE_CAPACITY = 64
-        const val IDLE_DELAY_MS = 1L
-        const val STATUS_REFRESH_EVERY = 16
-        const val ORDER_PER_MILLISECOND = 1_000L
-        val LEVELS = listOf(DiagnosticSeverity.ERROR, DiagnosticSeverity.WARN, DiagnosticSeverity.INFO, DiagnosticSeverity.DEBUG)
+        private const val NO_VERBOSE_DEADLINE = 0L
+        private const val QUEUE_CAPACITY = 64
+        private const val IDLE_DELAY_MS = 1L
+        private const val STATUS_REFRESH_EVERY = 16
+        private const val ORDER_PER_MILLISECOND = 1_000L
+        private val LEVELS =
+            listOf(DiagnosticSeverity.ERROR, DiagnosticSeverity.WARN, DiagnosticSeverity.INFO, DiagnosticSeverity.DEBUG)
     }
 }
 
@@ -307,6 +359,13 @@ private fun String.toRecord(filter: DiagnosticFilter): DiagnosticRecord? {
             timestamp = wire.timestamp,
             eventName = wire.eventName,
             operationId = wire.operationId,
+            component = wire.component,
+            outcome = wire.outcome,
+            reasonCode = wire.reasonCode,
+            stage = wire.stage,
+            attemptId = wire.attemptId,
+            parentOperationId = wire.parentOperationId,
+            data = wire.data,
         )
     } else {
         null

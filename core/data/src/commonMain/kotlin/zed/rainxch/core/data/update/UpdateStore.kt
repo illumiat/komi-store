@@ -6,11 +6,9 @@ import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.dao.InstalledAppDao
 import zed.rainxch.core.data.local.db.dao.adoptMatchedTag
 import zed.rainxch.core.data.local.db.entities.InstalledAppEntity
-import zed.rainxch.core.domain.diagnostics.DbWriteOutcome
 import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
-import zed.rainxch.core.domain.diagnostics.UpdateApplyOutcome
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.installation.ArtifactDigest
@@ -148,6 +146,8 @@ internal class UpdateStore(
         val writeKind = write.kind()
         var commitStatus = "unknown"
         var reasonCode: String? = null
+        var updateFlagBefore = snapshot.app.isUpdateAvailable
+        var fenceAdvanced = false
         val applied =
             try {
                 inTransaction {
@@ -158,6 +158,7 @@ internal class UpdateStore(
                         reasonCode = "rowMissing"
                         return@inTransaction false
                     }
+                    updateFlagBefore = current.isUpdateAvailable
                     if (!current.updateCheckEnabled) {
                         commitStatus = "checkDisabled"
                         reasonCode = "checkDisabled"
@@ -168,6 +169,7 @@ internal class UpdateStore(
                         reasonCode = "casMiss"
                         return@inTransaction false
                     }
+                    fenceAdvanced = true
                     val wrote = applyWrite(app, current, write, variantReport)
                     if (wrote) {
                         commitStatus = "committed"
@@ -180,7 +182,7 @@ internal class UpdateStore(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                reportWrite(
+                reporter.reportCommitWrite(
                     operationId = operationId,
                     attemptId = attemptId,
                     stage = stage,
@@ -189,11 +191,14 @@ internal class UpdateStore(
                     reasonCode = e::class.simpleName,
                     applied = false,
                     severity = DiagnosticSeverity.ERROR,
+                    updateFlagBefore = updateFlagBefore,
+                    updateFlagAfter = null,
+                    fenceAdvanced = false,
                 )
                 throw e
             }
 
-        reportWrite(
+        reporter.reportCommitWrite(
             operationId = operationId,
             attemptId = attemptId,
             stage = stage,
@@ -202,15 +207,27 @@ internal class UpdateStore(
             reasonCode = reasonCode,
             applied = applied,
             severity = DiagnosticSeverity.INFO,
+            updateFlagBefore = updateFlagBefore,
+            updateFlagAfter = resolvedUpdateFlagAfter(write, updateFlagBefore, applied),
+            fenceAdvanced = fenceAdvanced,
         )
         return applied
     }
 
     suspend fun saveInstalledApp(app: InstalledAppEntity) {
-        inTransaction {
-            installedAppsDao.insertApp(app)
-            fenceDao.advanceForInstall(app.packageName)
-        }
+        val result =
+            inTransaction {
+                val before = installedAppsDao.getAppByPackage(app.packageName)?.isUpdateAvailable
+                installedAppsDao.insertApp(app)
+                fenceDao.advanceForInstall(app.packageName)
+                DirectMutationResult(
+                    applied = true,
+                    updateFlagBefore = before,
+                    updateFlagAfter = app.isUpdateAvailable,
+                    fenceAdvanced = true,
+                )
+            }
+        reporter.reportDirectMutation(writeKind = "saveInstalledApp", stage = "saveInstalledApp", result = result)
     }
 
     suspend fun writeUpdateState(
@@ -228,55 +245,79 @@ internal class UpdateStore(
     suspend fun setIncludePreReleases(
         packageName: String,
         enabled: Boolean,
-    ): Boolean =
-        inTransaction {
-            val current = installedAppsDao.getAppByPackage(packageName)
-            if (current == null || current.includePreReleases == enabled) {
-                false
-            } else {
-                installedAppsDao.updateIncludePreReleases(packageName, enabled)
-                installedAppsDao.clearLatestObservationSnapshot(packageName)
-                fenceDao.advanceForInstall(packageName)
-                true
+    ): Boolean {
+        val result =
+            inTransaction {
+                val current = installedAppsDao.getAppByPackage(packageName)
+                if (current == null || current.includePreReleases == enabled) {
+                    DirectMutationResult(applied = false, updateFlagBefore = current?.isUpdateAvailable)
+                } else {
+                    installedAppsDao.updateIncludePreReleases(packageName, enabled)
+                    installedAppsDao.clearLatestObservationSnapshot(packageName)
+                    fenceDao.advanceForInstall(packageName)
+                    DirectMutationResult(
+                        applied = true,
+                        updateFlagBefore = current.isUpdateAvailable,
+                        updateFlagAfter = false,
+                    )
+                }
             }
-        }
+        reporter.reportDirectMutation("includePreReleases", "policy", result, emitApplyOutcome = true)
+        return result.applied
+    }
 
     suspend fun setAssetFilter(
         packageName: String,
         regex: String?,
         fallbackToOlderReleases: Boolean,
-    ): Boolean =
-        inTransaction {
-            val current = installedAppsDao.getAppByPackage(packageName)
-            val unchanged =
-                current != null &&
-                    current.assetFilterRegex == regex &&
-                    current.fallbackToOlderReleases == fallbackToOlderReleases
-            if (current == null || unchanged) {
-                false
-            } else {
-                installedAppsDao.updateAssetFilter(packageName, regex, fallbackToOlderReleases)
-                installedAppsDao.clearLatestObservationSnapshot(packageName)
-                fenceDao.advanceForInstall(packageName)
-                true
+    ): Boolean {
+        val result =
+            inTransaction {
+                val current = installedAppsDao.getAppByPackage(packageName)
+                val unchanged =
+                    current != null &&
+                        current.assetFilterRegex == regex &&
+                        current.fallbackToOlderReleases == fallbackToOlderReleases
+                if (current == null || unchanged) {
+                    DirectMutationResult(applied = false, updateFlagBefore = current?.isUpdateAvailable)
+                } else {
+                    installedAppsDao.updateAssetFilter(packageName, regex, fallbackToOlderReleases)
+                    installedAppsDao.clearLatestObservationSnapshot(packageName)
+                    fenceDao.advanceForInstall(packageName)
+                    DirectMutationResult(
+                        applied = true,
+                        updateFlagBefore = current.isUpdateAvailable,
+                        updateFlagAfter = false,
+                    )
+                }
             }
-        }
+        reporter.reportDirectMutation("assetFilter", "policy", result, emitApplyOutcome = true)
+        return result.applied
+    }
 
     suspend fun setDetectAssetRebuildsInRelease(
         packageName: String,
         enabled: Boolean,
-    ): Boolean =
-        inTransaction {
-            val current = installedAppsDao.getAppByPackage(packageName)
-            if (current == null || current.detectAssetRebuildsInRelease == enabled) {
-                false
-            } else {
-                installedAppsDao.updateDetectAssetRebuildsInRelease(packageName, enabled)
-                installedAppsDao.clearLatestObservationSnapshot(packageName)
-                fenceDao.advanceForInstall(packageName)
-                true
+    ): Boolean {
+        val result =
+            inTransaction {
+                val current = installedAppsDao.getAppByPackage(packageName)
+                if (current == null || current.detectAssetRebuildsInRelease == enabled) {
+                    DirectMutationResult(applied = false, updateFlagBefore = current?.isUpdateAvailable)
+                } else {
+                    installedAppsDao.updateDetectAssetRebuildsInRelease(packageName, enabled)
+                    installedAppsDao.clearLatestObservationSnapshot(packageName)
+                    fenceDao.advanceForInstall(packageName)
+                    DirectMutationResult(
+                        applied = true,
+                        updateFlagBefore = current.isUpdateAvailable,
+                        updateFlagAfter = false,
+                    )
+                }
             }
-        }
+        reporter.reportDirectMutation("detectAssetRebuilds", "policy", result, emitApplyOutcome = true)
+        return result.applied
+    }
 
     @Suppress("LongParameterList")
     suspend fun setPreferredVariant(
@@ -286,49 +327,68 @@ internal class UpdateStore(
         glob: String?,
         pickedIndex: Int?,
         siblingCount: Int?,
-    ): Boolean =
-        inTransaction {
-            val current = installedAppsDao.getAppByPackage(packageName)
-            val normalizedSiblingCount = siblingCount?.takeIf { it > 0 }
-            val unchanged =
-                current != null &&
-                    current.preferredAssetVariant == variant &&
-                    current.preferredAssetTokens == tokens &&
-                    current.assetGlobPattern == glob &&
-                    current.pickedAssetIndex == pickedIndex &&
-                    current.pickedAssetSiblingCount == normalizedSiblingCount &&
-                    !current.preferredVariantStale
-            if (current == null || unchanged) {
-                false
-            } else {
-                installedAppsDao.updatePreferredVariant(
-                    packageName = packageName,
-                    variant = variant,
-                    tokens = tokens,
-                    glob = glob,
-                    pickedIndex = pickedIndex,
-                    siblingCount = normalizedSiblingCount,
-                )
-                installedAppsDao.clearLatestObservationSnapshot(packageName)
-                fenceDao.advanceForInstall(packageName)
-                true
+    ): Boolean {
+        val result =
+            inTransaction {
+                val current = installedAppsDao.getAppByPackage(packageName)
+                val normalizedSiblingCount = siblingCount?.takeIf { it > 0 }
+                val unchanged =
+                    current != null &&
+                        current.preferredAssetVariant == variant &&
+                        current.preferredAssetTokens == tokens &&
+                        current.assetGlobPattern == glob &&
+                        current.pickedAssetIndex == pickedIndex &&
+                        current.pickedAssetSiblingCount == normalizedSiblingCount &&
+                        !current.preferredVariantStale
+                if (current == null || unchanged) {
+                    DirectMutationResult(applied = false, updateFlagBefore = current?.isUpdateAvailable)
+                } else {
+                    installedAppsDao.updatePreferredVariant(
+                        packageName = packageName,
+                        variant = variant,
+                        tokens = tokens,
+                        glob = glob,
+                        pickedIndex = pickedIndex,
+                        siblingCount = normalizedSiblingCount,
+                    )
+                    installedAppsDao.clearLatestObservationSnapshot(packageName)
+                    fenceDao.advanceForInstall(packageName)
+                    DirectMutationResult(
+                        applied = true,
+                        updateFlagBefore = current.isUpdateAvailable,
+                        updateFlagAfter = false,
+                    )
+                }
             }
-        }
+        reporter.reportDirectMutation("preferredVariant", "policy", result, emitApplyOutcome = true)
+        return result.applied
+    }
 
     suspend fun setUpdateCheckEnabled(
         packageName: String,
         enabled: Boolean,
-    ): Int =
-        inTransaction {
-            val updated = installedAppsDao.updateUpdateCheckEnabled(packageName, enabled)
-            if (updated > 0) {
-                if (!enabled) {
-                    installedAppsDao.clearUpdateCheckMetadata(packageName, Clock.System.now().toEpochMilliseconds())
+    ): Int {
+        val result =
+            inTransaction {
+                val before = installedAppsDao.getAppByPackage(packageName)?.isUpdateAvailable
+                val updated = installedAppsDao.updateUpdateCheckEnabled(packageName, enabled)
+                if (updated > 0) {
+                    if (!enabled) {
+                        installedAppsDao.clearUpdateCheckMetadata(packageName, Clock.System.now().toEpochMilliseconds())
+                    }
+                    fenceDao.advanceForInstall(packageName)
                 }
-                fenceDao.advanceForInstall(packageName)
+                DirectMutationResult(
+                    applied = updated > 0,
+                    affectedRows = updated.toLong(),
+                    updateFlagBefore = before,
+                    updateFlagAfter = if (updated > 0 && !enabled) false else before,
+                    fenceAdvanced = updated > 0,
+                )
             }
-            updated
-        }
+        reporter.reportDirectMutation("updateCheckEnabled", "setUpdateCheckEnabled", result, emitApplyOutcome = true)
+        return result.affectedRows.toInt()
+    }
 
     suspend fun updateSigningFingerprint(
         packageName: String,
@@ -358,19 +418,27 @@ internal class UpdateStore(
         explicitAdvisory: UpdateAdvisory? = null,
         clearMetadata: Boolean = false,
         transform: (InstalledAppEntity) -> InstalledAppEntity,
-    ): Boolean =
-        inTransaction {
-            val current = installedAppsDao.getAppByPackage(packageName)
-            if (current == null) {
-                false
-            } else {
-                val next = transform(current)
-                val metadata = resolveRewrittenMetadata(current, next, explicitAdvisory, clearMetadata)
-                installedAppsDao.updateApp(next.copy(updateCheckMetadataJson = metadata))
-                fenceDao.advanceForInstall(packageName)
-                true
+    ): Boolean {
+        val result =
+            inTransaction {
+                val current = installedAppsDao.getAppByPackage(packageName)
+                if (current == null) {
+                    DirectMutationResult(applied = false)
+                } else {
+                    val next = transform(current)
+                    val metadata = resolveRewrittenMetadata(current, next, explicitAdvisory, clearMetadata)
+                    installedAppsDao.updateApp(next.copy(updateCheckMetadataJson = metadata))
+                    fenceDao.advanceForInstall(packageName)
+                    DirectMutationResult(
+                        applied = true,
+                        updateFlagBefore = current.isUpdateAvailable,
+                        updateFlagAfter = next.isUpdateAvailable,
+                    )
+                }
             }
-        }
+        reporter.reportDirectMutation("rewriteRow", "rewriteRow", result)
+        return result.applied
+    }
 
     suspend fun markChecked(packageName: String) {
         inTransaction {
@@ -381,36 +449,70 @@ internal class UpdateStore(
     }
 
     suspend fun clearStoredUpdateState(packageName: String) {
-        writeUpdateState(packageName) {
-            installedAppsDao.clearUpdateCheckMetadata(packageName, Clock.System.now().toEpochMilliseconds())
-        }
+        val result =
+            inTransaction {
+                val current = installedAppsDao.getAppByPackage(packageName)
+                if (current == null) {
+                    DirectMutationResult(applied = false)
+                } else {
+                    installedAppsDao.clearUpdateCheckMetadata(packageName, Clock.System.now().toEpochMilliseconds())
+                    fenceDao.advanceForInstall(packageName)
+                    DirectMutationResult(
+                        applied = true,
+                        updateFlagBefore = current.isUpdateAvailable,
+                        updateFlagAfter = false,
+                    )
+                }
+            }
+        reporter.reportDirectMutation("clearStoredUpdateState", "clearStoredUpdateState", result, emitApplyOutcome = true)
     }
 
     suspend fun setSkippedReleaseTag(
         packageName: String,
         tag: String?,
     ) {
-        inTransaction {
-            val current = installedAppsDao.getAppByPackage(packageName) ?: return@inTransaction
-            val normalized = tag?.trim()?.takeIf { it.isNotEmpty() }
-            val clearAvailableAndMetadata =
-                normalized != null &&
-                    current.latestVersion != null &&
-                    VersionMath.isExactSameVersion(current.latestVersion, normalized)
-            installedAppsDao.setSkippedReleaseTag(
-                packageName = packageName,
-                tag = normalized,
-                clearAvailableAndMetadata = clearAvailableAndMetadata,
-            )
-            fenceDao.advanceForInstall(packageName)
-        }
+        val result =
+            inTransaction {
+                val current = installedAppsDao.getAppByPackage(packageName)
+                if (current == null) {
+                    DirectMutationResult(applied = false)
+                } else {
+                    val normalized = tag?.trim()?.takeIf { it.isNotEmpty() }
+                    val clearAvailableAndMetadata =
+                        normalized != null &&
+                            current.latestVersion != null &&
+                            VersionMath.isExactSameVersion(current.latestVersion, normalized)
+                    installedAppsDao.setSkippedReleaseTag(
+                        packageName = packageName,
+                        tag = normalized,
+                        clearAvailableAndMetadata = clearAvailableAndMetadata,
+                    )
+                    fenceDao.advanceForInstall(packageName)
+                    DirectMutationResult(
+                        applied = true,
+                        updateFlagBefore = current.isUpdateAvailable,
+                        updateFlagAfter = if (clearAvailableAndMetadata) false else current.isUpdateAvailable,
+                    )
+                }
+            }
+        reporter.reportDirectMutation("skippedReleaseTag", "skip", result, emitApplyOutcome = true)
     }
 
     suspend fun delete(packageName: String) {
-        inTransaction {
-            installedAppsDao.deleteByPackageName(packageName)
-            fenceDao.delete(packageName)
-        }
+        val result =
+            inTransaction {
+                val before = installedAppsDao.getAppByPackage(packageName)
+                installedAppsDao.deleteByPackageName(packageName)
+                fenceDao.delete(packageName)
+                DirectMutationResult(
+                    applied = before != null,
+                    affectedRows = if (before != null) 1L else 0L,
+                    updateFlagBefore = before?.isUpdateAvailable,
+                    updateFlagAfter = null,
+                    fenceAdvanced = false,
+                )
+            }
+        reporter.reportDirectMutation("deleteInstalledApp", "delete", result)
     }
 
     private suspend fun applyWrite(
@@ -436,58 +538,6 @@ internal class UpdateStore(
                 ) > 0
             }
         }
-
-    private fun resolveRewrittenMetadata(
-        current: InstalledAppEntity,
-        next: InstalledAppEntity,
-        explicitAdvisory: UpdateAdvisory?,
-        clearMetadata: Boolean,
-    ): String? =
-        when {
-            explicitAdvisory != null -> {
-                val availability =
-                    if (next.isUpdateAvailable) {
-                        UpdateAvailability.UpdateAvailable
-                    } else {
-                        UpdateAvailability.UpToDate
-                    }
-                UpdateCheckMetadataCodec.encode(
-                    UpdateCheckResult(
-                        availability = availability,
-                        reason = UpdateReason.UP_TO_DATE,
-                        advisory = explicitAdvisory,
-                    ),
-                    current.updateCheckMetadataJson,
-                )
-            }
-
-            clearMetadata -> {
-                null
-            }
-
-            next.updateCheckMetadataJson != null -> {
-                next.updateCheckMetadataJson
-            }
-
-            identityAndUpdateStatusUnchanged(current, next) -> {
-                current.updateCheckMetadataJson
-            }
-
-            else -> {
-                null
-            }
-        }
-
-    private fun identityAndUpdateStatusUnchanged(
-        current: InstalledAppEntity,
-        next: InstalledAppEntity,
-    ): Boolean =
-        current.isUpdateAvailable == next.isUpdateAvailable &&
-            current.installedVersion == next.installedVersion &&
-            current.installedVersionCode == next.installedVersionCode &&
-            current.installedAssetDigest == next.installedAssetDigest &&
-            current.boundAt == next.boundAt &&
-            current.signingFingerprint == next.signingFingerprint
 
     private suspend fun <R> inTransaction(block: suspend () -> R): R =
         database.useWriterConnection { writer ->
@@ -547,37 +597,6 @@ internal class UpdateStore(
         }
         return true
     }
-
-    private fun resolveLatestVersionCode(
-        app: InstalledAppEntity,
-        matchedRelease: GithubRelease,
-        matchedAsset: GithubAsset,
-        canonicalMatchedDigest: String?,
-    ): Long? {
-        val assetChanged =
-            VersionMath.assetBuildChanged(
-                matchedReleaseId = matchedRelease.id,
-                matchedAssetId = matchedAsset.id,
-                matchedDigest = canonicalMatchedDigest,
-                matchedSize = matchedAsset.size,
-                storedReleaseId = app.latestReleaseId,
-                storedAssetId = app.latestAssetId,
-                storedDigest = app.latestAssetDigest,
-                storedSize = app.latestAssetSize,
-            )
-        return if (matchedRelease.tagName == app.latestVersion && !assetChanged) app.latestVersionCode else null
-    }
-
-    private fun resolveEffectivePublishedAt(
-        release: GithubRelease,
-        asset: GithubAsset,
-    ): String =
-        VersionMath.resolveEffectivePublishedAt(
-            tagName = release.tagName,
-            releasePublishedAt = release.publishedAt,
-            assetUpdatedAt = asset.updatedAt,
-            assetCreatedAt = asset.createdAt,
-        ) ?: release.publishedAt
 
     private suspend fun reconcileInstalledProvenance(
         app: InstalledAppEntity,
@@ -660,60 +679,6 @@ internal class UpdateStore(
         if (write.backfilledPublishedAt != null) {
             installedAppsDao.setInstalledReleasePublishedAt(packageName, write.backfilledPublishedAt)
         }
-    }
-
-    private fun hasNoStoredIdentity(
-        app: InstalledAppEntity,
-        storedInstalledDigest: String?,
-    ): Boolean = app.installedAssetId == null && storedInstalledDigest == null && app.installedReleaseId == null
-
-    @Suppress("LongParameterList")
-    private fun reportWrite(
-        operationId: String,
-        attemptId: String,
-        stage: String,
-        writeKind: String,
-        commitStatus: String,
-        reasonCode: String?,
-        applied: Boolean,
-        severity: DiagnosticSeverity,
-    ) {
-        reporter.report(
-            DbWriteOutcome(
-                outcome =
-                    when {
-                        severity == DiagnosticSeverity.ERROR -> "failed"
-                        applied -> "committed"
-                        else -> "noWrite"
-                    },
-                severity = severity,
-                writeKind = writeKind,
-                commitStatus = commitStatus,
-                operationId = operationId,
-                reasonCode = reasonCode,
-                affectedRows = if (applied) 1L else 0L,
-                stage = stage,
-                attemptId = attemptId,
-            ),
-        )
-        reporter.report(
-            UpdateApplyOutcome(
-                outcome =
-                    when {
-                        severity == DiagnosticSeverity.ERROR -> "failed"
-                        applied -> "applied"
-                        commitStatus == "casMiss" -> "superseded"
-                        else -> "notApplied"
-                    },
-                severity = severity,
-                applyKind = writeKind,
-                writeStatus = commitStatus,
-                operationId = operationId,
-                stage = stage,
-                attemptId = attemptId,
-                reasonCode = reasonCode,
-            ),
-        )
     }
 }
 

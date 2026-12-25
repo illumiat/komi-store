@@ -16,14 +16,15 @@ enum class DiagnosticComponent(
     DB("db"),
     UPDATE("update"),
     UI("ui"),
+    RUNTIME("runtime"),
 }
 
 interface DiagnosticEvent {
     val eventName: String
     val severity: DiagnosticSeverity
 
-    // Retained for source compatibility. All four severities are always recorded at their
-    // declared severity; no caller-side threshold bypass exists.
+    // Default capture threshold is WARN. Low-frequency critical fallback or lifecycle events may
+    // override alwaysRecord = true so they persist even when verbose capture is off.
     val alwaysRecord: Boolean get() = false
     val component: DiagnosticComponent
     val outcome: String
@@ -155,4 +156,49 @@ data class UiUpdateIndicator(
             put("source", source)
             put("checkState", checkState)
         }
+}
+
+data class UpdatePortOutcome(
+    val port: String,
+    override val outcome: String,
+    override val severity: DiagnosticSeverity,
+    override val operationId: String? = null,
+    override val parentOperationId: String? = null,
+    override val stage: String? = null,
+    override val attemptId: String? = null,
+    override val reasonCode: String? = null,
+    val extraData: Map<String, String> = emptyMap(),
+) : DiagnosticEvent {
+    override val eventName: String = "update.portOutcome"
+    override val component: DiagnosticComponent = DiagnosticComponent.UPDATE
+    override val data: Map<String, String> =
+        buildMap {
+            put("port", port)
+            putAll(extraData)
+        }
+}
+
+data class RuntimeDiagnosticEvent(
+    override val eventName: String = EVENT_LOG,
+    override val outcome: String,
+    override val severity: DiagnosticSeverity,
+    override val stage: String? = null,
+    override val reasonCode: String? = null,
+    override val operationId: String? = null,
+    val summary: String,
+    val extraData: Map<String, String> = emptyMap(),
+) : DiagnosticEvent {
+    override val component: DiagnosticComponent = DiagnosticComponent.RUNTIME
+    override val parentOperationId: String? = null
+    override val attemptId: String? = null
+    override val data: Map<String, String> =
+        buildMap {
+            put("summary", summary)
+            putAll(extraData)
+        }
+
+    companion object {
+        const val EVENT_LOG = "runtime.log"
+        const val EVENT_UNCAUGHT_CRASH = "runtime.uncaughtCrash"
+    }
 }
