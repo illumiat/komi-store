@@ -430,7 +430,7 @@ class InboxRepositoryImpl(
                 collected += fetchForgejoMyWorkItems(forgejoHosts, isPullRequest, page, perPage)
             }
 
-            if (collected.isEmpty() && githubError != null && forgejoHosts.isEmpty()) {
+            if (collected.isEmpty() && githubError != null) {
                 Result.failure(githubError)
             } else {
                 Result.success(collected.sortedByDescending { parseInboxTimestampEpochMs(it.updatedAt) })

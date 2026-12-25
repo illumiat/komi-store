@@ -202,11 +202,23 @@ internal class AttachmentUploadCoordinator(
                     }
                 },
                 decode = { response ->
-                    if (!response.status.isSuccess()) error("Track B upload HTTP ${response.status.value}")
-                    val root = json.parseToJsonElement(response.bodyAsText()) as? JsonObject
-                    val contentObj = root?.get("content") as? JsonObject
-                    contentObj?.optUploadString("download_url")
-                        ?: "https://raw.githubusercontent.com/$owner/$repoName/main/$repoPath"
+                    val deterministicUrl = "https://raw.githubusercontent.com/$owner/$repoName/main/$repoPath"
+                    when {
+                        response.status == HttpStatusCode.UnprocessableEntity -> {
+                            // Content-addressed path already exists in the assets repo: reuse idempotently.
+                            deterministicUrl
+                        }
+
+                        !response.status.isSuccess() -> {
+                            error("Track B upload HTTP ${response.status.value}")
+                        }
+
+                        else -> {
+                            val root = json.parseToJsonElement(response.bodyAsText()) as? JsonObject
+                            val contentObj = root?.get("content") as? JsonObject
+                            contentObj?.optUploadString("download_url") ?: deterministicUrl
+                        }
+                    }
                 },
             )
         val safeName = sanitizeFileName(attachment.fileName)

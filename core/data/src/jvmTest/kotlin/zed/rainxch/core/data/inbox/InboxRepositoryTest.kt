@@ -139,6 +139,34 @@ class InboxRepositoryTest {
             }
         }
 
+    @Test
+    fun my_work_items_surfaces_github_error_when_forgejo_configured_but_empty() =
+        runBlocking<Unit> {
+            val hostTokens = FakeHostTokenRepository()
+            hostTokens.set("codeberg.org", "fj-tok", "Codeberg")
+            val failingGithub =
+                HttpClient(
+                    MockEngine { respond(content = "boom", status = HttpStatusCode.InternalServerError) },
+                )
+            val repo =
+                InboxRepositoryImpl(
+                    inboxThreadDao = InMemoryInboxThreadDao(),
+                    inboxPollCursorDao = InMemoryInboxCursorDao(),
+                    githubClientProvider = { failingGithub },
+                    tokenStore = FakeTokenStore("gho_inbox_tok"),
+                    forgejoClientRegistry = null,
+                    hostTokenRepository = hostTokens,
+                    gateway = null,
+                    logger = NoopLogger,
+                )
+            try {
+                val result = repo.getMyIssues()
+                assertTrue(result.isFailure, "GitHub failure must not be swallowed when Forgejo yields no items")
+            } finally {
+                failingGithub.close()
+            }
+        }
+
     private fun buildRepo(
         threadDao: InboxThreadDao,
         cursorDao: InboxPollCursorDao,

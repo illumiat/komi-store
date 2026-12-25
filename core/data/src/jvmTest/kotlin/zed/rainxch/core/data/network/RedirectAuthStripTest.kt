@@ -7,6 +7,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
 import zed.rainxch.core.data.scheduling.CredentialGenerationTracker
@@ -156,6 +157,53 @@ class RedirectAuthStripTest {
                 assertNull(captured[1].cookie)
             } finally {
                 provider.close()
+                baseClient.close()
+            }
+        }
+
+    @Test
+    fun forgejo_custom_port_preserves_auth_on_first_hop_and_strips_on_cross_port_redirect() =
+        runBlocking<Unit> {
+            assertTrue(GithubAssetAuth.shouldAttachForgejoToken(Url("https://git.local:3000/api/v1/user"), "git.local:3000"))
+            assertTrue(GithubAssetAuth.shouldAttachForgejoToken(Url("https://[::1]:3000/api/v1/user"), "[::1]:3000"))
+            assertFalse(GithubAssetAuth.shouldAttachForgejoToken(Url("https://git.local:9000/bucket/a.png"), "git.local:3000"))
+
+            val captured = mutableListOf<CapturedHop>()
+            val hostTokens = FakeHostTokenRepository()
+            hostTokens.set("git.local:3000", "fj_port_token", "Local Forgejo")
+            val baseClient =
+                HttpClient(
+                    MockEngine { request ->
+                        captured +=
+                            CapturedHop(
+                                url = request.url.toString(),
+                                authorization = request.headers[HttpHeaders.Authorization],
+                                cookie = request.headers[HttpHeaders.Cookie],
+                            )
+                        if (request.url.port == 3000) {
+                            respond(
+                                content = "",
+                                status = HttpStatusCode.Found,
+                                headers = headersOf(HttpHeaders.Location, "https://git.local:9000/minio/pic.png"),
+                            )
+                        } else {
+                            respond(content = "ok", status = HttpStatusCode.OK)
+                        }
+                    },
+                )
+            val forgejo = ForgejoApiClient.createForTesting("git.local:3000", baseClient, hostTokens)
+            try {
+                val response =
+                    forgejo.httpClient.get("https://git.local:3000/api/v1/repos/a/b/attachments/1") {
+                        header(HttpHeaders.Cookie, "sid=secret")
+                    }
+                assertEquals(HttpStatusCode.OK, response.status)
+                assertEquals(2, captured.size)
+                assertEquals("token fj_port_token", captured[0].authorization)
+                assertNull(captured[1].authorization)
+                assertNull(captured[1].cookie)
+            } finally {
+                forgejo.close()
                 baseClient.close()
             }
         }

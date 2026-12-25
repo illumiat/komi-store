@@ -289,7 +289,7 @@ internal class RepoCodeAndCompareFetcher(
         isPrivateRepo: Boolean,
     ): ByteArray {
         val publicRaw =
-            if (!isPrivateRepo && !meta.downloadUrl.isNullOrBlank()) {
+            if (host == null && !isPrivateRepo && !meta.downloadUrl.isNullOrBlank()) {
                 fetchPublicRawBytes(meta.downloadUrl, cleanPath)
             } else {
                 null
@@ -444,7 +444,8 @@ internal class RepoCodeAndCompareFetcher(
                 async {
                     runForgejoTextOrEmpty(host, "repo-fj-compare-diff:$host:$owner/$repo:$spec") {
                         val client = registry.clientFor(host)
-                        client.httpClient.get("https://$host/$owner/$repo/compare/$spec.diff")
+                        val siteBase = client.apiBaseUrl.removeSuffix("/api/v1").trimEnd('/')
+                        client.httpClient.get("$siteBase/$owner/$repo/compare/$spec.diff")
                     }
                 }
             val jsonText = jsonDeferred.await()

@@ -153,6 +153,79 @@ class RepoCodeCompareAndDiscussionTest {
             }
         }
 
+    @Test
+    fun forgejo_public_file_never_hits_github_raw_client_and_track_b_422_is_idempotent() =
+        runBlocking<Unit> {
+            val rawClientCalls = AtomicInteger(0)
+            val rawClient =
+                HttpClient(
+                    MockEngine {
+                        rawClientCalls.incrementAndGet()
+                        respond("no", HttpStatusCode.InternalServerError)
+                    },
+                )
+            val fjBase = mockForgejoPublicFileClient()
+            val gh422Client =
+                HttpClient(
+                    MockEngine { request ->
+                        val body = if (request.url.encodedPath.endsWith("/user/repos")) "{}" else """{"message":"sha"}"""
+                        respond(body, HttpStatusCode.UnprocessableEntity, jsonHeaders())
+                    },
+                )
+            val hostTokens = EmptyHostTokenRepo()
+            val registry =
+                ForgejoClientRegistry(
+                    proxyConfigFlow = MutableStateFlow(ProxyConfig.None),
+                    hostTokenRepository = hostTokens,
+                    clientFactory = { host, _ -> ForgejoApiClient.createForTesting(host, fjBase, hostTokens) },
+                )
+            try {
+                val fetcher = RepoCodeAndCompareFetcher({ gh422Client }, { rawClient }, registry, GatewayNetworkRunner(null), null)
+                val file = fetcher.getFileContent("a", "b", "README.md", "main", "codeberg.org", isPrivateRepo = false).getOrThrow()
+                assertEquals(0, rawClientCalls.get(), "Forgejo public file must not hit GitHub raw client")
+                assertEquals("hello forge", file.text)
+
+                val coordinator = AttachmentUploadCoordinator({ gh422Client }, registry, GatewayNetworkRunner(null), null)
+                val png = AttachmentPayload("dup.png", "image/png", byteArrayOf(7, 8, 9))
+                val outcome =
+                    coordinator.uploadGithubAttachment(
+                        1L,
+                        "alice",
+                        RepoPermissions(push = false),
+                        png,
+                        confirmedAssetsRepo = true,
+                    )
+                assertIs<AttachmentUploadOutcome.Uploaded>(outcome)
+                assertTrue(outcome.imageUrl.startsWith("https://raw.githubusercontent.com/alice/komi-assets/main/uploads/"))
+            } finally {
+                registry.close()
+                fjBase.close()
+                rawClient.close()
+                gh422Client.close()
+            }
+        }
+
+    private fun mockForgejoPublicFileClient(): HttpClient =
+        HttpClient(
+            MockEngine { request ->
+                val path = request.url.encodedPath
+                when {
+                    path.endsWith("/contents/README.md") -> {
+                        val dl = "https://codeberg.org/a/b/raw/branch/main/README.md"
+                        respond("""{"size":11,"download_url":"$dl"}""", HttpStatusCode.OK, jsonHeaders())
+                    }
+
+                    path.endsWith("/raw/README.md") -> {
+                        respond("hello forge", HttpStatusCode.OK)
+                    }
+
+                    else -> {
+                        respond("{}", HttpStatusCode.OK, jsonHeaders())
+                    }
+                }
+            },
+        )
+
     private fun mockGithubCodeAndCiClient(): HttpClient =
         HttpClient(
             MockEngine { request ->

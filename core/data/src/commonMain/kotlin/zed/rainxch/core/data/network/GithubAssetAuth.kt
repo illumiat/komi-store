@@ -70,10 +70,27 @@ object GithubAssetAuth {
         url: Url,
         configuredHost: String,
     ): Boolean {
-        if (url.protocol != URLProtocol.HTTPS) return false
-        val expected = configuredHost.trim().removeSurrounding("[", "]").lowercase()
-        val actual = url.host.removeSurrounding("[", "]").lowercase()
-        return expected.isNotEmpty() && actual == expected && !hasPresignedQuery(url)
+        val trimmed = configuredHost.trim()
+        val expectedUrl =
+            if (trimmed.isEmpty()) {
+                null
+            } else {
+                val candidate = if (trimmed.contains("://")) trimmed else "https://$trimmed"
+                runCatching { Url(candidate) }.getOrNull()
+            }
+        val expectedHost =
+            expectedUrl
+                ?.host
+                ?.removeSurrounding("[", "]")
+                ?.lowercase()
+                .orEmpty()
+        val actualHost = url.host.removeSurrounding("[", "]").lowercase()
+        return url.protocol == URLProtocol.HTTPS &&
+            expectedUrl != null &&
+            expectedHost.isNotEmpty() &&
+            actualHost == expectedHost &&
+            url.port == expectedUrl.port &&
+            !hasPresignedQuery(url)
     }
 
     fun isGithubApiHost(url: String): Boolean = hostOf(url) == "api.github.com"
