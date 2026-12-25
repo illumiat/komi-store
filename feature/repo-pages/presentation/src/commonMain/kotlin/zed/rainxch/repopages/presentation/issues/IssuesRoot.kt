@@ -35,6 +35,7 @@ import zed.rainxch.core.presentation.components.overlays.KomiToastState
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.*
 import zed.rainxch.repopages.domain.model.IssueState
@@ -118,11 +119,12 @@ private fun IssuesScreen(
             }
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding.withoutBottom()),
         ) {
             KomiStageRail(maxWidth = ISSUES_STAGE_MAX_WIDTH, horizontalPadding = 16.dp) {
                 KomiSegmented(
@@ -168,6 +170,7 @@ private fun IssuesScreen(
                 else -> {
                     IssuesList(
                         state = state,
+                        bottomInset = bottomInset,
                         onLoadMore = {
                             onAction(IssuesAction.OnLoadMore)
                         },
@@ -185,6 +188,7 @@ private fun IssuesScreen(
 @Composable
 private fun IssuesList(
     state: IssuesUiState,
+    bottomInset: androidx.compose.ui.unit.Dp,
     onLoadMore: () -> Unit,
     onOpenIssue: (Int) -> Unit,
 ) {
@@ -198,7 +202,13 @@ private fun IssuesList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding =
+            PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 88.dp + bottomInset,
+            ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         itemsIndexed(

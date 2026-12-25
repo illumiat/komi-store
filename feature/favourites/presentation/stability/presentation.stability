@@ -89,18 +89,20 @@ private fun zed.rainxch.favourites.presentation.import.ImportStarsScreen(state: 
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.favourites.presentation.import.ResultsPanel(state: zed.rainxch.favourites.presentation.import.ImportStarsState, onAction: kotlin.Function1<zed.rainxch.favourites.presentation.import.ImportStarsAction, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.favourites.presentation.import.ResultsPanel(state: zed.rainxch.favourites.presentation.import.ImportStarsState, bottomInset: androidx.compose.ui.unit.Dp, onAction: kotlin.Function1<zed.rainxch.favourites.presentation.import.ImportStarsAction, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (class with no mutable properties)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.favourites.presentation.import.UsernameInputPanel(state: zed.rainxch.favourites.presentation.import.ImportStarsState, onAction: kotlin.Function1<zed.rainxch.favourites.presentation.import.ImportStarsAction, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.favourites.presentation.import.UsernameInputPanel(state: zed.rainxch.favourites.presentation.import.ImportStarsState, bottomInset: androidx.compose.ui.unit.Dp, onAction: kotlin.Function1<zed.rainxch.favourites.presentation.import.ImportStarsAction, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (class with no mutable properties)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - onAction: STABLE (function type)
 

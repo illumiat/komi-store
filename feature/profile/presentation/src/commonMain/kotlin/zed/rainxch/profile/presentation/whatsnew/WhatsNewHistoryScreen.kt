@@ -17,6 +17,7 @@ import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.bars.KomiTopBarSize
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.surfaces.KomiSurface
 import zed.rainxch.core.presentation.components.surfaces.KomiSurfaceElevation
 import zed.rainxch.core.presentation.components.text.KomiText
@@ -43,12 +44,14 @@ fun WhatsNewHistoryScreen(
             )
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         if (entries.isEmpty()) {
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .padding(innerPadding.withoutBottom())
+                        .padding(bottom = bottomInset),
                 contentAlignment = Alignment.Center,
             ) {
                 KomiText(
@@ -62,8 +65,14 @@ fun WhatsNewHistoryScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
-                contentPadding = PaddingValues(16.dp),
+                        .padding(innerPadding.withoutBottom()),
+                contentPadding =
+                    PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 16.dp,
+                        bottom = 16.dp + bottomInset,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(entries) { entry ->

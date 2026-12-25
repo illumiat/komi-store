@@ -57,6 +57,7 @@ import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -172,13 +173,14 @@ fun TweaksRoot(
             },
         toastState = toastState,
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         if (isTwoPane) {
             KomiMasterDetailLayout(
                 activeDetailKey = state.desktopSection,
                 onBackFromDetail = onNavigateBack,
                 minCanvasWidth = TWEAKS_TWO_PANE_MIN_CANVAS_WIDTH,
                 masterWidthFor = ::defaultMasterColumnWidth,
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom()),
                 masterPane = {
                     TwoPaneDirectory(
                         state = state,
@@ -186,6 +188,7 @@ fun TweaksRoot(
                         onNavigateBack = onNavigateBack,
                         onSearchChange = { viewModel.onAction(TweaksAction.OnSearchQueryChanged(it)) },
                         onSelectSection = { viewModel.onAction(TweaksAction.OnDesktopSectionSelected(it)) },
+                        bottomInset = bottomInset,
                     )
                 },
                 detailPane = { selectedSection ->
@@ -194,6 +197,7 @@ fun TweaksRoot(
                         query = state.searchQuery.trim(),
                         matchingSections = matchingSections,
                         renderSection = renderSection,
+                        bottomInset = bottomInset,
                     )
                 },
             )
@@ -259,6 +263,7 @@ private fun TweaksDetailPane(
     query: String,
     matchingSections: List<DesktopSection>,
     renderSection: @Composable ColumnScope.(DesktopSection, Boolean) -> Unit,
+    bottomInset: androidx.compose.ui.unit.Dp,
 ) {
     Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         KomiStageRail(
@@ -266,7 +271,7 @@ private fun TweaksDetailPane(
             horizontalPadding = 24.dp,
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp + bottomInset),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (query.isNotBlank()) {
@@ -303,6 +308,7 @@ private fun TwoPaneDirectory(
     onNavigateBack: () -> Unit,
     onSearchChange: (String) -> Unit,
     onSelectSection: (DesktopSection) -> Unit,
+    bottomInset: androidx.compose.ui.unit.Dp,
 ) {
     val colors = LocalPersonality.current.colors
     val isManga = LocalPersonality.current is MangaPersonality
@@ -319,7 +325,7 @@ private fun TwoPaneDirectory(
                         end = Offset(size.width - stroke / 2f, size.height),
                         strokeWidth = stroke,
                     )
-                }.padding(horizontal = 12.dp, vertical = 14.dp),
+                }.padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 14.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(

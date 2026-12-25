@@ -42,7 +42,7 @@ private fun zed.rainxch.tweaks.presentation.RenderTweaksSection(section: zed.rai
     - showHead: STABLE (primitive type)
 
 @Composable
-private fun zed.rainxch.tweaks.presentation.TweaksDetailPane(selectedSection: zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, query: kotlin.String, matchingSections: kotlin.collections.List<zed.rainxch.tweaks.presentation.components.desktop.DesktopSection>, renderSection: @[Composable] @[ExtensionFunctionType] androidx.compose.runtime.internal.ComposableFunction3<androidx.compose.foundation.layout.ColumnScope, zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, kotlin.Boolean, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.tweaks.presentation.TweaksDetailPane(selectedSection: zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, query: kotlin.String, matchingSections: kotlin.collections.List<zed.rainxch.tweaks.presentation.components.desktop.DesktopSection>, renderSection: @[Composable] @[ExtensionFunctionType] androidx.compose.runtime.internal.ComposableFunction3<androidx.compose.foundation.layout.ColumnScope, zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, kotlin.Boolean, kotlin.Unit>, bottomInset: androidx.compose.ui.unit.Dp): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -50,6 +50,7 @@ private fun zed.rainxch.tweaks.presentation.TweaksDetailPane(selectedSection: ze
     - query: STABLE (String is immutable)
     - matchingSections: RUNTIME (requires runtime check)
     - renderSection: STABLE (composable function type)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
 
 @Composable
 internal fun zed.rainxch.tweaks.presentation.TweaksDialogs(state: zed.rainxch.tweaks.presentation.TweaksState, onAction: kotlin.Function1<zed.rainxch.tweaks.presentation.TweaksAction, kotlin.Unit>, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, coroutineScope: kotlinx.coroutines.CoroutineScope): kotlin.Unit
@@ -75,7 +76,7 @@ public fun zed.rainxch.tweaks.presentation.TweaksRoot(onNavigateBack: kotlin.Fun
     - viewModel: UNSTABLE (has mutable properties or unstable members)
 
 @Composable
-private fun zed.rainxch.tweaks.presentation.TwoPaneDirectory(state: zed.rainxch.tweaks.presentation.TweaksState, currentLanguageLabel: kotlin.String, onNavigateBack: kotlin.Function0<kotlin.Unit>, onSearchChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onSelectSection: kotlin.Function1<zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.tweaks.presentation.TwoPaneDirectory(state: zed.rainxch.tweaks.presentation.TweaksState, currentLanguageLabel: kotlin.String, onNavigateBack: kotlin.Function0<kotlin.Unit>, onSearchChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onSelectSection: kotlin.Function1<zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, kotlin.Unit>, bottomInset: androidx.compose.ui.unit.Dp): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -84,6 +85,7 @@ private fun zed.rainxch.tweaks.presentation.TwoPaneDirectory(state: zed.rainxch.
     - onNavigateBack: STABLE (function type)
     - onSearchChange: STABLE (function type)
     - onSelectSection: STABLE (function type)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
 
 @Composable
 private fun zed.rainxch.tweaks.presentation.appinfo.ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: kotlin.String, subtitle: kotlin.String, onClick: kotlin.Function0<kotlin.Unit>, accent: androidx.compose.ui.graphics.Color): kotlin.Unit
@@ -987,7 +989,7 @@ private fun zed.rainxch.tweaks.presentation.hosttokens.AddTokenDialog(state: zed
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.tweaks.presentation.hosttokens.EmptyStatePicker(presetForges: kotlin.collections.List<zed.rainxch.core.domain.model.account.ForgeKind>, onPickPreset: kotlin.Function1<zed.rainxch.core.domain.model.account.ForgeKind, kotlin.Unit>, onPickOther: kotlin.Function0<kotlin.Unit>, onOpenTokenCreationPage: kotlin.Function1<zed.rainxch.core.domain.model.account.ForgeKind, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.tweaks.presentation.hosttokens.EmptyStatePicker(presetForges: kotlin.collections.List<zed.rainxch.core.domain.model.account.ForgeKind>, onPickPreset: kotlin.Function1<zed.rainxch.core.domain.model.account.ForgeKind, kotlin.Unit>, onPickOther: kotlin.Function0<kotlin.Unit>, onOpenTokenCreationPage: kotlin.Function1<zed.rainxch.core.domain.model.account.ForgeKind, kotlin.Unit>, bottomInset: androidx.compose.ui.unit.Dp): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -995,6 +997,7 @@ private fun zed.rainxch.tweaks.presentation.hosttokens.EmptyStatePicker(presetFo
     - onPickPreset: STABLE (function type)
     - onPickOther: STABLE (function type)
     - onOpenTokenCreationPage: STABLE (function type)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
 
 @Composable
 public fun zed.rainxch.tweaks.presentation.hosttokens.HostTokensEntryCard(onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit

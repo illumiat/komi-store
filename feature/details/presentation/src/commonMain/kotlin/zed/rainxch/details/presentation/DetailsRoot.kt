@@ -54,6 +54,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.ImmutableList
@@ -90,6 +91,7 @@ import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalChromePlacement
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalScrollbarEnabled
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.personality.MangaPersonality
 import zed.rainxch.core.presentation.personality.utils.KomiSeededTheme
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
@@ -157,7 +159,7 @@ fun DetailsRoot(
     onNavigateToSecurityWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
     codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
     issuesAndPullsTabContent: (
-        @Composable (owner: String, repo: String, sourceHost: String?, openIssuesCount: Int?) -> Unit
+        @Composable (owner: String, repo: String, sourceHost: String?, openIssuesCount: Int?, bottomInset: Dp) -> Unit
     )? = null,
     viewModel: DetailsViewModel = koinViewModel(),
 ) {
@@ -658,7 +660,7 @@ fun DetailsScreen(
     onOpenRoutingSettings: (() -> Unit)? = null,
     codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
     issuesAndPullsTabContent: (
-        @Composable (owner: String, repo: String, sourceHost: String?, openIssuesCount: Int?) -> Unit
+        @Composable (owner: String, repo: String, sourceHost: String?, openIssuesCount: Int?, bottomInset: Dp) -> Unit
     )? = null,
 ) {
     val activeReadme =
@@ -719,9 +721,14 @@ fun DetailsScreen(
             },
             toastState = toastState,
         ) { innerPadding ->
+            val bottomInset = innerPadding.calculateBottomPadding()
             if (state.repository == null && state.accessNotice != null) {
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding.withoutBottom())
+                            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp + bottomInset),
                     contentAlignment = Alignment.Center,
                 ) {
                     GatewayAccessNoticeBanner(
@@ -777,7 +784,7 @@ fun DetailsScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(innerPadding)
+                        .padding(innerPadding.withoutBottom())
                         .onSizeChanged { size ->
                             val newHeight = with(density) { size.height.toDp() }
                             if (newHeight != containerHeightDp) containerHeightDp = newHeight
@@ -810,9 +817,13 @@ fun DetailsScreen(
                                     repoForTab.name,
                                     repoForTab.sourceHost,
                                     state.stats?.openIssues,
+                                    bottomInset,
                                 )
                             } else {
-                                KomiStageRail(maxWidth = readingWidthDp, modifier = Modifier.padding(16.dp)) {
+                                KomiStageRail(
+                                    maxWidth = readingWidthDp,
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
+                                ) {
                                     KomiButton(
                                         onClick = { onOpenIssues?.invoke() },
                                         label = stringResource(Res.string.details_open_issues_fallback),
@@ -828,7 +839,8 @@ fun DetailsScreen(
                                 Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                                    .padding(bottom = 16.dp + bottomInset),
                         ) {
                             if (codeTabContent != null) {
                                 codeTabContent(
@@ -895,7 +907,13 @@ fun DetailsScreen(
                                                     false
                                                 }
                                             },
-                                    contentPadding = PaddingValues(horizontal = rightHPad, vertical = 16.dp),
+                                    contentPadding =
+                                        PaddingValues(
+                                            start = rightHPad,
+                                            end = rightHPad,
+                                            top = 16.dp,
+                                            bottom = 16.dp + bottomInset,
+                                        ),
                                     verticalArrangement = Arrangement.spacedBy(24.dp),
                                 ) {
                                     if (state.repository == null) {
@@ -1012,7 +1030,13 @@ fun DetailsScreen(
                         LazyColumn(
                             state = leftListState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding =
+                                PaddingValues(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = 12.dp,
+                                    bottom = 12.dp + bottomInset,
+                                ),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             if (state.repository != null) {

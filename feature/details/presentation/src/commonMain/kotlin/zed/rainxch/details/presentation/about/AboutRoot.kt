@@ -43,6 +43,7 @@ import zed.rainxch.core.presentation.components.markdown.rememberMarkdownTypogra
 import zed.rainxch.core.presentation.components.markdown.splitMarkdownIntoRenderBlocks
 import zed.rainxch.core.presentation.components.progress.KomiLoadingIndicator
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -134,7 +135,8 @@ private fun AboutScreen(
             )
         },
     ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val bottomInset = innerPadding.calculateBottomPadding()
+        Box(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
             when {
                 state.isLoading -> Box(
                     modifier = Modifier.fillMaxSize(),
@@ -168,7 +170,13 @@ private fun AboutScreen(
 
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    contentPadding =
+                        PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = 12.dp + bottomInset,
+                        ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item(key = "header") {

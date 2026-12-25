@@ -69,6 +69,7 @@ import zed.rainxch.core.presentation.components.surfaces.KomiSurface
 import zed.rainxch.core.presentation.components.surfaces.KomiSurfaceElevation
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
@@ -129,7 +130,8 @@ fun InboxRoot(
             onMarkDoneRemotely = viewModel::markDoneRemotely,
             onMuteRemotely = viewModel::muteThreadRemotely,
             onOpenTarget = onOpenTarget,
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            bottomInset = innerPadding.calculateBottomPadding(),
+            modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom()),
         )
     }
 }
@@ -167,6 +169,7 @@ private fun InboxContent(
     onMuteRemotely: (InboxThread) -> Unit,
     onOpenTarget: (KomiResolvedTarget) -> Unit,
     modifier: Modifier = Modifier,
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val uriHandler = LocalUriHandler.current
     val motion = LocalPersonality.current.motion
@@ -235,7 +238,13 @@ private fun InboxContent(
             ) { tab ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    contentPadding =
+                        PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = 16.dp + bottomInset,
+                        ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     when (tab) {

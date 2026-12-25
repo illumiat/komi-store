@@ -49,6 +49,7 @@ import zed.rainxch.core.presentation.components.reviews.ReviewCard
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -127,7 +128,8 @@ private fun ModerationScreen(
         },
         toastState = toastState,
     ) { innerPadding ->
-        Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+        val bottomInset = innerPadding.calculateBottomPadding()
+        Column(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
             StatusFilter(
                 status = state.status,
                 onStatusChange = { onAction(ModerationAction.OnStatusChange(it)) },
@@ -139,13 +141,13 @@ private fun ModerationScreen(
                     }
 
                     state.errorMessage != null -> {
-                        Centered(Modifier.fillMaxSize()) {
+                        Centered(Modifier.fillMaxSize().padding(bottom = bottomInset)) {
                             ErrorBlock(state.errorMessage, onRetry = { onAction(ModerationAction.OnRetry) })
                         }
                     }
 
                     state.items.isEmpty() -> {
-                        Centered(Modifier.fillMaxSize()) {
+                        Centered(Modifier.fillMaxSize().padding(bottom = bottomInset)) {
                             Message(
                                 if (state.status == ModerationStatus.REPORTED) {
                                     Res.string.reviews_moderation_empty_reported
@@ -157,7 +159,7 @@ private fun ModerationScreen(
                     }
 
                     else -> {
-                        Queue(state = state, onAction = onAction)
+                        Queue(state = state, bottomInset = bottomInset, onAction = onAction)
                     }
                 }
             }
@@ -197,6 +199,7 @@ private fun StatusFilter(
 @Composable
 private fun Queue(
     state: ModerationUiState,
+    bottomInset: androidx.compose.ui.unit.Dp,
     onAction: (ModerationAction) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -212,7 +215,7 @@ private fun Queue(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         items(state.items, key = { it.review.id }) { item ->

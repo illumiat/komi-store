@@ -124,4 +124,31 @@ class AdaptiveShellRulesTest {
             "Use PersonalityMotion tokens instead of hardcoded underdamped spring(): ${violations.joinToString()}",
         )
     }
+
+    @Test
+    fun core_secondary_list_screens_use_without_bottom_for_edge_to_edge_scroll() {
+        val requiredScreens =
+            listOf(
+                "DetailsRoot.kt",
+                "DiagnosticsScreen.kt",
+                "InboxScreen.kt",
+                "IssuesRoot.kt",
+                "PullsRoot.kt",
+                "SecurityRoot.kt",
+                "StarredReposRoot.kt",
+                "FavouritesRoot.kt",
+                "RecentlyViewedRoot.kt",
+                "DeveloperProfileRoot.kt",
+            )
+        val missing =
+            requiredScreens.filter { fileName ->
+                val file = production.files.firstOrNull { it.relativePath.endsWith(fileName) }
+                file == null || !file.text.contains(".withoutBottom()")
+            }
+        assertTrue(
+            missing.isEmpty(),
+            "Secondary list screens must consume innerPadding.withoutBottom() for edge-to-edge scroll: " +
+                missing.joinToString(),
+        )
+    }
 }

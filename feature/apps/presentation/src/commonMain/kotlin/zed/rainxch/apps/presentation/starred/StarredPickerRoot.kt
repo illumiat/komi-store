@@ -29,6 +29,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.chips.KomiChipKind
 import zed.rainxch.core.presentation.components.inputs.KomiSwitch
@@ -92,7 +93,8 @@ private fun StarredPickerScreen(
             )
         },
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        val bottomInset = padding.calculateBottomPadding()
+        Box(modifier = Modifier.fillMaxSize().padding(padding.withoutBottom())) {
             when (state.phase) {
                 StarredPickerState.Phase.LoadingStars -> {
                     Box(
@@ -105,7 +107,7 @@ private fun StarredPickerScreen(
 
                 StarredPickerState.Phase.Empty -> {
                     Box(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        modifier = Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp + bottomInset),
                         contentAlignment = Alignment.Center,
                     ) {
                         KomiText(
@@ -257,7 +259,15 @@ private fun StarredPickerScreen(
 
                         if (state.visibleCandidates.isEmpty()) {
                             Box(
-                                modifier = Modifier.fillMaxSize().padding(16.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            top = 16.dp,
+                                            bottom = 16.dp + bottomInset,
+                                        ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 KomiText(
@@ -271,6 +281,7 @@ private fun StarredPickerScreen(
 
                             LazyColumn(
                                 modifier = Modifier.fillMaxSize(),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp + bottomInset),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 items(items = state.visibleCandidates, key = { it.repoId }) { candidate ->

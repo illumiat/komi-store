@@ -44,11 +44,12 @@ private fun zed.rainxch.reviews.presentation.Message(resource: org.jetbrains.com
     - resource: STABLE (marked @Stable or @Immutable)
 
 @Composable
-private fun zed.rainxch.reviews.presentation.ReviewsList(state: zed.rainxch.reviews.presentation.ReviewsUiState, onAction: kotlin.Function1<zed.rainxch.reviews.presentation.ReviewsAction, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.reviews.presentation.ReviewsList(state: zed.rainxch.reviews.presentation.ReviewsUiState, bottomInset: androidx.compose.ui.unit.Dp, onAction: kotlin.Function1<zed.rainxch.reviews.presentation.ReviewsAction, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (marked @Stable or @Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - onAction: STABLE (function type)
 
 @Composable
@@ -192,11 +193,12 @@ private fun zed.rainxch.reviews.presentation.moderation.ModerationScreen(state: 
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.reviews.presentation.moderation.Queue(state: zed.rainxch.reviews.presentation.moderation.ModerationUiState, onAction: kotlin.Function1<zed.rainxch.reviews.presentation.moderation.ModerationAction, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.reviews.presentation.moderation.Queue(state: zed.rainxch.reviews.presentation.moderation.ModerationUiState, bottomInset: androidx.compose.ui.unit.Dp, onAction: kotlin.Function1<zed.rainxch.reviews.presentation.moderation.ModerationAction, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (marked @Stable or @Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - onAction: STABLE (function type)
 
 @Composable

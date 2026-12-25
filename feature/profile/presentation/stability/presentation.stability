@@ -259,7 +259,7 @@ private fun zed.rainxch.profile.presentation.components.buildLibraryItems(state:
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.profile.presentation.inbox.InboxContent(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>, onArchiveLocally: kotlin.Function2<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Boolean, kotlin.Unit>, onToggleUnread: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onTogglePin: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMarkDoneRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMuteRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+private fun zed.rainxch.profile.presentation.inbox.InboxContent(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>, onArchiveLocally: kotlin.Function2<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Boolean, kotlin.Unit>, onToggleUnread: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onTogglePin: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMarkDoneRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMuteRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, bottomInset: androidx.compose.ui.unit.Dp): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -273,6 +273,7 @@ private fun zed.rainxch.profile.presentation.inbox.InboxContent(state: zed.rainx
     - onMuteRemotely: STABLE (function type)
     - onOpenTarget: STABLE (function type)
     - modifier: STABLE (marked @Stable or @Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
 
 @Composable
 public fun zed.rainxch.profile.presentation.inbox.InboxRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, viewModel: zed.rainxch.profile.presentation.inbox.InboxViewModel): kotlin.Unit

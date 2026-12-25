@@ -34,6 +34,7 @@ import zed.rainxch.core.presentation.components.bars.KomiTopBarSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.external_import_overflow_more
@@ -122,57 +123,66 @@ fun ExternalImportRoot(
         },
         toastState = toastState,
     ) { padding ->
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+        val bottomInset = padding.calculateBottomPadding()
+        Box(modifier = Modifier.fillMaxSize().padding(padding.withoutBottom())) {
             when (state.phase) {
                 ImportPhase.Idle, ImportPhase.Scanning, ImportPhase.AutoImporting -> {
-                    ImportProgressScreen(
-                        phase = state.phase,
-                        totalCandidates = state.totalCandidates,
-                        isWaitingForNetwork = state.isWaitingForNetwork,
-                        canSkip = state.isSkipAvailable &&
-                            (state.phase == ImportPhase.Scanning ||
-                                state.phase == ImportPhase.AutoImporting),
-                        onSkip = {
-                            viewModel.onAction(ExternalImportAction.OnSkipLongScan)
-                        },
-                        onRetry = {
-                            viewModel.onAction(ExternalImportAction.OnRetryMatchSession)
-                        },
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+                        ImportProgressScreen(
+                            phase = state.phase,
+                            totalCandidates = state.totalCandidates,
+                            isWaitingForNetwork = state.isWaitingForNetwork,
+                            canSkip = state.isSkipAvailable &&
+                                (state.phase == ImportPhase.Scanning ||
+                                    state.phase == ImportPhase.AutoImporting),
+                            onSkip = {
+                                viewModel.onAction(ExternalImportAction.OnSkipLongScan)
+                            },
+                            onRetry = {
+                                viewModel.onAction(ExternalImportAction.OnRetryMatchSession)
+                            },
+                        )
+                    }
                 }
 
                 ImportPhase.RequestingPermission -> {
-                    PermissionRationaleScreen(
-                        onAction = viewModel::onAction,
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+                        PermissionRationaleScreen(
+                            onAction = viewModel::onAction,
+                        )
+                    }
                 }
 
                 ImportPhase.AutoImportSummary -> {
-                    AutoImportSummaryScreen(
-                        autoLinkedCount = state.autoImported,
-                        autoLinkedLabels = state.autoLinkedLabels,
-                        cardsRemaining = state.cards.size,
-                        onContinue = {
-                            viewModel.onAction(ExternalImportAction.OnAutoSummaryContinue)
-                        },
-                        onUndoAll = {
-                            viewModel.onAction(ExternalImportAction.OnAutoSummaryUndoAll)
-                        },
-                    )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+                        AutoImportSummaryScreen(
+                            autoLinkedCount = state.autoImported,
+                            autoLinkedLabels = state.autoLinkedLabels,
+                            cardsRemaining = state.cards.size,
+                            onContinue = {
+                                viewModel.onAction(ExternalImportAction.OnAutoSummaryContinue)
+                            },
+                            onUndoAll = {
+                                viewModel.onAction(ExternalImportAction.OnAutoSummaryUndoAll)
+                            },
+                        )
+                    }
                 }
 
                 ImportPhase.AwaitingReview -> {
                     if (state.cards.isEmpty()) {
-                        EmptyStateScreen(
-                            isPermissionDenied = state.isPermissionDenied,
-                            onRequestPermission = {
-                                viewModel.onAction(ExternalImportAction.OnRequestPermission)
-                            },
-                            onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
-                            onAddManually = {
-                                viewModel.onAction(ExternalImportAction.OnAddManually)
-                            },
-                        )
+                        Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+                            EmptyStateScreen(
+                                isPermissionDenied = state.isPermissionDenied,
+                                onRequestPermission = {
+                                    viewModel.onAction(ExternalImportAction.OnRequestPermission)
+                                },
+                                onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
+                                onAddManually = {
+                                    viewModel.onAction(ExternalImportAction.OnAddManually)
+                                },
+                            )
+                        }
                     } else {
                         WizardList(
                             cards = state.cards,
@@ -211,28 +221,31 @@ fun ExternalImportRoot(
                             onAddManually = {
                                 viewModel.onAction(ExternalImportAction.OnAddManually)
                             },
+                            bottomInset = bottomInset,
                         )
                     }
                 }
 
                 ImportPhase.Done -> {
-                    if (state.cards.isEmpty() && state.trackedCount == 0) {
-                        EmptyStateScreen(
-                            isPermissionDenied = state.isPermissionDenied,
-                            onRequestPermission = {
-                                viewModel.onAction(ExternalImportAction.OnRequestPermission)
-                            },
-                            onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
-                            onAddManually = {
-                                viewModel.onAction(ExternalImportAction.OnAddManually)
-                            },
-                        )
-                    } else {
-                        CompletionToast(
-                            trackedCount = state.trackedCount,
-                            skipped = state.skipped,
-                            onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
-                        )
+                    Box(modifier = Modifier.fillMaxSize().padding(bottom = bottomInset)) {
+                        if (state.cards.isEmpty() && state.trackedCount == 0) {
+                            EmptyStateScreen(
+                                isPermissionDenied = state.isPermissionDenied,
+                                onRequestPermission = {
+                                    viewModel.onAction(ExternalImportAction.OnRequestPermission)
+                                },
+                                onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
+                                onAddManually = {
+                                    viewModel.onAction(ExternalImportAction.OnAddManually)
+                                },
+                            )
+                        } else {
+                            CompletionToast(
+                                trackedCount = state.trackedCount,
+                                skipped = state.skipped,
+                                onExit = { viewModel.onAction(ExternalImportAction.OnExit) },
+                            )
+                        }
                     }
                 }
             }

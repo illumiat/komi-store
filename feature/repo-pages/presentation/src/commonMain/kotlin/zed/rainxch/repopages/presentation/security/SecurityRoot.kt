@@ -19,6 +19,7 @@ import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_security_advisories_header
@@ -67,10 +68,11 @@ private fun SecurityScreen(
             )
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         val contentModifier =
             Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
+                .padding(innerPadding.withoutBottom())
         when {
             state.isLoading -> {
                 RepoPagesLoading(modifier = contentModifier)
@@ -87,6 +89,7 @@ private fun SecurityScreen(
             state.overview != null -> {
                 SecurityContent(
                     overview = state.overview,
+                    bottomInset = bottomInset,
                     modifier = contentModifier,
                 )
             }
@@ -98,12 +101,19 @@ private fun SecurityScreen(
 @Composable
 private fun SecurityContent(
     overview: SecurityOverview,
+    bottomInset: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPersonality.current.colors
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding =
+            PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = 16.dp + bottomInset,
+            ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         item(key = "advisories_header") {

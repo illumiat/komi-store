@@ -30,6 +30,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiSegmentedItem
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issues_filter_closed
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issues_filter_open
@@ -78,11 +79,12 @@ private fun PullsScreen(
             )
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding.withoutBottom()),
         ) {
             KomiStageRail(maxWidth = PULLS_STAGE_MAX_WIDTH, horizontalPadding = 16.dp) {
                 KomiSegmented(
@@ -126,6 +128,7 @@ private fun PullsScreen(
                 else -> {
                     PullsList(
                         state = state,
+                        bottomInset = bottomInset,
                         onLoadMore = { onAction(PullsAction.OnLoadMore) },
                         onOpenPull = { onAction(PullsAction.OnOpenPull(it)) },
                     )
@@ -139,6 +142,7 @@ private fun PullsScreen(
 @Composable
 private fun PullsList(
     state: PullsUiState,
+    bottomInset: androidx.compose.ui.unit.Dp,
     onLoadMore: () -> Unit,
     onOpenPull: (Int) -> Unit,
 ) {
@@ -152,7 +156,13 @@ private fun PullsList(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        contentPadding =
+            PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 8.dp,
+                bottom = 16.dp + bottomInset,
+            ),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         itemsIndexed(state.pulls, key = { _, pull -> pull.number }) { index, pull ->

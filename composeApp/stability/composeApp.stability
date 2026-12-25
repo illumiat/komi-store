@@ -167,6 +167,13 @@ private fun zed.rainxch.githubstore.app.navigation.ProfileWorkspaceSlot(section:
     - whatsNewEntries: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
+private fun zed.rainxch.githubstore.app.navigation.TopExploreSearchPill(onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onClick: STABLE (function type)
+
+@Composable
 private fun zed.rainxch.githubstore.app.navigation.rememberRailItems(hasUpdates: kotlin.Boolean, unreadAnnouncements: kotlin.Int, unreadInbox: kotlin.Int): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.bars.KomiNavItem>
   skippable: false
   restartable: false

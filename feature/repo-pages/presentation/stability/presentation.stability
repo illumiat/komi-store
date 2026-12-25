@@ -364,11 +364,12 @@ private fun zed.rainxch.repopages.presentation.issuedetail.ThumbChip(count: kotl
     - onClick: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.repopages.presentation.issues.IssuesList(state: zed.rainxch.repopages.presentation.issues.IssuesUiState, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpenIssue: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.repopages.presentation.issues.IssuesList(state: zed.rainxch.repopages.presentation.issues.IssuesUiState, bottomInset: androidx.compose.ui.unit.Dp, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpenIssue: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - onLoadMore: STABLE (function type)
     - onOpenIssue: STABLE (function type)
 
@@ -391,11 +392,12 @@ private fun zed.rainxch.repopages.presentation.issues.IssuesScreen(state: zed.ra
     - onAction: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.repopages.presentation.pulls.PullsList(state: zed.rainxch.repopages.presentation.pulls.PullsUiState, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpenPull: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.repopages.presentation.pulls.PullsList(state: zed.rainxch.repopages.presentation.pulls.PullsUiState, bottomInset: androidx.compose.ui.unit.Dp, onLoadMore: kotlin.Function0<kotlin.Unit>, onOpenPull: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - onLoadMore: STABLE (function type)
     - onOpenPull: STABLE (function type)
 
@@ -424,11 +426,12 @@ private fun zed.rainxch.repopages.presentation.security.SectionHeader(text: kotl
     - text: STABLE (String is immutable)
 
 @Composable
-private fun zed.rainxch.repopages.presentation.security.SecurityContent(overview: zed.rainxch.repopages.domain.model.SecurityOverview, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+private fun zed.rainxch.repopages.presentation.security.SecurityContent(overview: zed.rainxch.repopages.domain.model.SecurityOverview, bottomInset: androidx.compose.ui.unit.Dp, modifier: androidx.compose.ui.Modifier): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - overview: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - bottomInset: STABLE (marked @Stable or @Immutable)
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable

@@ -39,6 +39,7 @@ import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -94,19 +95,22 @@ private fun ImportStarsScreen(
             )
         },
     ) { padding ->
+        val bottomInset = padding.calculateBottomPadding()
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding.withoutBottom())
         ) {
             when (state.phase) {
                 ImportStarsState.Phase.UsernameInput -> UsernameInputPanel(
                     state = state,
+                    bottomInset = bottomInset,
                     onAction = onAction,
                 )
 
                 ImportStarsState.Phase.Results -> ResultsPanel(
                     state = state,
+                    bottomInset = bottomInset,
                     onAction = onAction,
                 )
             }
@@ -117,13 +121,14 @@ private fun ImportStarsScreen(
 @Composable
 private fun UsernameInputPanel(
     state: ImportStarsState,
+    bottomInset: androidx.compose.ui.unit.Dp,
     onAction: (ImportStarsAction) -> Unit,
 ) {
     val colors = LocalPersonality.current.colors
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         KomiText(
@@ -162,6 +167,7 @@ private fun UsernameInputPanel(
 @Composable
 private fun ResultsPanel(
     state: ImportStarsState,
+    bottomInset: androidx.compose.ui.unit.Dp,
     onAction: (ImportStarsAction) -> Unit,
 ) {
     val colors = LocalPersonality.current.colors
@@ -219,7 +225,7 @@ private fun ResultsPanel(
         Spacer(Modifier.height(8.dp))
         if (state.filteredCandidates.isEmpty()) {
             Box(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
+                modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + bottomInset),
                 contentAlignment = Alignment.Center,
             ) {
                 KomiText(
@@ -238,6 +244,7 @@ private fun ResultsPanel(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp + bottomInset),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(items = state.filteredCandidates.distinctBy { it.repoId }, key = { it.repoId }) { candidate ->

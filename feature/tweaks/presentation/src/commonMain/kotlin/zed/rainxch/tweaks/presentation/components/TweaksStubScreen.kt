@@ -18,6 +18,7 @@ import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.bars.KomiTopBarSize
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -42,8 +43,9 @@ fun TweaksStubScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 32.dp),
+                .padding(innerPadding.withoutBottom())
+                .padding(horizontal = 32.dp)
+                .padding(bottom = innerPadding.calculateBottomPadding()),
             contentAlignment = Alignment.Center,
         ) {
             val colors = LocalPersonality.current.colors

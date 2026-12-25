@@ -1,10 +1,12 @@
 package zed.rainxch.core.presentation.components.discovery
 
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
@@ -18,6 +20,8 @@ import zed.rainxch.core.presentation.components.overlays.KomiMenuList
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
 import zed.rainxch.core.presentation.icons.rounded.Devices
+import zed.rainxch.core.presentation.locals.LocalPersonality
+import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.utils.toIcon
 import zed.rainxch.core.presentation.utils.toLabel
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -40,6 +44,7 @@ fun DiscoveryPlatformButton(
 ) {
     val all = platform == DiscoveryPlatform.All
     val label = if (all) stringResource(Res.string.feed_platform_all) else platform.toLabel()
+    val isClassic = LocalPersonality.current is ClassicPersonality
     if (compact) {
         KomiIconButton(
             icon = platform.toIcon() ?: Icons.Rounded.Devices,
@@ -52,14 +57,16 @@ fun DiscoveryPlatformButton(
         KomiButton(
             onClick = onClick,
             label = label,
-            variant = KomiButtonVariant.Primary,
+            variant = if (isClassic) KomiButtonVariant.Tonal else KomiButtonVariant.Primary,
             size = KomiButtonSize.Sm,
             leadingIcon = if (all) null else platform.toIcon(),
             trailingIcon = Icons.Rounded.KeyboardArrowDown,
-            modifier = modifier,
+            modifier = if (isClassic) modifier.height(PLATFORM_BUTTON_CLASSIC_HEIGHT) else modifier,
         )
     }
 }
+
+private val PLATFORM_BUTTON_CLASSIC_HEIGHT = 40.dp
 
 // Manga's way into Search from Explore and Top Charts; Classic has the tab card's search field.
 @Composable

@@ -13,6 +13,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -23,6 +28,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,10 +45,11 @@ import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiSegmented
 import zed.rainxch.core.presentation.components.buttons.KomiSegmentedItem
 import zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformButton
-import zed.rainxch.core.presentation.components.discovery.DiscoverySearchButton
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.components.text.KomiText
+import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.layout.EXPLORE_GRID_HORIZONTAL_PAD
 import zed.rainxch.core.presentation.layout.EXPLORE_STAGE_MAX_WIDTH
 import zed.rainxch.core.presentation.layout.withoutBottom
@@ -66,6 +73,7 @@ import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.explore_tab_charts
 import zed.rainxch.githubstore.core.presentation.res.explore_tab_discover
 import zed.rainxch.githubstore.core.presentation.res.explore_tab_following
+import zed.rainxch.githubstore.core.presentation.res.search_repositories_hint
 import zed.rainxch.home.presentation.ChartsPaneContent
 import zed.rainxch.home.presentation.HomeAction
 import zed.rainxch.home.presentation.HomeEvent
@@ -245,28 +253,84 @@ private fun ExploreHubHeaderRow(
         maxWidth = EXPLORE_STAGE_MAX_WIDTH,
         horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        ) {
-            KomiSegmented(
-                selected = selectedTab,
-                items = segments,
-                size = KomiIconButtonSize.Sm,
-                onSelect = onSelectTab,
-            )
-            Spacer(Modifier.weight(1f))
-            if (showSearchButton) {
-                DiscoverySearchButton(onClick = onNavigateToSearch)
+        if (showSearchButton) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm, bottom = Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                TopExploreSearchPill(onClick = onNavigateToSearch)
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(EXPLORE_SEGMENT_ROW_HEIGHT),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    KomiSegmented(
+                        selected = selectedTab,
+                        items = segments,
+                        size = KomiIconButtonSize.Sm,
+                        onSelect = onSelectTab,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    DiscoveryPlatformButton(
+                        platform = activePlatform,
+                        onClick = onOpenPlatformPicker,
+                    )
+                }
             }
-            DiscoveryPlatformButton(
-                platform = activePlatform,
-                onClick = onOpenPlatformPicker,
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            ) {
+                KomiSegmented(
+                    selected = selectedTab,
+                    items = segments,
+                    size = KomiIconButtonSize.Sm,
+                    onSelect = onSelectTab,
+                )
+                Spacer(Modifier.weight(1f))
+                DiscoveryPlatformButton(
+                    platform = activePlatform,
+                    onClick = onOpenPlatformPicker,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopExploreSearchPill(onClick: () -> Unit) {
+    val colors = LocalPersonality.current.colors
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = colors.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().height(TOP_SEARCH_PILL_HEIGHT),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+            )
+            KomiText(
+                text = stringResource(Res.string.search_repositories_hint),
+                role = KomiTextRole.Reading,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
+
+private val TOP_SEARCH_PILL_HEIGHT = 46.dp
+private val EXPLORE_SEGMENT_ROW_HEIGHT = 40.dp
 
 @Suppress("LongParameterList")
 @Composable

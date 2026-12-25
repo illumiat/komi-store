@@ -41,6 +41,7 @@ import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 import zed.rainxch.core.presentation.components.ScrollbarContainer
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalScrollbarEnabled
 import zed.rainxch.core.presentation.utils.arrowKeyScroll
 import zed.rainxch.favourites.presentation.components.FavouriteRepositoryItem
@@ -109,11 +110,12 @@ fun FavouritesScreen(
             )
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding.withoutBottom()),
         ) {
             if (state.favouriteRepositories.isNotEmpty()) {
                 FavouritesSearchBar(
@@ -139,7 +141,13 @@ fun FavouritesScreen(
                             ),
                         verticalItemSpacing = 12.dp,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                        contentPadding =
+                            PaddingValues(
+                                start = 8.dp,
+                                end = 8.dp,
+                                top = 12.dp,
+                                bottom = 12.dp + bottomInset,
+                            ),
                         modifier = Modifier.fillMaxSize().arrowKeyScroll(gridState, autoFocus = true),
                     ) {
                         items(

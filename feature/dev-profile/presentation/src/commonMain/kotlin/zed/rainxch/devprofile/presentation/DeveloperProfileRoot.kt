@@ -46,6 +46,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -130,11 +131,12 @@ fun DeveloperProfileScreen(
             )
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding.withoutBottom()),
         ) {
             when {
                 state.isLoading -> {
@@ -152,7 +154,7 @@ fun DeveloperProfileScreen(
                         modifier =
                             Modifier
                                 .align(Alignment.Center)
-                                .padding(24.dp)
+                                .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 24.dp + bottomInset)
                                 .widthIn(max = 480.dp),
                     )
                 }
@@ -161,7 +163,7 @@ fun DeveloperProfileScreen(
                     ErrorContent(
                         message = state.errorMessage,
                         onRetry = { onAction(DeveloperProfileAction.OnRetry) },
-                        modifier = Modifier.align(Alignment.Center),
+                        modifier = Modifier.align(Alignment.Center).padding(bottom = bottomInset),
                     )
                 }
 
@@ -176,7 +178,13 @@ fun DeveloperProfileScreen(
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize().arrowKeyScroll(listState, autoFocus = true),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            contentPadding =
+                                PaddingValues(
+                                    start = 12.dp,
+                                    end = 12.dp,
+                                    top = 8.dp,
+                                    bottom = 16.dp + bottomInset,
+                                ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                         state.accessNotice?.let { notice ->

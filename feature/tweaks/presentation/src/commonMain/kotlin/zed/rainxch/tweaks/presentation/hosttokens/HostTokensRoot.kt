@@ -53,6 +53,7 @@ import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.tweaks.presentation.components.shell.SettingsGroup
 import zed.rainxch.tweaks.presentation.components.shell.TweaksDecorSlot
 import zed.rainxch.tweaks.presentation.components.shell.settingsRowDivider
@@ -148,10 +149,11 @@ fun HostTokensRoot(
             }
         },
     ) { padding ->
+        val bottomInset = padding.calculateBottomPadding()
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding.withoutBottom())
                 .padding(horizontal = 16.dp),
         ) {
             if (state.isOAuthSignedInToGithub) {
@@ -173,11 +175,15 @@ fun HostTokensRoot(
                         onOpenTokenCreationPage = { kind ->
                             viewModel.onAction(HostTokensAction.OnOpenTokenCreationPage(kind))
                         },
+                        bottomInset = bottomInset,
                     )
                 }
                 else -> {
                     val listState = rememberLazyListState()
-                    LazyColumn(state = listState) {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 88.dp + bottomInset),
+                    ) {
                         item {
                             SettingsGroup {
                                 state.tokens.forEachIndexed { index, token ->
@@ -270,9 +276,11 @@ private fun EmptyStatePicker(
     onPickPreset: (ForgeKind) -> Unit,
     onPickOther: () -> Unit,
     onOpenTokenCreationPage: (ForgeKind) -> Unit,
+    bottomInset: androidx.compose.ui.unit.Dp,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {

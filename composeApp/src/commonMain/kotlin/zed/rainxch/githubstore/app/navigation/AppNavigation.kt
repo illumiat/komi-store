@@ -571,12 +571,13 @@ private fun AppNavHost(
                                     initialCompareHead = codeArgs.compareHeadTag,
                                 )
                             },
-                            issuesAndPullsTabContent = { owner, repo, sourceHost, openIssuesCount ->
+                            issuesAndPullsTabContent = { owner, repo, sourceHost, openIssuesCount, bottomInset ->
                                 RepoIssuesAndPullsPane(
                                     owner = owner,
                                     repo = repo,
                                     sourceHost = sourceHost,
                                     openIssuesCount = openIssuesCount,
+                                    bottomContentPadding = 16.dp + bottomInset,
                                     onOpenIssueDetail = { o, r, number, h ->
                                         navigateFromShell(
                                             GithubStoreGraph.RepoIssueDetailScreen(

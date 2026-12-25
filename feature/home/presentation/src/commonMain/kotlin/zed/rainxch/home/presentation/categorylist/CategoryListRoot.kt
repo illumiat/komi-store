@@ -29,6 +29,7 @@ import zed.rainxch.core.presentation.components.progress.KomiLoadingIndicator
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.layout.CardGridSpec
 import zed.rainxch.core.presentation.layout.rememberWidthCappedStaggeredCells
+import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.home_section_hot_releases
@@ -89,18 +90,25 @@ private fun CategoryListScreen(
             )
         },
     ) { innerPadding ->
+        val bottomInset = innerPadding.calculateBottomPadding()
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding.withoutBottom()),
         ) {
             if (state.isLoading && state.cards.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     KomiLoadingIndicator()
                 }
             } else {
-                val gridPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+                val gridPadding =
+                    PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 12.dp,
+                        bottom = 12.dp + bottomInset,
+                    )
                 LazyVerticalStaggeredGrid(
                     columns =
                         rememberWidthCappedStaggeredCells(
