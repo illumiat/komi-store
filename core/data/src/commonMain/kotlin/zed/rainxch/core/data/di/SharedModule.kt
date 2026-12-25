@@ -12,16 +12,20 @@ import zed.rainxch.core.data.di.registerScheduling
 import zed.rainxch.core.data.download.AssetSourceRefetcher
 import zed.rainxch.core.data.download.DefaultAssetSourceRefetcher
 import zed.rainxch.core.data.download.MultiSourceDownloaderImpl
+import zed.rainxch.core.data.inbox.InboxRepositoryImpl
 import zed.rainxch.core.data.local.db.AppDatabase
 import zed.rainxch.core.data.local.db.dao.CacheDao
 import zed.rainxch.core.data.local.db.dao.ExternalLinkDao
 import zed.rainxch.core.data.local.db.dao.FavoriteRepoDao
 import zed.rainxch.core.data.local.db.dao.HiddenRepoDao
+import zed.rainxch.core.data.local.db.dao.InboxPollCursorDao
+import zed.rainxch.core.data.local.db.dao.InboxThreadDao
 import zed.rainxch.core.data.local.db.dao.InstalledAppDao
 import zed.rainxch.core.data.local.db.dao.SearchHistoryDao
 import zed.rainxch.core.data.local.db.dao.SeenRepoDao
 import zed.rainxch.core.data.local.db.dao.SigningFingerprintDao
 import zed.rainxch.core.data.local.db.dao.StarredRepoDao
+import zed.rainxch.core.data.local.db.dao.TranslationCacheDao
 import zed.rainxch.core.data.local.db.dao.UpdateHistoryDao
 import zed.rainxch.core.data.logging.KermitLogger
 import zed.rainxch.core.data.mirror.MirrorLatencyProbeImpl
@@ -38,6 +42,7 @@ import zed.rainxch.core.data.network.MirrorApiClient
 import zed.rainxch.core.data.network.MockExternalMatchApi
 import zed.rainxch.core.data.network.ProxyManager
 import zed.rainxch.core.data.network.ProxyTesterImpl
+import zed.rainxch.core.data.network.StreamDigestVerifier
 import zed.rainxch.core.data.network.TranslationClientProvider
 import zed.rainxch.core.data.network.TranslationModelCatalogImpl
 import zed.rainxch.core.data.repository.AnnouncementsCacheStoreImpl
@@ -59,10 +64,13 @@ import zed.rainxch.core.data.scheduling.NetworkGateway
 import zed.rainxch.core.data.services.BuildKonfigAppVersionInfo
 import zed.rainxch.core.data.services.DefaultDownloadOrchestrator
 import zed.rainxch.core.data.services.DefaultSystemInstallSerializer
+import zed.rainxch.core.data.translation.TranslationRepositoryImpl
 import zed.rainxch.core.domain.getPlatform
+import zed.rainxch.core.domain.inbox.InboxRepository
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.settings.ProxyScope
 import zed.rainxch.core.domain.model.system.Platform
+import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.network.MirrorLatencyProbe
 import zed.rainxch.core.domain.network.ProxyTester
 import zed.rainxch.core.domain.network.TranslationModelCatalog
@@ -79,6 +87,7 @@ import zed.rainxch.core.domain.repository.ProxyRepository
 import zed.rainxch.core.domain.repository.RateLimitRepository
 import zed.rainxch.core.domain.repository.ReviewsRepository
 import zed.rainxch.core.domain.repository.SeenReposRepository
+import zed.rainxch.core.domain.repository.SharedEntityStateBus
 import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
@@ -90,6 +99,7 @@ import zed.rainxch.core.domain.system.MultiSourceDownloader
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.system.SystemInstallReconciler
 import zed.rainxch.core.domain.system.SystemInstallSerializer
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 
 val coreModule =
@@ -113,6 +123,7 @@ val coreModule =
                 httpClientProvider = { get<GitHubClientProvider>().client },
                 logger = get(),
                 gateway = get(),
+                forgejoClientRegistry = get(),
             )
         }
 
@@ -245,7 +256,9 @@ val coreModule =
         }
 
         single<ProxyTester> {
-            ProxyTesterImpl()
+            ProxyTesterImpl(
+                localNetworkAccessGate = get(),
+            )
         }
 
         single<SyncInstalledAppsUseCase> {
@@ -355,6 +368,37 @@ val coreModule =
         single<SystemInstallSerializer> {
             DefaultSystemInstallSerializer()
         }
+
+        single<DigestVerifier> {
+            StreamDigestVerifier
+        }
+
+        single {
+            SharedEntityStateBus()
+        }
+
+        single<InboxRepository> {
+            InboxRepositoryImpl(
+                inboxThreadDao = get(),
+                inboxPollCursorDao = get(),
+                githubClientProvider = { get<GitHubClientProvider>().client },
+                tokenStore = get(),
+                forgejoClientRegistry = get(),
+                hostTokenRepository = get(),
+                gateway = get(),
+                logger = get(),
+            )
+        }
+
+        single<TranslationRepository> {
+            TranslationRepositoryImpl(
+                localizationManager = get(),
+                clientProvider = get(),
+                tweaksRepository = get(),
+                translationCacheDao = get(),
+                gateway = get(),
+            )
+        }
     }
 
 val networkModule =
@@ -442,5 +486,17 @@ val databaseModule =
 
         single<SigningFingerprintDao> {
             get<AppDatabase>().signingFingerprintDao
+        }
+
+        single<TranslationCacheDao> {
+            get<AppDatabase>().translationCacheDao
+        }
+
+        single<InboxThreadDao> {
+            get<AppDatabase>().inboxThreadDao
+        }
+
+        single<InboxPollCursorDao> {
+            get<AppDatabase>().inboxPollCursorDao
         }
     }

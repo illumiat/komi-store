@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import zed.rainxch.core.data.data_source.TokenStore
 import zed.rainxch.core.domain.model.account.HostNames
 import zed.rainxch.core.domain.model.account.HostToken
+import zed.rainxch.core.domain.model.error.RateLimitResource
 import zed.rainxch.core.domain.repository.HostTokenRepository
 
 // Tracks credential generations without ever exposing raw tokens so logging in or rotating tokens
@@ -38,12 +39,17 @@ internal class CredentialGenerationTracker(
         }
     }
 
-    fun githubCredentialGroup(): String {
+    fun githubCredentialGroup(resource: RateLimitResource = RateLimitResource.CORE): String {
+        val prefix = githubPrefixFor(resource)
+        return "$prefix:${githubCredentialSuffix()}"
+    }
+
+    fun githubCredentialSuffix(): String {
         val snapshot = state.value
         return if (snapshot.githubAuthenticated) {
-            "github-core:auth#${snapshot.githubGeneration}"
+            "auth#${snapshot.githubGeneration}"
         } else {
-            "github-core:anon"
+            "anon"
         }
     }
 
@@ -157,4 +163,16 @@ internal class CredentialGenerationTracker(
         val generation: Long,
         val tokenSecret: String?,
     )
+
+    companion object {
+        fun githubPrefixFor(resource: RateLimitResource): String =
+            when (resource) {
+                RateLimitResource.SEARCH -> "github-search"
+                RateLimitResource.GRAPHQL -> "github-graphql"
+                else -> "github-core"
+            }
+
+        fun credentialGenerationSuffix(credentialGroup: String): String =
+            credentialGroup.substringAfterLast(':', missingDelimiterValue = credentialGroup)
+    }
 }

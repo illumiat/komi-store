@@ -1,0 +1,536 @@
+package zed.rainxch.profile.presentation.inbox
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.collections.immutable.toImmutableList
+import org.koin.compose.viewmodel.koinViewModel
+import zed.rainxch.core.domain.inbox.CrossRepoWorkItem
+import zed.rainxch.core.domain.inbox.InboxSyncStatus
+import zed.rainxch.core.domain.inbox.InboxThread
+import zed.rainxch.core.domain.navigation.KomiLinkRouter
+import zed.rainxch.core.domain.navigation.KomiResolvedTarget
+import zed.rainxch.core.presentation.components.bars.KomiTopBar
+import zed.rainxch.core.presentation.components.buttons.KomiButton
+import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
+import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
+import zed.rainxch.core.presentation.components.buttons.KomiIconButton
+import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
+import zed.rainxch.core.presentation.components.chips.KomiChip
+import zed.rainxch.core.presentation.components.layout.KomiStageRail
+import zed.rainxch.core.presentation.components.overlays.KomiDropdown
+import zed.rainxch.core.presentation.components.overlays.KomiMenuDivider
+import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
+import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
+import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
+import zed.rainxch.core.presentation.components.surfaces.KomiSurface
+import zed.rainxch.core.presentation.components.surfaces.KomiSurfaceElevation
+import zed.rainxch.core.presentation.components.text.KomiText
+import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.locals.LocalPersonality
+import zed.rainxch.core.presentation.personality.model.layoutSpatial
+import zed.rainxch.core.presentation.utils.ObserveAsEvents
+import kotlin.math.roundToInt
+
+private val INBOX_STAGE_MAX_WIDTH = 840.dp
+private val INLINE_ARCHIVE_MIN_WIDTH = 480.dp
+private const val SWIPE_ARCHIVE_THRESHOLD_FRACTION = 0.35f
+
+@Composable
+fun InboxRoot(
+    onNavigateBack: () -> Unit,
+    onOpenTarget: (KomiResolvedTarget) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: InboxViewModel = koinViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val toastState = rememberKomiToastState()
+
+    ObserveAsEvents(viewModel.events) { event ->
+        when (event) {
+            is InboxEvent.Message -> toastState.show(event.text)
+        }
+    }
+
+    KomiScaffold(
+        modifier = modifier,
+        topBar = {
+            KomiTopBar(
+                title = "收件箱",
+                onBack = onNavigateBack,
+                actions = {
+                    KomiIconButton(
+                        icon = Icons.Outlined.Refresh,
+                        contentDescription = "刷新通知",
+                        onClick = { viewModel.sync(force = true) },
+                        size = KomiIconButtonSize.Sm,
+                    )
+                },
+            )
+        },
+        toastState = toastState,
+    ) { innerPadding ->
+        InboxContent(
+            state = state,
+            onSelectTab = viewModel::selectTab,
+            onRefresh = { viewModel.sync(force = true) },
+            onArchiveLocally = { thread, archived -> viewModel.archiveLocally(thread, archived) },
+            onToggleUnread = viewModel::toggleUnreadLocally,
+            onTogglePin = viewModel::togglePinLocally,
+            onMarkDoneRemotely = viewModel::markDoneRemotely,
+            onMuteRemotely = viewModel::muteThreadRemotely,
+            onOpenTarget = onOpenTarget,
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+        )
+    }
+}
+
+@Composable
+fun InboxWorkspacePane(
+    onOpenTarget: (KomiResolvedTarget) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: InboxViewModel = koinViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    InboxContent(
+        state = state,
+        onSelectTab = viewModel::selectTab,
+        onRefresh = { viewModel.sync(force = true) },
+        onArchiveLocally = { thread, archived -> viewModel.archiveLocally(thread, archived) },
+        onToggleUnread = viewModel::toggleUnreadLocally,
+        onTogglePin = viewModel::togglePinLocally,
+        onMarkDoneRemotely = viewModel::markDoneRemotely,
+        onMuteRemotely = viewModel::muteThreadRemotely,
+        onOpenTarget = onOpenTarget,
+        modifier = modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+private fun InboxContent(
+    state: InboxState,
+    onSelectTab: (InboxTab) -> Unit,
+    onRefresh: () -> Unit,
+    onArchiveLocally: (InboxThread, Boolean) -> Unit,
+    onToggleUnread: (InboxThread) -> Unit,
+    onTogglePin: (InboxThread) -> Unit,
+    onMarkDoneRemotely: (InboxThread) -> Unit,
+    onMuteRemotely: (InboxThread) -> Unit,
+    onOpenTarget: (KomiResolvedTarget) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val uriHandler = LocalUriHandler.current
+    val routeTarget: (String?) -> Unit = { rawUrl ->
+        if (!rawUrl.isNullOrBlank()) {
+            val resolved = KomiLinkRouter.resolve(rawUrl)
+            if (resolved is KomiResolvedTarget.ExternalBrowser) {
+                val _ = runCatching { uriHandler.openUri(resolved.url) }
+            } else {
+                onOpenTarget(resolved)
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier) {
+        val showInlineArchive = maxWidth >= INLINE_ARCHIVE_MIN_WIDTH
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "tabs") {
+                KomiStageRail(maxWidth = INBOX_STAGE_MAX_WIDTH) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        InboxTabStrip(state = state, onSelectTab = onSelectTab, onRefresh = onRefresh)
+                        InboxStatusBanner(state = state)
+                    }
+                }
+            }
+
+            val callbacks =
+                InboxThreadCallbacks(
+                    onOpen = { routeTarget(it.subjectUrl ?: it.latestCommentUrl) },
+                    onArchiveLocally = onArchiveLocally,
+                    onToggleUnread = onToggleUnread,
+                    onTogglePin = onTogglePin,
+                    onMarkDoneRemotely = onMarkDoneRemotely,
+                    onMuteRemotely = onMuteRemotely,
+                )
+            when (state.selectedTab) {
+                InboxTab.ACTIVE -> {
+                    threadListItems(
+                        threads = state.activeThreads,
+                        isArchivedTab = false,
+                        showInlineArchive = showInlineArchive,
+                        callbacks = callbacks,
+                    )
+                }
+
+                InboxTab.ARCHIVED -> {
+                    threadListItems(
+                        threads = state.archivedThreads,
+                        isArchivedTab = true,
+                        showInlineArchive = showInlineArchive,
+                        callbacks = callbacks,
+                    )
+                }
+
+                InboxTab.MY_ISSUES -> {
+                    workListItems(state.myIssues, state.isLoadingWorkItems, onOpen = { routeTarget(it.htmlUrl) })
+                }
+
+                InboxTab.MY_PULLS -> {
+                    workListItems(state.myPulls, state.isLoadingWorkItems, onOpen = { routeTarget(it.htmlUrl) })
+                }
+            }
+            item(key = "bottom_spacer") { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun InboxTabStrip(
+    state: InboxState,
+    onSelectTab: (InboxTab) -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KomiChip(
+            label = if (state.unreadCount > 0) "通知 (${state.unreadCount})" else "通知",
+            selected = state.selectedTab == InboxTab.ACTIVE,
+            onClick = { onSelectTab(InboxTab.ACTIVE) },
+        )
+        KomiChip(label = "已归档", selected = state.selectedTab == InboxTab.ARCHIVED, onClick = { onSelectTab(InboxTab.ARCHIVED) })
+        KomiChip(label = "My Issues", selected = state.selectedTab == InboxTab.MY_ISSUES, onClick = { onSelectTab(InboxTab.MY_ISSUES) })
+        KomiChip(label = "My PRs", selected = state.selectedTab == InboxTab.MY_PULLS, onClick = { onSelectTab(InboxTab.MY_PULLS) })
+        KomiIconButton(
+            icon = Icons.Outlined.Refresh,
+            contentDescription = "刷新",
+            onClick = onRefresh,
+            size = KomiIconButtonSize.Sm,
+        )
+    }
+}
+
+@Composable
+private fun InboxStatusBanner(state: InboxState) {
+    val colors = LocalPersonality.current.colors
+    val notice =
+        when (state.syncStatus) {
+            InboxSyncStatus.MISSING_NOTIFICATION_SCOPE -> "当前访问令牌缺少 notifications 权限，已保留本机缓存与 My Issues / PRs"
+            InboxSyncStatus.NOT_SIGNED_IN -> "登录 GitHub 或配置 Forgejo 令牌后可同步通知"
+            else -> state.errorMessage
+        }
+    if (!notice.isNullOrBlank()) {
+        KomiSurface(modifier = Modifier.fillMaxWidth(), elevation = KomiSurfaceElevation.Card) {
+            KomiText(
+                text = notice,
+                role = KomiTextRole.Caption,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(10.dp),
+            )
+        }
+    }
+}
+
+private data class InboxThreadCallbacks(
+    val onOpen: (InboxThread) -> Unit,
+    val onArchiveLocally: (InboxThread, Boolean) -> Unit,
+    val onToggleUnread: (InboxThread) -> Unit,
+    val onTogglePin: (InboxThread) -> Unit,
+    val onMarkDoneRemotely: (InboxThread) -> Unit,
+    val onMuteRemotely: (InboxThread) -> Unit,
+)
+
+private fun androidx.compose.foundation.lazy.LazyListScope.threadListItems(
+    threads: List<InboxThread>,
+    isArchivedTab: Boolean,
+    showInlineArchive: Boolean,
+    callbacks: InboxThreadCallbacks,
+) {
+    if (threads.isEmpty()) {
+        item(key = "empty_threads") {
+            KomiStageRail(maxWidth = INBOX_STAGE_MAX_WIDTH) {
+                KomiText(
+                    text = if (isArchivedTab) "暂无本机归档通知" else "暂无活跃通知",
+                    role = KomiTextRole.Body,
+                    color = LocalPersonality.current.colors.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            }
+        }
+        return
+    }
+    items(items = threads, key = { "${it.host}:${it.threadId}" }) { thread ->
+        val motion = LocalPersonality.current.motion
+        KomiStageRail(
+            maxWidth = INBOX_STAGE_MAX_WIDTH,
+            modifier = Modifier.animateContentSize(animationSpec = motion.layoutSpatial(resizing = false)),
+        ) {
+            SwipeableInboxThreadRow(
+                thread = thread,
+                isArchivedTab = isArchivedTab,
+                showInlineArchive = showInlineArchive,
+                onOpen = { callbacks.onOpen(thread) },
+                onArchiveLocally = { callbacks.onArchiveLocally(thread, !isArchivedTab) },
+                onToggleUnread = { callbacks.onToggleUnread(thread) },
+                onTogglePin = { callbacks.onTogglePin(thread) },
+                onMarkDoneRemotely = { callbacks.onMarkDoneRemotely(thread) },
+                onMuteRemotely = { callbacks.onMuteRemotely(thread) },
+            )
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.workListItems(
+    itemsList: List<CrossRepoWorkItem>,
+    isLoading: Boolean,
+    onOpen: (CrossRepoWorkItem) -> Unit,
+) {
+    if (itemsList.isEmpty()) {
+        item(key = "empty_work") {
+            KomiStageRail(maxWidth = INBOX_STAGE_MAX_WIDTH) {
+                KomiText(
+                    text = if (isLoading) "正在加载..." else "暂无记录",
+                    role = KomiTextRole.Body,
+                    color = LocalPersonality.current.colors.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp),
+                )
+            }
+        }
+        return
+    }
+    items(items = itemsList, key = { "${it.sourceHost.orEmpty()}/${it.owner}/${it.repo}#${it.number}" }) { item ->
+        KomiStageRail(maxWidth = INBOX_STAGE_MAX_WIDTH) {
+            WorkItemRow(item = item, onClick = { onOpen(item) })
+        }
+    }
+}
+
+@Composable
+private fun SwipeableInboxThreadRow(
+    thread: InboxThread,
+    isArchivedTab: Boolean,
+    showInlineArchive: Boolean,
+    onOpen: () -> Unit,
+    onArchiveLocally: () -> Unit,
+    onToggleUnread: () -> Unit,
+    onTogglePin: () -> Unit,
+    onMarkDoneRemotely: () -> Unit,
+    onMuteRemotely: () -> Unit,
+) {
+    val colors = LocalPersonality.current.colors
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    var dragOffsetPx by remember(thread.threadId) { mutableFloatStateOf(0f) }
+    var triggeredHaptic by remember(thread.threadId) { mutableStateOf(false) }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val thresholdPx = with(density) { maxWidth.toPx() * SWIPE_ARCHIVE_THRESHOLD_FRACTION }
+        val isGithub = thread.host.equals("github.com", ignoreCase = true)
+        KomiSurface(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(dragOffsetPx.roundToInt(), 0) }
+                    .pointerInput(thread.host, thread.threadId) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (dragOffsetPx <= -thresholdPx) {
+                                    onArchiveLocally()
+                                } else if (dragOffsetPx >= thresholdPx) {
+                                    onToggleUnread()
+                                }
+                                dragOffsetPx = 0f
+                                triggeredHaptic = false
+                            },
+                            onDragCancel = {
+                                dragOffsetPx = 0f
+                                triggeredHaptic = false
+                            },
+                            onHorizontalDrag = { _, dragAmount ->
+                                val next = (dragOffsetPx + dragAmount).coerceIn(-thresholdPx * 1.3f, thresholdPx * 1.3f)
+                                dragOffsetPx = next
+                                val crossed = next <= -thresholdPx || next >= thresholdPx
+                                if (crossed && !triggeredHaptic) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    triggeredHaptic = true
+                                } else if (!crossed) {
+                                    triggeredHaptic = false
+                                }
+                            },
+                        )
+                    }.clickable(onClick = onOpen),
+            elevation = KomiSurfaceElevation.Card,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (thread.effectiveUnread) {
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(colors.primary))
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    KomiText(
+                        text = thread.subjectTitle,
+                        role = KomiTextRole.Label,
+                        color = colors.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    KomiText(
+                        text = "${thread.repoOwner}/${thread.repoName} · ${thread.subjectType} · ${thread.reason}",
+                        role = KomiTextRole.Caption,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (showInlineArchive) {
+                    KomiButton(
+                        onClick = onArchiveLocally,
+                        label = if (isArchivedTab) "恢复" else "归档",
+                        variant = KomiButtonVariant.Text,
+                        size = KomiButtonSize.Sm,
+                    )
+                }
+                InboxThreadMenu(
+                    isArchivedTab = isArchivedTab,
+                    isUnread = thread.effectiveUnread,
+                    isPinned = thread.localPinned,
+                    showRemoteMute = isGithub,
+                    onArchiveLocally = onArchiveLocally,
+                    onToggleUnread = onToggleUnread,
+                    onTogglePin = onTogglePin,
+                    onMarkDoneRemotely = onMarkDoneRemotely,
+                    onMuteRemotely = onMuteRemotely,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InboxThreadMenu(
+    isArchivedTab: Boolean,
+    isUnread: Boolean,
+    isPinned: Boolean,
+    showRemoteMute: Boolean,
+    onArchiveLocally: () -> Unit,
+    onToggleUnread: () -> Unit,
+    onTogglePin: () -> Unit,
+    onMarkDoneRemotely: () -> Unit,
+    onMuteRemotely: () -> Unit,
+) {
+    val entries =
+        buildList {
+            add(KomiMenuItem(id = "read", label = if (isUnread) "标记为已读 (本机)" else "标记为未读 (本机)"))
+            add(KomiMenuItem(id = "pin", label = if (isPinned) "取消置顶 (本机)" else "置顶 (本机)"))
+            add(KomiMenuItem(id = "archive", label = if (isArchivedTab) "移回通知 (本机)" else "归档 (本机)"))
+            add(KomiMenuDivider)
+            add(KomiMenuItem(id = "remote_done", label = "[云端] 标为已完成"))
+            if (showRemoteMute) {
+                add(KomiMenuItem(id = "remote_mute", label = "[云端] 静默"))
+            }
+        }
+    KomiDropdown(
+        entries = entries.toImmutableList(),
+        onSelect = { item ->
+            when (item.id) {
+                "read" -> onToggleUnread()
+                "pin" -> onTogglePin()
+                "archive" -> onArchiveLocally()
+                "remote_done" -> onMarkDoneRemotely()
+                "remote_mute" -> onMuteRemotely()
+            }
+        },
+        trigger = { onClick ->
+            KomiIconButton(
+                icon = Icons.Outlined.MoreVert,
+                contentDescription = "更多操作",
+                onClick = onClick,
+                size = KomiIconButtonSize.Sm,
+            )
+        },
+    )
+}
+
+@Composable
+private fun WorkItemRow(
+    item: CrossRepoWorkItem,
+    onClick: () -> Unit,
+) {
+    val colors = LocalPersonality.current.colors
+    KomiSurface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(
+                    RoundedCornerShape(LocalPersonality.current.shape.cornerSmall),
+                ).clickable(onClick = onClick),
+        elevation = KomiSurfaceElevation.Card,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            KomiText(
+                text = "#${item.number} ${item.title}",
+                role = KomiTextRole.Label,
+                color = colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            KomiText(
+                text = "${item.owner}/${item.repo} · ${item.state.name} · ${item.commentsCount} 评论",
+                role = KomiTextRole.Caption,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

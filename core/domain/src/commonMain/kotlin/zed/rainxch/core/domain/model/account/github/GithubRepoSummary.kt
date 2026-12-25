@@ -29,4 +29,8 @@ data class GithubRepoSummary(
     val dailyStars: Int? = null,
     val topicCodes: List<String> = emptyList(),
     val rating: RepoRating? = null,
+    val permissions: RepoPermissions? = null,
+    val hasIssues: Boolean = true,
+    val hasPullRequests: Boolean = true,
+    val isArchived: Boolean = false,
 )

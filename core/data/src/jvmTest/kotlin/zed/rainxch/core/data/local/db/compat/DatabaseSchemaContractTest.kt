@@ -21,10 +21,11 @@ class DatabaseSchemaContractTest {
                 ?.maxOrNull()
 
         assertEquals(CURRENT_SCHEMA_VERSION, exported)
+        assertTrue(27 in DEFAULT_MIGRATABLE_VERSIONS, "DB27 installs must upgrade via MIGRATION_27_28")
     }
 
     @Test
-    fun the_contract_covers_the_exported_db26_schema() {
+    fun the_contract_covers_the_exported_db28_schema() {
         val root =
             Json
                 .parseToJsonElement(File(SCHEMA_PATH).readText())
@@ -52,13 +53,13 @@ class DatabaseSchemaContractTest {
                     table to columns
                 }
 
-        val declared = DB27_CONTRACT.required.keys + DB27_CONTRACT.optional.keys
+        val declared = DB28_CONTRACT.required.keys + DB28_CONTRACT.optional.keys
         assertTrue(
             exported.keys.all { it in declared },
-            "Undeclared DB26 tables: ${exported.keys - declared}",
+            "Undeclared DB28 tables: ${exported.keys - declared}",
         )
 
-        DB27_CONTRACT.required.forEach { (table, columns) ->
+        DB28_CONTRACT.required.forEach { (table, columns) ->
             val actual = exported[table]
             assertTrue(actual != null, "Missing required table: $table")
             assertTrue(
@@ -66,7 +67,7 @@ class DatabaseSchemaContractTest {
                 "Missing required columns in $table: ${columns - actual}",
             )
         }
-        DB27_CONTRACT.optional.forEach { (table, columns) ->
+        DB28_CONTRACT.optional.forEach { (table, columns) ->
             val actual = exported[table]
             assertTrue(actual != null, "Missing optional table: $table")
             assertTrue(
@@ -76,7 +77,26 @@ class DatabaseSchemaContractTest {
         }
     }
 
+    @Test
+    fun table_copy_planner_copies_db28_optional_tables_when_present_and_skips_when_absent() {
+        val targetCols =
+            mapOf(
+                "installed_apps" to setOf("packageName", "repoId"),
+                "translation_cache" to setOf("textHash", "targetLang", "provider", "translatedText", "updatedAt"),
+                "inbox_threads" to setOf("host", "threadId", "remoteUpdatedAtEpochMs"),
+                "inbox_poll_cursors" to setOf("host", "pollIntervalSec", "lastPolledAt"),
+            )
+        val db27SourceCols = mapOf("installed_apps" to setOf("packageName", "repoId"))
+        val db27Plan = TableCopyPlanner.plan(targetCols.keys, targetCols, db27SourceCols)
+        assertEquals(setOf("installed_apps"), db27Plan.copiedTables)
+        assertEquals(setOf("translation_cache", "inbox_threads", "inbox_poll_cursors"), db27Plan.skippedTables)
+
+        val db28Plan = TableCopyPlanner.plan(targetCols.keys, targetCols, targetCols)
+        assertEquals(targetCols.keys, db28Plan.copiedTables)
+        assertTrue(db28Plan.skippedTables.isEmpty())
+    }
+
     private companion object {
-        const val SCHEMA_PATH = "schemas/zed.rainxch.core.data.local.db.AppDatabase/26.json"
+        const val SCHEMA_PATH = "schemas/zed.rainxch.core.data.local.db.AppDatabase/28.json"
     }
 }

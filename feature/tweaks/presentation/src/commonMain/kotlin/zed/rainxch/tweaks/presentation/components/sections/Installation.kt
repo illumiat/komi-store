@@ -18,7 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
-import zed.rainxch.core.domain.isDesktop
+import zed.rainxch.core.domain.isAndroid
 import zed.rainxch.core.domain.model.installation.DhizukuAvailability
 import zed.rainxch.core.domain.model.installation.InstallerAttribution
 import zed.rainxch.core.domain.model.installation.InstallerType
@@ -29,10 +29,10 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.inputs.KomiRadioButton
-import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.inputs.KomiSlider
 import zed.rainxch.core.presentation.components.inputs.KomiSwitch
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
+import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -43,73 +43,62 @@ import zed.rainxch.tweaks.presentation.TweaksState
 import zed.rainxch.tweaks.presentation.components.shell.SettingsDrillRow
 import zed.rainxch.tweaks.presentation.components.shell.SettingsGroup
 import zed.rainxch.tweaks.presentation.components.shell.SettingsRow
+import zed.rainxch.tweaks.presentation.components.shell.SettingsValuePill
 
+@Suppress("CyclomaticComplexMethod")
 @Composable
 fun installSectionContent(
     state: TweaksState,
     onAction: (TweaksAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (isDesktop()) return
+    if (!isAndroid()) return
+
+    val silentReady =
+        (state.installerType == InstallerType.SHIZUKU && state.shizukuAvailability == ShizukuAvailability.READY) ||
+            (state.installerType == InstallerType.DHIZUKU && state.dhizukuAvailability == DhizukuAvailability.READY) ||
+            (state.installerType == InstallerType.ROOT && state.rootAvailability == RootAvailability.READY)
+    val showAutoUpdateToggle =
+        silentReady || (state.installerType == InstallerType.DEFAULT && state.supportsUnattendedDefaultUpdates)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SettingsGroup {
-            InstallerTypeRow(
-                type = InstallerType.DEFAULT,
-                title = stringResource(Res.string.installer_type_default),
-                description = stringResource(Res.string.installer_type_default_description),
-                selected = state.installerType == InstallerType.DEFAULT,
-                onClick = { onAction(TweaksAction.OnInstallerTypeSelected(InstallerType.DEFAULT)) },
+            val currentLabel = installerTypeLabel(state.installerType)
+            SettingsRow(
+                title = "安装器方式",
+                subtitle = currentLabel,
+                last = state.installerType != InstallerType.THIRD_PARTY && !showAutoUpdateToggle && !silentReady,
+                onClick = { onAction(TweaksAction.OnInstallerPickerOpenChanged(true)) },
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (state.installerType) {
+                            InstallerType.SHIZUKU -> ShizukuStatusBadge(state.shizukuAvailability)
+                            InstallerType.DHIZUKU -> DhizukuStatusBadge(state.dhizukuAvailability)
+                            InstallerType.ROOT -> RootStatusBadge(state.rootAvailability)
+                            else -> Unit
+                        }
+                        SettingsValuePill(
+                            value = currentLabel,
+                            onClick = { onAction(TweaksAction.OnInstallerPickerOpenChanged(true)) },
+                        )
+                    }
+                },
             )
-            InstallerTypeRow(
-                type = InstallerType.SHIZUKU,
-                title = stringResource(Res.string.installer_type_shizuku),
-                description = stringResource(Res.string.installer_type_shizuku_description),
-                selected = state.installerType == InstallerType.SHIZUKU,
-                onClick = { onAction(TweaksAction.OnInstallerTypeSelected(InstallerType.SHIZUKU)) },
-                badge = { ShizukuStatusBadge(state.shizukuAvailability) },
-            )
-            if (state.installerType == InstallerType.SHIZUKU) {
-                ShizukuActions(state.shizukuAvailability) { onAction(TweaksAction.OnRequestShizukuPermission) }
+            when (state.installerType) {
+                InstallerType.SHIZUKU -> ShizukuActions(state.shizukuAvailability) { onAction(TweaksAction.OnRequestShizukuPermission) }
+                InstallerType.DHIZUKU -> DhizukuActions(state.dhizukuAvailability) { onAction(TweaksAction.OnRequestDhizukuPermission) }
+                InstallerType.ROOT -> RootActions(state.rootAvailability) { onAction(TweaksAction.OnRequestRootPermission) }
+                InstallerType.THIRD_PARTY -> ThirdPartyInstallerSummary(state, onAction)
+                InstallerType.DEFAULT -> Unit
             }
-            InstallerTypeRow(
-                type = InstallerType.DHIZUKU,
-                title = stringResource(Res.string.installer_type_dhizuku),
-                description = stringResource(Res.string.installer_type_dhizuku_description),
-                selected = state.installerType == InstallerType.DHIZUKU,
-                onClick = { onAction(TweaksAction.OnInstallerTypeSelected(InstallerType.DHIZUKU)) },
-                badge = { DhizukuStatusBadge(state.dhizukuAvailability) },
-            )
-            if (state.installerType == InstallerType.DHIZUKU) {
-                DhizukuActions(state.dhizukuAvailability) { onAction(TweaksAction.OnRequestDhizukuPermission) }
-            }
-            InstallerTypeRow(
-                type = InstallerType.ROOT,
-                title = stringResource(Res.string.installer_type_root),
-                description = stringResource(Res.string.installer_type_root_description),
-                selected = state.installerType == InstallerType.ROOT,
-                onClick = { onAction(TweaksAction.OnInstallerTypeSelected(InstallerType.ROOT)) },
-                badge = { RootStatusBadge(state.rootAvailability) },
-            )
-            if (state.installerType == InstallerType.ROOT) {
-                RootActions(state.rootAvailability) { onAction(TweaksAction.OnRequestRootPermission) }
-            }
-            ThirdPartyInstallerRows(state, onAction)
-        }
-
-        val silentReady =
-            (state.installerType == InstallerType.SHIZUKU && state.shizukuAvailability == ShizukuAvailability.READY) ||
-                (state.installerType == InstallerType.DHIZUKU && state.dhizukuAvailability == DhizukuAvailability.READY) ||
-                (state.installerType == InstallerType.ROOT && state.rootAvailability == RootAvailability.READY)
-        if (silentReady) {
-            SettingsGroup {
+            if (showAutoUpdateToggle) {
                 SettingsRow(
                     title = stringResource(Res.string.auto_update_title),
                     subtitle = stringResource(Res.string.auto_update_description),
-                    last = true,
+                    last = !silentReady,
                     trailing = {
                         KomiSwitch(
                             checked = state.autoUpdateEnabled,
@@ -118,30 +107,191 @@ fun installSectionContent(
                     },
                 )
             }
-            SettingsGroup {
-                AttributionRows(state, onAction)
+            if (silentReady) {
+                val attributionLabel = attributionSummary(state.installerAttribution)
+                SettingsRow(
+                    title = "安装来源归属",
+                    subtitle = attributionLabel,
+                    last = true,
+                    onClick = { onAction(TweaksAction.OnAttributionPickerOpenChanged(true)) },
+                    trailing = {
+                        SettingsValuePill(
+                            value = attributionLabel,
+                            onClick = { onAction(TweaksAction.OnAttributionPickerOpenChanged(true)) },
+                        )
+                    },
+                )
             }
         }
     }
 
+    if (state.installerPickerOpen) {
+        InstallerTypePickerSheet(state, onAction)
+    }
+    if (state.attributionPickerOpen) {
+        AttributionPickerSheet(state, onAction)
+    }
     ExternalInstallerPickerSheet(state, onAction)
 }
 
 @Composable
-private fun ThirdPartyInstallerRows(
+private fun installerTypeLabel(type: InstallerType): String =
+    when (type) {
+        InstallerType.DEFAULT -> stringResource(Res.string.installer_type_default)
+        InstallerType.SHIZUKU -> stringResource(Res.string.installer_type_shizuku)
+        InstallerType.DHIZUKU -> stringResource(Res.string.installer_type_dhizuku)
+        InstallerType.ROOT -> stringResource(Res.string.installer_type_root)
+        InstallerType.THIRD_PARTY -> stringResource(Res.string.installer_type_third_party)
+    }
+
+@Composable
+private fun attributionSummary(attribution: InstallerAttribution): String =
+    when (attribution) {
+        is InstallerAttribution.SystemDefault -> stringResource(Res.string.installer_attribution_preset_system)
+        is InstallerAttribution.Preset ->
+            when (attribution.key) {
+                PresetKey.PLAY_STORE -> stringResource(Res.string.installer_attribution_preset_playstore)
+                PresetKey.FDROID -> stringResource(Res.string.installer_attribution_preset_fdroid)
+                PresetKey.OBTAINIUM -> stringResource(Res.string.installer_attribution_preset_obtainium)
+            }
+        is InstallerAttribution.Custom -> attribution.packageName
+    }
+
+@Composable
+private fun InstallerTypePickerSheet(
     state: TweaksState,
     onAction: (TweaksAction) -> Unit,
 ) {
-    InstallerTypeRow(
-        type = InstallerType.THIRD_PARTY,
-        title = stringResource(Res.string.installer_type_third_party),
-        description = stringResource(Res.string.installer_type_third_party_description),
-        selected = state.installerType == InstallerType.THIRD_PARTY,
-        onClick = { onAction(TweaksAction.OnInstallerTypeSelected(InstallerType.THIRD_PARTY)) },
-        last = state.installerType != InstallerType.THIRD_PARTY,
-    )
-    if (state.installerType != InstallerType.THIRD_PARTY) return
+    KomiSheet(
+        onDismiss = { onAction(TweaksAction.OnInstallerPickerOpenChanged(false)) },
+        title = "选择安装器方式",
+    ) {
+        val selectType: (InstallerType) -> Unit = { type ->
+            onAction(TweaksAction.OnInstallerTypeSelected(type))
+            onAction(TweaksAction.OnInstallerPickerOpenChanged(false))
+        }
+        InstallerTypeRow(
+            title = stringResource(Res.string.installer_type_default),
+            description = stringResource(Res.string.installer_type_default_description),
+            selected = state.installerType == InstallerType.DEFAULT,
+            onClick = { selectType(InstallerType.DEFAULT) },
+        )
+        InstallerTypeRow(
+            title = stringResource(Res.string.installer_type_shizuku),
+            description = stringResource(Res.string.installer_type_shizuku_description),
+            selected = state.installerType == InstallerType.SHIZUKU,
+            onClick = { selectType(InstallerType.SHIZUKU) },
+            badge = { ShizukuStatusBadge(state.shizukuAvailability) },
+        )
+        InstallerTypeRow(
+            title = stringResource(Res.string.installer_type_dhizuku),
+            description = stringResource(Res.string.installer_type_dhizuku_description),
+            selected = state.installerType == InstallerType.DHIZUKU,
+            onClick = { selectType(InstallerType.DHIZUKU) },
+            badge = { DhizukuStatusBadge(state.dhizukuAvailability) },
+        )
+        InstallerTypeRow(
+            title = stringResource(Res.string.installer_type_root),
+            description = stringResource(Res.string.installer_type_root_description),
+            selected = state.installerType == InstallerType.ROOT,
+            onClick = { selectType(InstallerType.ROOT) },
+            badge = { RootStatusBadge(state.rootAvailability) },
+        )
+        InstallerTypeRow(
+            title = stringResource(Res.string.installer_type_third_party),
+            description = stringResource(Res.string.installer_type_third_party_description),
+            selected = state.installerType == InstallerType.THIRD_PARTY,
+            onClick = { selectType(InstallerType.THIRD_PARTY) },
+            last = true,
+        )
+    }
+}
 
+@Composable
+private fun AttributionPickerSheet(
+    state: TweaksState,
+    onAction: (TweaksAction) -> Unit,
+) {
+    val attribution = state.installerAttribution
+    KomiSheet(
+        onDismiss = { onAction(TweaksAction.OnAttributionPickerOpenChanged(false)) },
+        title = "选择安装来源归属",
+    ) {
+        AttributionRadioRow(
+            title = stringResource(Res.string.installer_attribution_preset_system),
+            selected = attribution is InstallerAttribution.SystemDefault,
+            onClick = {
+                onAction(TweaksAction.OnInstallerAttributionSystemDefault)
+                onAction(TweaksAction.OnAttributionPickerOpenChanged(false))
+            },
+        )
+        AttributionRadioRow(
+            title = stringResource(Res.string.installer_attribution_preset_playstore),
+            subtitle = "com.android.vending",
+            selected = (attribution as? InstallerAttribution.Preset)?.key == PresetKey.PLAY_STORE,
+            onClick = {
+                onAction(TweaksAction.OnInstallerAttributionPresetSelected(PresetKey.PLAY_STORE))
+                onAction(TweaksAction.OnAttributionPickerOpenChanged(false))
+            },
+        )
+        AttributionRadioRow(
+            title = stringResource(Res.string.installer_attribution_preset_fdroid),
+            subtitle = "org.fdroid.fdroid",
+            selected = (attribution as? InstallerAttribution.Preset)?.key == PresetKey.FDROID,
+            onClick = {
+                onAction(TweaksAction.OnInstallerAttributionPresetSelected(PresetKey.FDROID))
+                onAction(TweaksAction.OnAttributionPickerOpenChanged(false))
+            },
+        )
+        AttributionRadioRow(
+            title = stringResource(Res.string.installer_attribution_preset_obtainium),
+            subtitle = "dev.imranr.obtainium.app",
+            selected = (attribution as? InstallerAttribution.Preset)?.key == PresetKey.OBTAINIUM,
+            onClick = {
+                onAction(TweaksAction.OnInstallerAttributionPresetSelected(PresetKey.OBTAINIUM))
+                onAction(TweaksAction.OnAttributionPickerOpenChanged(false))
+            },
+        )
+        AttributionRadioRow(
+            title = stringResource(Res.string.installer_attribution_preset_custom),
+            subtitle = (attribution as? InstallerAttribution.Custom)?.packageName,
+            selected = attribution is InstallerAttribution.Custom,
+            onClick = { onAction(TweaksAction.OnInstallerAttributionCustomToggleExpanded) },
+            last = !(state.installerAttributionCustomExpanded || attribution is InstallerAttribution.Custom),
+        )
+        if (state.installerAttributionCustomExpanded || attribution is InstallerAttribution.Custom) {
+            Column(
+                modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 15.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                KomiTextField(
+                    value = state.installerAttributionCustomDraft,
+                    onValueChange = { onAction(TweaksAction.OnInstallerAttributionCustomChanged(it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(Res.string.installer_attribution_custom_label),
+                    placeholder = "com.example.installer",
+                    error = state.installerAttributionCustomError?.let { stringResource(Res.string.installer_attribution_custom_error) },
+                )
+                KomiButton(
+                    onClick = {
+                        onAction(TweaksAction.OnInstallerAttributionCustomSave)
+                        onAction(TweaksAction.OnAttributionPickerOpenChanged(false))
+                    },
+                    label = stringResource(Res.string.installer_attribution_custom_apply),
+                    variant = KomiButtonVariant.Tonal,
+                    size = KomiButtonSize.Sm,
+                    modifier = Modifier.align(Alignment.End),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThirdPartyInstallerSummary(
+    state: TweaksState,
+    onAction: (TweaksAction) -> Unit,
+) {
     val selectedLabel =
         state.externalInstallers
             .firstOrNull { it.packageName == state.externalInstallerPackage }
@@ -153,7 +303,6 @@ private fun ThirdPartyInstallerRows(
                 ?: state.externalInstallerPackage.ifBlank {
                     stringResource(Res.string.external_installer_none)
                 },
-        last = true,
         onClick = { onAction(TweaksAction.OnExternalInstallerPickerOpenChanged(true)) },
     )
 }
@@ -199,13 +348,11 @@ fun updatesSectionContent(
     modifier: Modifier = Modifier,
     onNavigateToSkippedUpdates: () -> Unit,
 ) {
-    if (isDesktop()) return
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (state.showBatteryOptimizationCard) {
+        if (isAndroid() && state.showBatteryOptimizationCard) {
             BatteryOptimizationGroup(
                 onOpenSettings = { onAction(TweaksAction.OnOpenBatteryOptimizationSettings) },
                 onDismiss = { onAction(TweaksAction.OnDismissBatteryOptimizationCard) },
@@ -249,7 +396,6 @@ fun updatesSectionContent(
 
 @Composable
 private fun InstallerTypeRow(
-    type: InstallerType,
     title: String,
     description: String,
     selected: Boolean,
@@ -272,66 +418,6 @@ private fun InstallerTypeRow(
 }
 
 @Composable
-private fun AttributionRows(
-    state: TweaksState,
-    onAction: (TweaksAction) -> Unit,
-) {
-    val attribution = state.installerAttribution
-    AttributionRadioRow(
-        title = stringResource(Res.string.installer_attribution_preset_system),
-        selected = attribution is InstallerAttribution.SystemDefault,
-        onClick = { onAction(TweaksAction.OnInstallerAttributionSystemDefault) },
-    )
-    AttributionRadioRow(
-        title = stringResource(Res.string.installer_attribution_preset_playstore),
-        subtitle = "com.android.vending",
-        selected = (attribution as? InstallerAttribution.Preset)?.key == PresetKey.PLAY_STORE,
-        onClick = { onAction(TweaksAction.OnInstallerAttributionPresetSelected(PresetKey.PLAY_STORE)) },
-    )
-    AttributionRadioRow(
-        title = stringResource(Res.string.installer_attribution_preset_fdroid),
-        subtitle = "org.fdroid.fdroid",
-        selected = (attribution as? InstallerAttribution.Preset)?.key == PresetKey.FDROID,
-        onClick = { onAction(TweaksAction.OnInstallerAttributionPresetSelected(PresetKey.FDROID)) },
-    )
-    AttributionRadioRow(
-        title = stringResource(Res.string.installer_attribution_preset_obtainium),
-        subtitle = "dev.imranr.obtainium.app",
-        selected = (attribution as? InstallerAttribution.Preset)?.key == PresetKey.OBTAINIUM,
-        onClick = { onAction(TweaksAction.OnInstallerAttributionPresetSelected(PresetKey.OBTAINIUM)) },
-    )
-    AttributionRadioRow(
-        title = stringResource(Res.string.installer_attribution_preset_custom),
-        subtitle = (attribution as? InstallerAttribution.Custom)?.packageName,
-        selected = attribution is InstallerAttribution.Custom,
-        onClick = { onAction(TweaksAction.OnInstallerAttributionCustomToggleExpanded) },
-        last = !(state.installerAttributionCustomExpanded || attribution is InstallerAttribution.Custom),
-    )
-    if (state.installerAttributionCustomExpanded || attribution is InstallerAttribution.Custom) {
-        Column(
-            modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            KomiTextField(
-                value = state.installerAttributionCustomDraft,
-                onValueChange = { onAction(TweaksAction.OnInstallerAttributionCustomChanged(it)) },
-                modifier = Modifier.fillMaxWidth(),
-                label = stringResource(Res.string.installer_attribution_custom_label),
-                placeholder = "com.example.installer",
-                error = state.installerAttributionCustomError?.let { stringResource(Res.string.installer_attribution_custom_error) },
-            )
-            KomiButton(
-                onClick = { onAction(TweaksAction.OnInstallerAttributionCustomSave) },
-                label = stringResource(Res.string.installer_attribution_custom_apply),
-                variant = KomiButtonVariant.Tonal,
-                size = KomiButtonSize.Sm,
-                modifier = Modifier.align(Alignment.End),
-            )
-        }
-    }
-}
-
-@Composable
 private fun AttributionRadioRow(
     title: String,
     selected: Boolean,
@@ -349,10 +435,12 @@ private fun AttributionRadioRow(
 }
 
 @Composable
-private fun ShizukuActions(availability: ShizukuAvailability, onRequest: () -> Unit) {
+private fun ShizukuActions(
+    availability: ShizukuAvailability,
+    onRequest: () -> Unit,
+) {
     when (availability) {
-        ShizukuAvailability.PERMISSION_NEEDED ->
-            ActionButton(stringResource(Res.string.shizuku_grant_permission), onRequest)
+        ShizukuAvailability.PERMISSION_NEEDED -> ActionButton(stringResource(Res.string.shizuku_grant_permission), onRequest)
         ShizukuAvailability.UNAVAILABLE -> HintRow(stringResource(Res.string.shizuku_install_hint))
         ShizukuAvailability.NOT_RUNNING -> HintRow(stringResource(Res.string.shizuku_start_hint))
         ShizukuAvailability.READY -> Unit
@@ -360,10 +448,12 @@ private fun ShizukuActions(availability: ShizukuAvailability, onRequest: () -> U
 }
 
 @Composable
-private fun DhizukuActions(availability: DhizukuAvailability, onRequest: () -> Unit) {
+private fun DhizukuActions(
+    availability: DhizukuAvailability,
+    onRequest: () -> Unit,
+) {
     when (availability) {
-        DhizukuAvailability.PERMISSION_NEEDED ->
-            ActionButton(stringResource(Res.string.dhizuku_grant_permission), onRequest)
+        DhizukuAvailability.PERMISSION_NEEDED -> ActionButton(stringResource(Res.string.dhizuku_grant_permission), onRequest)
         DhizukuAvailability.UNAVAILABLE -> HintRow(stringResource(Res.string.dhizuku_install_hint))
         DhizukuAvailability.NOT_RUNNING -> HintRow(stringResource(Res.string.dhizuku_start_hint))
         DhizukuAvailability.READY -> Unit
@@ -371,17 +461,22 @@ private fun DhizukuActions(availability: DhizukuAvailability, onRequest: () -> U
 }
 
 @Composable
-private fun RootActions(availability: RootAvailability, onRequest: () -> Unit) {
+private fun RootActions(
+    availability: RootAvailability,
+    onRequest: () -> Unit,
+) {
     when (availability) {
-        RootAvailability.PERMISSION_NEEDED ->
-            ActionButton(stringResource(Res.string.root_grant_permission), onRequest)
+        RootAvailability.PERMISSION_NEEDED -> ActionButton(stringResource(Res.string.root_grant_permission), onRequest)
         RootAvailability.UNAVAILABLE -> HintRow(stringResource(Res.string.root_unavailable_hint))
         RootAvailability.READY -> Unit
     }
 }
 
 @Composable
-private fun ActionButton(label: String, onClick: () -> Unit) {
+private fun ActionButton(
+    label: String,
+    onClick: () -> Unit,
+) {
     Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 8.dp)) {
         KomiButton(
             onClick = onClick,
@@ -408,7 +503,8 @@ private fun ShizukuStatusBadge(availability: ShizukuAvailability) {
     val (color, label) =
         when (availability) {
             ShizukuAvailability.READY -> LocalStatusColors.current.statusReady to stringResource(Res.string.shizuku_status_ready)
-            ShizukuAvailability.PERMISSION_NEEDED -> LocalStatusColors.current.statusWarning to stringResource(Res.string.shizuku_status_permission_needed)
+            ShizukuAvailability.PERMISSION_NEEDED ->
+                LocalStatusColors.current.statusWarning to stringResource(Res.string.shizuku_status_permission_needed)
             ShizukuAvailability.NOT_RUNNING -> LocalStatusColors.current.statusError to stringResource(Res.string.shizuku_status_not_running)
             ShizukuAvailability.UNAVAILABLE -> LocalPersonality.current.colors.outline to stringResource(Res.string.shizuku_status_not_installed)
         }
@@ -420,7 +516,8 @@ private fun DhizukuStatusBadge(availability: DhizukuAvailability) {
     val (color, label) =
         when (availability) {
             DhizukuAvailability.READY -> LocalStatusColors.current.statusReady to stringResource(Res.string.dhizuku_status_ready)
-            DhizukuAvailability.PERMISSION_NEEDED -> LocalStatusColors.current.statusWarning to stringResource(Res.string.dhizuku_status_permission_needed)
+            DhizukuAvailability.PERMISSION_NEEDED ->
+                LocalStatusColors.current.statusWarning to stringResource(Res.string.dhizuku_status_permission_needed)
             DhizukuAvailability.NOT_RUNNING -> LocalStatusColors.current.statusError to stringResource(Res.string.dhizuku_status_not_running)
             DhizukuAvailability.UNAVAILABLE -> LocalPersonality.current.colors.outline to stringResource(Res.string.dhizuku_status_not_installed)
         }
@@ -432,14 +529,18 @@ private fun RootStatusBadge(availability: RootAvailability) {
     val (color, label) =
         when (availability) {
             RootAvailability.READY -> LocalStatusColors.current.statusReady to stringResource(Res.string.root_status_ready)
-            RootAvailability.PERMISSION_NEEDED -> LocalStatusColors.current.statusWarning to stringResource(Res.string.root_status_permission_needed)
+            RootAvailability.PERMISSION_NEEDED ->
+                LocalStatusColors.current.statusWarning to stringResource(Res.string.root_status_permission_needed)
             RootAvailability.UNAVAILABLE -> LocalPersonality.current.colors.outline to stringResource(Res.string.root_status_unavailable)
         }
     StatusDot(color, label)
 }
 
 @Composable
-private fun StatusDot(color: Color, label: String) {
+private fun StatusDot(
+    color: Color,
+    label: String,
+) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(modifier = Modifier.size(8.dp).clip(RoundedCornerShape(LocalPersonality.current.shape.cornerSmall)).background(color))
         KomiText(
@@ -472,9 +573,15 @@ private fun IntervalBlock(
     onIntervalSelected: (Long) -> Unit,
 ) {
     val currentIndex =
-        IntervalStops.indexOf(selectedIntervalHours)
-            .let { if (it == -1) IntervalStops.indexOf(IntervalStops.minByOrNull { stop -> kotlin.math.abs(stop - selectedIntervalHours) }) else it }
-            .coerceAtLeast(0)
+        IntervalStops
+            .indexOf(selectedIntervalHours)
+            .let {
+                if (it == -1) {
+                    IntervalStops.indexOf(IntervalStops.minByOrNull { stop -> kotlin.math.abs(stop - selectedIntervalHours) })
+                } else {
+                    it
+                }
+            }.coerceAtLeast(0)
     val maxIndex = IntervalStops.lastIndex
     val colors = LocalPersonality.current.colors
     Column(modifier = Modifier.padding(start = 15.dp, end = 15.dp, top = 4.dp, bottom = 12.dp)) {

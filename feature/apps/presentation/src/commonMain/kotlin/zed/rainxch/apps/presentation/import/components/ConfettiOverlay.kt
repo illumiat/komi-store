@@ -17,8 +17,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.zIndex
-import zed.rainxch.apps.presentation.import.util.LocalReducedMotion
 import zed.rainxch.core.presentation.locals.LocalPersonality
+import zed.rainxch.core.presentation.locals.LocalReducedMotion
 import kotlin.math.min
 import kotlin.random.Random
 

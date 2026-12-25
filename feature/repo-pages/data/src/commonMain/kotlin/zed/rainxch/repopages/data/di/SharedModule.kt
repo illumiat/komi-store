@@ -11,6 +11,9 @@ val repoPagesModule =
                 clientProvider = get(),
                 logger = get(),
                 gateway = get(),
+                forgejoClientRegistry = getOrNull(),
+                tokenStore = getOrNull(),
+                auxClientProvider = getOrNull(),
             )
         }
     }

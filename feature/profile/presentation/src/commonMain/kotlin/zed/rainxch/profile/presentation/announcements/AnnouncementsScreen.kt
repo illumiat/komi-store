@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Tune
+import zed.rainxch.core.presentation.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -35,6 +35,7 @@ fun AnnouncementsScreen(
     state: AnnouncementsState,
     onAction: (AnnouncementsAction) -> Unit,
     onNavigateBack: () -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val colors = LocalPersonality.current.colors
 
@@ -47,7 +48,7 @@ fun AnnouncementsScreen(
             KomiTopBar(
                 title = stringResource(Res.string.announcements_title),
                 size = KomiTopBarSize.Compact,
-                onBack = onNavigateBack,
+                onBack = if (showBackButton) onNavigateBack else null,
                 actions = {
                     KomiIconButton(
                         icon = Icons.Rounded.Tune,

@@ -1,7 +1,9 @@
 package zed.rainxch.details.presentation.markdownviewer
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
@@ -15,14 +17,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.RequestResidencyElement
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.core.presentation.components.markdown.splitMarkdownIntoRenderBlocks
+import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.details.domain.repository.DetailsRepository
-import zed.rainxch.details.domain.repository.TranslationRepository
-import zed.rainxch.details.presentation.model.SupportedLanguages
 import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_load
@@ -31,10 +34,23 @@ import zed.rainxch.githubstore.core.presentation.res.translation_failed
 private const val RENDER_ENTER_DELAY_MS = 350L
 
 class MarkdownViewerViewModel(
-    private val url: String,
+    savedStateHandle: SavedStateHandle,
     private val detailsRepository: DetailsRepository,
     private val translationRepository: TranslationRepository,
 ) : ViewModel() {
+    internal constructor(
+        url: String,
+        detailsRepository: DetailsRepository,
+        translationRepository: TranslationRepository,
+    ) : this(
+        savedStateHandle = SavedStateHandle(mapOf("url" to url)),
+        detailsRepository = detailsRepository,
+        translationRepository = translationRepository,
+    )
+
+    private val url: String =
+        savedStateHandle.toRoute<GithubStoreGraph.MarkdownViewerScreen>().url
+
     val sceneTicket: SceneTicket = SceneTicket(SceneSlot.StackScreen, "markdown:$url:${hashCode()}")
     private val sceneScope: CoroutineScope
         get() = CoroutineScope(viewModelScope.coroutineContext + RequestResidencyElement(RequestResidency.SceneBound(sceneTicket)))
@@ -64,7 +80,7 @@ class MarkdownViewerViewModel(
         val markdown = _state.value.markdown
         if (markdown.isBlank()) return
         translateJob?.cancel()
-        val displayName = SupportedLanguages.all.firstOrNull { it.code == targetLanguageCode }?.displayName
+        val displayName = SupportedTranslationLanguages.all.firstOrNull { it.code == targetLanguageCode }?.displayName
         _state.update {
             it.copy(
                 translation =
@@ -134,7 +150,7 @@ class MarkdownViewerViewModel(
             it.copy(
                 isLanguagePickerVisible = true,
                 languagePickerQuery = "",
-                filteredLanguages = SupportedLanguages.all.toImmutableList(),
+                filteredLanguages = SupportedTranslationLanguages.all.toImmutableList(),
             )
         }
     }
@@ -146,9 +162,9 @@ class MarkdownViewerViewModel(
     fun onLanguageQueryChange(query: String) {
         val filtered =
             if (query.isBlank()) {
-                SupportedLanguages.all
+                SupportedTranslationLanguages.all
             } else {
-                SupportedLanguages.all.filter {
+                SupportedTranslationLanguages.all.filter {
                     it.displayName.contains(query, ignoreCase = true) ||
                         it.code.contains(query, ignoreCase = true)
                 }

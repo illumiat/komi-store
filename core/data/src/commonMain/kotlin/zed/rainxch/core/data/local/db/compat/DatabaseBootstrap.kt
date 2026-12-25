@@ -39,7 +39,7 @@ internal class DatabaseBootstrap(
         scope.async(start = CoroutineStart.LAZY) {
             beforePrepare()
             val path = databasePath()
-            val operationId = Random.nextLong().toULong().toString(HEX_RADIX)
+            val operationId = Random.nextLong().toHexString()
             var conversionResult: DatabaseConversionResult? = null
             var reported = false
             try {
@@ -112,7 +112,7 @@ internal class DatabaseBootstrap(
             db.useWriterConnection { }
             return db
         } catch (failure: Exception) {
-            runCatching { db.close() }
+            val _ = runCatching { db.close() }
             throw failure
         }
     }
@@ -268,10 +268,6 @@ internal class DatabaseBootstrap(
                 reasonCode = failure::class.simpleName ?: "unknown",
             ),
         )
-    }
-
-    private companion object {
-        const val HEX_RADIX = 16
     }
 
     private fun log(result: DatabaseConversionResult) {

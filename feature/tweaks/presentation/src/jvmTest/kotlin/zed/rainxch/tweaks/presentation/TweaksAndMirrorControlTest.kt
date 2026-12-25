@@ -156,7 +156,7 @@ class TweaksAndMirrorControlTest {
                     vm.onAction(TweaksAction.OnProxyScopeExpandToggle(ProxyScope.DOWNLOAD))
                 }
                 assertScopeTestCancelled(vm, probeHarness, ProxyScope.DOWNLOAD) {
-                    vm.onAction(TweaksAction.OnDesktopSectionSelected(DesktopSection.PRIVACY))
+                    vm.onAction(TweaksAction.OnDesktopSectionSelected(DesktopSection.STORAGE))
                 }
                 assertScopeTestCancelled(vm, probeHarness, ProxyScope.TRANSLATION) {
                     vm.onAction(TweaksAction.OnConnectionPasteSheetDismiss)
@@ -217,9 +217,9 @@ class TweaksAndMirrorControlTest {
             val stateJob = launch { vm.state.collect {} }
             val eventJob = launch { vm.events.collect { receivedEvents += it } }
             try {
-                vm.onAction(TweaksAction.OnDesktopSectionSelected(DesktopSection.PRIVACY))
+                vm.onAction(TweaksAction.OnDesktopSectionSelected(DesktopSection.STORAGE))
                 withTimeout(2_000L) {
-                    while (vm.state.value.desktopSection != DesktopSection.PRIVACY) delay(10L)
+                    while (vm.state.value.desktopSection != DesktopSection.STORAGE) delay(10L)
                 }
 
                 TweaksDeepLinkBus.requestConnectivitySection()

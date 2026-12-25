@@ -27,7 +27,7 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.format
 import kotlinx.datetime.format.char
 import kotlinx.datetime.toLocalDateTime
@@ -54,6 +54,7 @@ import zed.rainxch.core.domain.model.installation.pendingInstallResolution
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.repository.FavoriteRepo
 import zed.rainxch.core.domain.model.reviews.ReviewTarget
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.core.domain.model.system.Platform
 import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.FavouritesRepository
@@ -69,6 +70,7 @@ import zed.rainxch.core.domain.scheduling.GatewayAccessNotice
 import zed.rainxch.core.domain.scheduling.GatewayStatusObserver
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.RequestResidencyElement
+import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
 import zed.rainxch.core.domain.scheduling.TaskDemand
@@ -84,6 +86,7 @@ import zed.rainxch.core.domain.system.Installer
 import zed.rainxch.core.domain.system.OrchestratedDownload
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.system.phase
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 import zed.rainxch.core.domain.utils.AssetFilter
 import zed.rainxch.core.domain.utils.AssetOwnership
@@ -92,6 +95,7 @@ import zed.rainxch.core.domain.utils.ReleaseLines
 import zed.rainxch.core.domain.utils.VersionMath
 import zed.rainxch.core.domain.utils.platforms
 import zed.rainxch.core.domain.utils.toDiscoveryPlatform
+import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.core.presentation.utils.daysSinceIso
 import zed.rainxch.core.presentation.utils.toUserMessage
 import zed.rainxch.details.domain.model.ApkValidationResult
@@ -100,7 +104,6 @@ import zed.rainxch.details.domain.model.ReleaseCategory
 import zed.rainxch.details.domain.model.SaveInstalledAppParams
 import zed.rainxch.details.domain.model.UpdateInstalledAppParams
 import zed.rainxch.details.domain.repository.DetailsRepository
-import zed.rainxch.details.domain.repository.TranslationRepository
 import zed.rainxch.details.domain.system.AttestationVerifier
 import zed.rainxch.details.domain.system.InstallationManager
 import zed.rainxch.details.domain.system.VerificationResult
@@ -112,7 +115,6 @@ import zed.rainxch.details.presentation.model.InstallLogItem
 import zed.rainxch.details.presentation.model.LogResult
 import zed.rainxch.details.presentation.model.LogResult.Error
 import zed.rainxch.details.presentation.model.SigningKeyWarning
-import zed.rainxch.details.presentation.model.SupportedLanguages
 import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.details.presentation.res.details_remove_from_library_failure
 import zed.rainxch.details.presentation.res.details_remove_from_library_success
@@ -145,7 +147,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock.System
-import kotlin.time.ExperimentalTime
 import zed.rainxch.core.domain.system.DownloadStage as OrchestratorStage
 import zed.rainxch.details.presentation.res.Res as DetailsRes
 
@@ -154,10 +155,7 @@ private const val RELEASES_REVALIDATE_MIN_AGE_MS = 60L * 60L * 1000L
 
 @Suppress("LongParameterList")
 class DetailsViewModel(
-    private val repositoryId: Long,
-    private val ownerParam: String,
-    private val repoParam: String,
-    private val sourceHostParam: String?,
+    args: GithubStoreGraph.DetailsScreen,
     private val detailsRepository: DetailsRepository,
     private val installer: Installer,
     private val platform: Platform,
@@ -170,7 +168,6 @@ class DetailsViewModel(
     private val syncInstalledAppsUseCase: SyncInstalledAppsUseCase,
     private val translationRepository: TranslationRepository,
     private val logger: KomiStoreLogger,
-    private val isComingFromUpdate: Boolean,
     private val tweaksRepository: TweaksRepository,
     private val seenReposRepository: SeenReposRepository,
     private val installationManager: InstallationManager,
@@ -182,10 +179,88 @@ class DetailsViewModel(
     private val userSessionRepository: UserSessionRepository,
     private val reviewsRepository: ReviewsRepository,
     private val appScope: CoroutineScope,
-    private val packageNameParam: String? = null,
     private val gatewayStatusObserver: GatewayStatusObserver? = null,
     private val writeSubmissionRunner: WriteSubmissionRunner? = null,
+    private val sceneRegistry: SceneRegistry? = null,
 ) : ViewModel() {
+    private val repositoryId: Long = args.repositoryId
+    private val ownerParam: String = args.owner
+    private val repoParam: String = args.repo
+    private val sourceHostParam: String? = args.sourceHost
+    private val isComingFromUpdate: Boolean = args.isComingFromUpdate
+    private val packageNameParam: String? = args.packageName
+
+    internal constructor(
+        repositoryId: Long,
+        ownerParam: String,
+        repoParam: String,
+        sourceHostParam: String?,
+        detailsRepository: DetailsRepository,
+        installer: Installer,
+        platform: Platform,
+        helper: BrowserHelper,
+        shareManager: ShareManager,
+        installedAppsRepository: InstalledAppsRepository,
+        favouritesRepository: FavouritesRepository,
+        starredRepository: StarredRepository,
+        packageMonitor: PackageMonitor,
+        syncInstalledAppsUseCase: SyncInstalledAppsUseCase,
+        translationRepository: TranslationRepository,
+        logger: KomiStoreLogger,
+        isComingFromUpdate: Boolean,
+        tweaksRepository: TweaksRepository,
+        seenReposRepository: SeenReposRepository,
+        installationManager: InstallationManager,
+        attestationVerifier: AttestationVerifier,
+        downloadOrchestrator: DownloadOrchestrator,
+        externalImportRepository: ExternalImportRepository,
+        apkInspector: ApkInspector,
+        systemInstallSerializer: zed.rainxch.core.domain.system.SystemInstallSerializer,
+        userSessionRepository: UserSessionRepository,
+        reviewsRepository: ReviewsRepository,
+        appScope: CoroutineScope,
+        packageNameParam: String? = null,
+        gatewayStatusObserver: GatewayStatusObserver? = null,
+        writeSubmissionRunner: WriteSubmissionRunner? = null,
+        sceneRegistry: SceneRegistry? = null,
+    ) : this(
+        args =
+            GithubStoreGraph.DetailsScreen(
+                repositoryId = repositoryId,
+                owner = ownerParam,
+                repo = repoParam,
+                isComingFromUpdate = isComingFromUpdate,
+                sourceHost = sourceHostParam,
+                packageName = packageNameParam,
+            ),
+        detailsRepository = detailsRepository,
+        installer = installer,
+        platform = platform,
+        helper = helper,
+        shareManager = shareManager,
+        installedAppsRepository = installedAppsRepository,
+        favouritesRepository = favouritesRepository,
+        starredRepository = starredRepository,
+        packageMonitor = packageMonitor,
+        syncInstalledAppsUseCase = syncInstalledAppsUseCase,
+        translationRepository = translationRepository,
+        logger = logger,
+        tweaksRepository = tweaksRepository,
+        seenReposRepository = seenReposRepository,
+        installationManager = installationManager,
+        attestationVerifier = attestationVerifier,
+        downloadOrchestrator = downloadOrchestrator,
+        externalImportRepository = externalImportRepository,
+        apkInspector = apkInspector,
+        systemInstallSerializer = systemInstallSerializer,
+        userSessionRepository = userSessionRepository,
+        reviewsRepository = reviewsRepository,
+        appScope = appScope,
+        gatewayStatusObserver = gatewayStatusObserver,
+        writeSubmissionRunner = writeSubmissionRunner,
+        sceneRegistry = sceneRegistry,
+    )
+
     val sceneTicket: SceneTicket =
         SceneTicket(
             slot = SceneSlot.DetailPane,
@@ -231,6 +306,7 @@ class DetailsViewModel(
     private var starredTouched = false
     private var aboutTranslationJob: Job? = null
     private var whatsNewTranslationJob: Job? = null
+    private var pageTranslationJob: Job? = null
     private var reviewsJob: Job? = null
     private var apkInspectJob: Job? = null
     private var toggleIncludeBetasJob: Job? = null
@@ -385,7 +461,6 @@ class DetailsViewModel(
         }
     }
 
-    @OptIn(ExperimentalTime::class)
     fun onAction(action: DetailsAction) {
         when (action) {
             DetailsAction.Retry -> {
@@ -810,6 +885,193 @@ class DetailsViewModel(
                     logger.warn("Open transfer download failed: $err")
                 }
             }
+
+            DetailsAction.ToggleMasterRail -> {
+                _state.update { it.copy(isMasterRailCollapsed = !it.isMasterRailCollapsed) }
+            }
+
+            is DetailsAction.SelectDetailsTab -> {
+                _state.update { it.copy(selectedTab = action.tab) }
+            }
+
+            DetailsAction.TogglePageTranslation -> {
+                togglePageTranslation()
+            }
+
+            DetailsAction.OpenPolicySheet -> {
+                val app = _state.value.installedApp
+                _state.update {
+                    it.copy(
+                        isPolicySheetVisible = true,
+                        assetFilterDraft = app?.assetFilterRegex.orEmpty(),
+                        assetFilterFallbackDraft = app?.fallbackToOlderReleases ?: false,
+                    )
+                }
+            }
+
+            DetailsAction.DismissPolicySheet -> {
+                _state.update { it.copy(isPolicySheetVisible = false) }
+            }
+
+            is DetailsAction.ToggleUpdateCheckEnabled -> {
+                val pkg = _state.value.installedApp?.packageName ?: return
+                updatePolicySetting("setUpdateCheckEnabled", pkg) {
+                    installedAppsRepository.setUpdateCheckEnabled(pkg, action.enabled)
+                }
+            }
+
+            is DetailsAction.ToggleDetectAssetRebuilds -> {
+                val pkg = _state.value.installedApp?.packageName ?: return
+                updatePolicySetting("setDetectAssetRebuildsInRelease", pkg) {
+                    installedAppsRepository.setDetectAssetRebuildsInRelease(pkg, action.enabled)
+                }
+            }
+
+            DetailsAction.ResetPreferredVariant -> {
+                unpinPreferredVariant()
+            }
+
+            is DetailsAction.UpdateAssetFilterDraft -> {
+                _state.update { it.copy(assetFilterDraft = action.value) }
+            }
+
+            is DetailsAction.ToggleAssetFilterFallback -> {
+                _state.update { it.copy(assetFilterFallbackDraft = action.enabled) }
+            }
+
+            DetailsAction.SaveAssetFilter -> {
+                val pkg = _state.value.installedApp?.packageName ?: return
+                val regex =
+                    _state.value.assetFilterDraft
+                        .trim()
+                        .takeIf { it.isNotEmpty() }
+                val fallback = _state.value.assetFilterFallbackDraft
+                updatePolicySetting("setAssetFilter", pkg) {
+                    installedAppsRepository.setAssetFilter(
+                        packageName = pkg,
+                        regex = regex,
+                        fallbackToOlderReleases = fallback,
+                    )
+                    _state.update { it.copy(isPolicySheetVisible = false) }
+                }
+            }
+
+            DetailsAction.ClearAssetFilter -> {
+                val pkg = _state.value.installedApp?.packageName ?: return
+                updatePolicySetting("setAssetFilter", pkg) {
+                    installedAppsRepository.setAssetFilter(
+                        packageName = pkg,
+                        regex = null,
+                        fallbackToOlderReleases = false,
+                    )
+                    _state.update { it.copy(assetFilterDraft = "", assetFilterFallbackDraft = false) }
+                }
+            }
+
+            is DetailsAction.OpenCompareVersions -> {
+                _state.update {
+                    it.copy(
+                        selectedTab = DetailsTab.CODE,
+                        compareBaseTag = action.baseTag,
+                        compareHeadTag = action.headTag,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updatePolicySetting(
+        label: String,
+        pkg: String,
+        block: suspend () -> Unit,
+    ) {
+        sceneScope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                logger.warn("$label failed for $pkg: ${t.message}")
+            }
+        }
+    }
+
+    private fun togglePageTranslation() {
+        val current = _state.value
+        if (current.isPageTranslated || current.isTranslatingPage) {
+            cancelPageTranslationAndRestore()
+            return
+        }
+        val targetLang = current.deviceLanguageCode.ifBlank { translationRepository.getDeviceLanguageCode() }
+        pageTranslationJob?.cancel()
+        pageTranslationJob = sceneScope.launch { executePageTranslation(targetLang) }
+    }
+
+    private fun cancelPageTranslationAndRestore() {
+        // Cancel in-flight request immediately so late results can never overwrite original text (B2-ADV-1).
+        pageTranslationJob?.cancel()
+        pageTranslationJob = null
+        _state.update {
+            it.copy(
+                isPageTranslated = false,
+                isTranslatingPage = false,
+                translatedDescription = null,
+                aboutTranslation = it.aboutTranslation.copy(isShowingTranslation = false, isTranslating = false),
+                whatsNewTranslation = it.whatsNewTranslation.copy(isShowingTranslation = false, isTranslating = false),
+            )
+        }
+    }
+
+    private suspend fun executePageTranslation(targetLang: String) {
+        _state.update { it.copy(isTranslatingPage = true) }
+        val snap = _state.value
+        val desc = snap.repository?.description?.takeIf { it.isNotBlank() }
+        val readme = snap.readmeMarkdown?.takeIf { it.isNotBlank() }
+        val notes = snap.selectedRelease?.description?.takeIf { it.isNotBlank() }
+        try {
+            val translatedDesc = desc?.let { translationRepository.translate(it, targetLang).translatedText }
+            val translatedReadme = readme?.let { translationRepository.translate(it, targetLang).translatedText }
+            val translatedNotes = notes?.let { translationRepository.translate(it, targetLang).translatedText }
+            applyPageTranslation(targetLang, translatedDesc, translatedReadme, translatedNotes)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.warn("Page translation failed: ${t.message}")
+            _state.update { it.copy(isTranslatingPage = false) }
+            _events.send(DetailsEvent.OnMessage(getString(Res.string.translation_failed)))
+        }
+    }
+
+    private fun applyPageTranslation(
+        targetLang: String,
+        translatedDesc: String?,
+        translatedReadme: String?,
+        translatedNotes: String?,
+    ) {
+        _state.update { s ->
+            s.copy(
+                isTranslatingPage = false,
+                isPageTranslated = true,
+                translatedDescription = translatedDesc,
+                aboutTranslation =
+                    translatedReadme?.let {
+                        s.aboutTranslation.copy(
+                            isTranslating = false,
+                            translatedText = it,
+                            isShowingTranslation = true,
+                            targetLanguageCode = targetLang,
+                        )
+                    } ?: s.aboutTranslation,
+                whatsNewTranslation =
+                    translatedNotes?.let {
+                        s.whatsNewTranslation.copy(
+                            isTranslating = false,
+                            translatedText = it,
+                            isShowingTranslation = true,
+                            targetLanguageCode = targetLang,
+                        )
+                    } ?: s.whatsNewTranslation,
+            )
         }
     }
 
@@ -883,7 +1145,6 @@ class DetailsViewModel(
         val latestStableHasInstallableAsset: Boolean,
     )
 
-    @OptIn(ExperimentalTime::class)
     private fun computeReleaseInsights(
         allReleases: List<GithubRelease>,
         installedApp: InstalledApp?,
@@ -2812,7 +3073,6 @@ class DetailsViewModel(
         }
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun nowEpochMs(): Long = System.now().toEpochMilliseconds()
 
     private fun findReleaseForTag(releaseTag: String): GithubRelease? =
@@ -3173,6 +3433,13 @@ class DetailsViewModel(
         val releaseId = sourceRelease?.id.takeIf { identityKnown }
         val assetId = sourceAsset?.id.takeIf { identityKnown }
         val resolvedDigest = sourceAsset?.digest.takeIf { identityKnown } ?: fallbackAssetDigest
+        val effectiveReleasePublishedAt =
+            VersionMath.resolveEffectivePublishedAt(
+                tagName = releaseTag,
+                releasePublishedAt = sourceRelease?.publishedAt,
+                assetUpdatedAt = sourceAsset?.updatedAt,
+                assetCreatedAt = sourceAsset?.createdAt,
+            )
 
         if (isUpdate) {
             installationManager.updateInstalledAppVersion(
@@ -3184,7 +3451,7 @@ class DetailsViewModel(
                     releaseId = releaseId,
                     assetId = assetId,
                     assetDigest = resolvedDigest,
-                    releasePublishedAt = sourceRelease?.publishedAt,
+                    releasePublishedAt = effectiveReleasePublishedAt,
                     isPendingInstall = isPending,
                     pendingInstallFilePath = pendingPath,
                     startedAt = startedAt,
@@ -3203,7 +3470,7 @@ class DetailsViewModel(
             releaseId = releaseId,
             assetId = assetId,
             resolvedDigest = resolvedDigest,
-            releasePublishedAt = sourceRelease?.publishedAt,
+            releasePublishedAt = effectiveReleasePublishedAt,
             isPending = isPending,
             pendingPath = pendingPath,
             startedAt = startedAt,
@@ -3342,7 +3609,6 @@ class DetailsViewModel(
             }
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun appendLog(
         assetName: String,
         size: Long,
@@ -3352,7 +3618,7 @@ class DetailsViewModel(
         val now =
             System
                 .now()
-                .toLocalDateTime(TimeZone.currentSystemDefault())
+                .toLocalDateTime(TimeZoneContext.System.currentTimeZone())
                 .format(
                     LocalDateTime.Format {
                         year()
@@ -3385,6 +3651,7 @@ class DetailsViewModel(
     override fun onCleared() {
         super.onCleared()
 
+        sceneRegistry?.close(sceneTicket)
         releaseWindowGate.advancePageGeneration()
         cancelAllReadJobs()
         observeInstalledAppJob?.cancel()
@@ -4003,7 +4270,6 @@ class DetailsViewModel(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    @OptIn(ExperimentalTime::class)
     private fun loadInitial() {
         cancelAllReadJobs()
         releaseWindowGate.advancePageGeneration()
@@ -4214,7 +4480,6 @@ class DetailsViewModel(
         }
 
     @Suppress("TooGenericExceptionCaught")
-    @OptIn(ExperimentalTime::class)
     private fun revalidateReleases(
         expectedPageGen: Long = releaseWindowGate.currentPageGeneration,
         expectedWindowToken: Long = releaseWindowGate.currentWindowToken,
@@ -4348,7 +4613,6 @@ class DetailsViewModel(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    @OptIn(ExperimentalTime::class)
     private fun refresh() {
         val repo = _state.value.repository
         if (_state.value.isRefreshing || repo == null) return
@@ -4696,7 +4960,7 @@ class DetailsViewModel(
                     )
 
                 val langDisplayName =
-                    SupportedLanguages.all
+                    SupportedTranslationLanguages.all
                         .find { it.code == targetLanguageCode }
                         ?.displayName
                         ?: targetLanguageCode
@@ -4765,6 +5029,8 @@ class DetailsViewModel(
         aboutTranslationJob = null
         whatsNewTranslationJob?.cancel()
         whatsNewTranslationJob = null
+        pageTranslationJob?.cancel()
+        pageTranslationJob = null
         reviewsJob?.cancel()
         reviewsJob = null
         apkInspectJob?.cancel()

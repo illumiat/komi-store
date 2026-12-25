@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Sort
+import zed.rainxch.core.presentation.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -71,12 +71,14 @@ fun StarredReposRoot(
     onNavigateToDetails: (repoId: Long) -> Unit,
     onNavigateToDeveloperProfile: (username: String) -> Unit,
     onNavigateToAuthentication: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: StarredReposViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     StarredReposScreen(
         state = state,
+        showBackButton = showBackButton,
         onAction = { action ->
             when (action) {
                 StarredReposAction.OnNavigateBackClick -> onNavigateBack()
@@ -93,6 +95,7 @@ fun StarredReposRoot(
 fun StarredReposScreen(
     state: StarredReposState,
     onAction: (StarredReposAction) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     KomiScaffold(
         topBar = {
@@ -101,6 +104,7 @@ fun StarredReposScreen(
                 isSyncing = state.isSyncing,
                 sortRule = state.sortRule,
                 hasRepos = state.starredRepositories.isNotEmpty(),
+                showBackButton = showBackButton,
                 onAction = onAction,
             )
         },
@@ -342,6 +346,7 @@ private fun StarredTopBar(
     isSyncing: Boolean,
     sortRule: StarredSortRule,
     hasRepos: Boolean,
+    showBackButton: Boolean = true,
     onAction: (StarredReposAction) -> Unit,
 ) {
     val sortEntries = StarredSortRule.entries
@@ -363,7 +368,7 @@ private fun StarredTopBar(
         title = stringResource(Res.string.starred_repositories),
         subtitle = subtitle,
         size = KomiTopBarSize.Compact,
-        onBack = { onAction(StarredReposAction.OnNavigateBackClick) },
+        onBack = if (showBackButton) ({ onAction(StarredReposAction.OnNavigateBackClick) }) else null,
         actions = if (isSyncing || hasRepos) {
             {
                 if (isSyncing) {

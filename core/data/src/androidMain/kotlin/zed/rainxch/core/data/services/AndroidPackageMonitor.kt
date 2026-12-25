@@ -3,8 +3,8 @@ package zed.rainxch.core.data.services
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
 import android.os.Build
+import androidx.core.content.pm.PackageInfoCompat
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,40 +25,20 @@ class AndroidPackageMonitor(
     override suspend fun getInstalledPackageInfo(packageName: String): SystemPackageInfo? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val flags =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        GET_SIGNING_CERTIFICATES.toLong()
-                    } else {
-                        @Suppress("DEPRECATION")
-                        PackageManager.GET_SIGNATURES.toLong()
-                    }
-
-                val packageInfo =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        packageManager.getPackageInfo(
-                            packageName,
-                            PackageManager.PackageInfoFlags.of(flags),
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        packageManager.getPackageInfo(packageName, flags.toInt())
-                    }
-
-                val versionCode =
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        packageInfo.longVersionCode
-                    } else {
-                        @Suppress("DEPRECATION")
-                        packageInfo.versionCode.toLong()
-                    }
+                val packageInfo = packageManager.getPackageInfoCompat(packageName, signingFlagsCompat())
+                val versionCode = PackageInfoCompat.getLongVersionCode(packageInfo)
 
                 val signingFingerprint = SigningFingerprint.fromPackageInfo(packageInfo)
 
                 val appInfo = packageInfo.applicationInfo
-                val apkPath = appInfo?.sourceDir
-                val isSplitApk = !appInfo?.splitSourceDirs.isNullOrEmpty()
+                val isArchived =
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                        appInfo?.isArchived == true
+                // Never expose an archived stub APK path or size to downstream digest probing.
+                val isSplitApk = !isArchived && !appInfo?.splitSourceDirs.isNullOrEmpty()
+                val apkPath = if (isArchived) null else appInfo?.sourceDir
                 val apkSizeBytes =
-                    if (!isSplitApk && !apkPath.isNullOrBlank()) {
+                    if (!isArchived && !isSplitApk && !apkPath.isNullOrBlank()) {
                         File(apkPath).length().takeIf { it > 0L }
                     } else {
                         null
@@ -74,6 +54,7 @@ class AndroidPackageMonitor(
                     apkPath = apkPath,
                     apkSizeBytes = apkSizeBytes,
                     isSplitApk = isSplitApk,
+                    isArchived = isArchived,
                 )
             }.getOrElse { e ->
                 // null means ONLY "positively not installed" (NameNotFoundException). Any other
@@ -90,44 +71,26 @@ class AndroidPackageMonitor(
 
     override suspend fun getAllInstalledPackageNames(): Set<String> =
         withContext(Dispatchers.IO) {
-            val packages =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageManager.getInstalledPackages(0)
-                }
-
-            packages.map { it.packageName }.toSet()
+            packageManager.getInstalledPackagesCompat(0).map { it.packageName }.toSet()
         }
 
     override suspend fun getAllInstalledApps(): List<DeviceApp> =
         withContext(Dispatchers.IO) {
-            val packages =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    packageManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(0L))
-                } else {
-                    @Suppress("DEPRECATION")
-                    packageManager.getInstalledPackages(0)
-                }
-
-            packages
+            packageManager
+                .getInstalledPackagesCompat(0)
                 .filter { pkg ->
                     val isSystemApp = (pkg.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0
                     val isUpdatedSystem = (pkg.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
                     !isSystemApp || isUpdatedSystem
                 }.map { pkg ->
-                    val versionCode =
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            pkg.longVersionCode
-                        } else {
-                            @Suppress("DEPRECATION")
-                            pkg.versionCode.toLong()
-                        }
+                    val versionCode = PackageInfoCompat.getLongVersionCode(pkg)
 
                     val installer = resolveInstallerPackageName(pkg.packageName)
                     val isUpdatedSystem =
                         (pkg.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
+                    val isArchived =
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                            pkg.applicationInfo?.isArchived == true
                     DeviceApp(
                         packageName = pkg.packageName,
                         appName = pkg.applicationInfo?.loadLabel(packageManager)?.toString() ?: pkg.packageName,
@@ -136,6 +99,7 @@ class AndroidPackageMonitor(
                         signingFingerprint = null,
                         installerPackageName = installer,
                         isUpdatedSystemApp = isUpdatedSystem,
+                        isArchived = isArchived,
                     )
                 }.sortedBy { it.appName.lowercase() }
         }

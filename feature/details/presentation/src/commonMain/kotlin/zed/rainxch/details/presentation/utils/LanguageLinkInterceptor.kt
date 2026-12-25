@@ -5,7 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
-import zed.rainxch.details.presentation.model.SupportedLanguages
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 
 @Composable
 fun ProvideLanguageLinkInterceptor(
@@ -36,9 +36,9 @@ fun ProvideLanguageLinkInterceptor(
                         "br" -> "pt-BR"
                         else -> code
                     }
-                    val matchedLanguage = SupportedLanguages.all.find { 
+                    val matchedLanguage = SupportedTranslationLanguages.all.find { 
                         it.code.equals(normalizedCode, ignoreCase = true) 
-                    } ?: SupportedLanguages.all.find { 
+                    } ?: SupportedTranslationLanguages.all.find { 
                         it.code.startsWith(normalizedCode, ignoreCase = true) || normalizedCode.startsWith(it.code, ignoreCase = true)
                     }
                     if (matchedLanguage != null) {

@@ -33,7 +33,7 @@ import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
+import zed.rainxch.core.presentation.icons.filled.ExpandMore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -89,7 +89,6 @@ fun translationSectionContent(
         SettingsRow(
             title = stringResource(Res.string.translation_auto_title),
             subtitle = stringResource(Res.string.translation_auto_subtitle),
-            last = !state.autoTranslateEnabled,
             trailing = {
                 KomiSwitch(
                     checked = state.autoTranslateEnabled,
@@ -98,7 +97,7 @@ fun translationSectionContent(
             },
         )
         if (state.autoTranslateEnabled) {
-            Column(modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 15.dp)) {
+            Column(modifier = Modifier.padding(start = 15.dp, end = 15.dp, bottom = 12.dp)) {
                 KomiText(
                     text = stringResource(Res.string.translation_auto_target_label),
                     role = KomiTextRole.Caption,
@@ -110,7 +109,30 @@ fun translationSectionContent(
                     onAction = onAction,
                 )
             }
+            SettingsRow(
+                title = "自动翻译列表卡片简介",
+                subtitle = "滚动停稳后批量翻译发现页与搜索页的 2 行仓库简介",
+                trailing = {
+                    KomiSwitch(
+                        checked = state.autoTranslateRepoCards,
+                        onCheckedChange = { onAction(TweaksAction.OnAutoTranslateRepoCardsToggled(it)) },
+                    )
+                },
+            )
         }
+        SettingsRow(
+            title = "清空本地翻译缓存",
+            subtitle = "删除数据库与内存中的已缓存译文",
+            last = true,
+            trailing = {
+                KomiButton(
+                    onClick = { onAction(TweaksAction.OnClearTranslationCache) },
+                    label = "清空",
+                    variant = KomiButtonVariant.Outline,
+                    size = KomiButtonSize.Sm,
+                )
+            },
+        )
     }
 }
 
@@ -363,7 +385,7 @@ private fun BaiduCredentialsForm(
             color = LocalPersonality.current.colors.onSurfaceVariant,
         )
         KomiButton(
-            onClick = { runCatching { uriHandler.openUri("https://fanyi-api.baidu.com/") } },
+            onClick = { val _ = runCatching { uriHandler.openUri("https://fanyi-api.baidu.com/") } },
             label = stringResource(Res.string.translation_baidu_get_key),
             variant = KomiButtonVariant.Text,
             size = KomiButtonSize.Sm,
@@ -446,7 +468,7 @@ private fun DeeplCredentialsForm(
             color = LocalPersonality.current.colors.onSurfaceVariant,
         )
         KomiButton(
-            onClick = { runCatching { uriHandler.openUri("https://www.deepl.com/pro-api") } },
+            onClick = { val _ = runCatching { uriHandler.openUri("https://www.deepl.com/pro-api") } },
             label = stringResource(Res.string.translation_deepl_get_free_key),
             variant = KomiButtonVariant.Text,
             size = KomiButtonSize.Sm,
@@ -488,7 +510,12 @@ private fun MicrosoftCredentialsForm(
             color = LocalPersonality.current.colors.onSurfaceVariant,
         )
         KomiButton(
-            onClick = { runCatching { uriHandler.openUri("https://portal.azure.com/#create/Microsoft.CognitiveServicesTextTranslation") } },
+            onClick = {
+                val _ =
+                    runCatching {
+                        uriHandler.openUri("https://portal.azure.com/#create/Microsoft.CognitiveServicesTextTranslation")
+                    }
+            },
             label = stringResource(Res.string.translation_microsoft_get_free_key),
             variant = KomiButtonVariant.Text,
             size = KomiButtonSize.Sm,

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import zed.rainxch.core.data.network.BackendRateLimitTracker
 import zed.rainxch.core.domain.model.error.RateLimitInfo
+import zed.rainxch.core.domain.model.error.RateLimitResource
 import zed.rainxch.core.domain.repository.RateLimitRepository
 
 internal data class ActiveCooldown(
@@ -36,6 +37,14 @@ internal interface EgressCooldownSource {
 
     fun githubCredentialGroup(): String = "github-core:anon"
 
+    fun githubCredentialGroup(resource: RateLimitResource): String =
+        if (resource == RateLimitResource.CORE) {
+            githubCredentialGroup()
+        } else {
+            val suffix = CredentialGenerationTracker.credentialGenerationSuffix(githubCredentialGroup())
+            "${CredentialGenerationTracker.githubPrefixFor(resource)}:$suffix"
+        }
+
     fun forgejoCredentialGroup(host: String): String = "forgejo:${host.trim().lowercase()}:anon"
 
     val credentialChangeGeneration: StateFlow<Long>? get() = null
@@ -55,7 +64,8 @@ internal class DefaultEgressCooldownSource(
     scope: CoroutineScope? = null,
 ) : EgressCooldownSource {
     private val lock = Any()
-    private val githubRepoSlot = CachedCooldownSlot()
+    private val githubRepoSlots: Map<RateLimitResource, CachedCooldownSlot> =
+        GITHUB_SLOT_RESOURCES.associateWith { CachedCooldownSlot() }
     private val backendRepoSlot = CachedCooldownSlot()
     private val backendTrackerSlot = CachedCooldownSlot()
     private var lastBackendSnapshot: BackendRateLimitTracker.Snapshot? = null
@@ -63,9 +73,16 @@ internal class DefaultEgressCooldownSource(
     init {
         if (scope != null) {
             scope.launch {
-                rateLimitRepository.rateLimitState.collect { info ->
+                rateLimitRepository.rateLimitByResource.collect {
                     synchronized(lock) {
-                        syncRepoProjectionLocked(info, monotonicClock.nowMs())
+                        syncAllRepoProjectionsLocked(monotonicClock.nowMs())
+                    }
+                }
+            }
+            scope.launch {
+                rateLimitRepository.rateLimitState.collect {
+                    synchronized(lock) {
+                        syncAllRepoProjectionsLocked(monotonicClock.nowMs())
                     }
                 }
             }
@@ -86,13 +103,13 @@ internal class DefaultEgressCooldownSource(
             lastBackendSnapshot = null
             backendTrackerSlot.clear()
             backendRepoSlot.clear()
-            val info = rateLimitRepository.getCurrentRateLimit()
-            val isAnonGithub = credentialTracker.githubCredentialGroup().endsWith(ANON_SUFFIX)
-            if (info != null && (info.resource == BACKEND_GROUP || isAnonGithub)) {
-                rateLimitRepository.clear()
-                githubRepoSlot.clear()
-            } else if (isAnonGithub) {
-                githubRepoSlot.clear()
+            rateLimitRepository.clearResource(RateLimitResource.BACKEND)
+            val isAnonGithub = credentialTracker.githubCredentialSuffix() == ANON_TOKEN
+            if (isAnonGithub) {
+                GITHUB_SLOT_RESOURCES.forEach { resource ->
+                    rateLimitRepository.clearResource(resource)
+                    githubRepoSlots.getValue(resource).clear()
+                }
             }
         }
     }
@@ -101,10 +118,11 @@ internal class DefaultEgressCooldownSource(
         egress: NetworkEgress,
         nowMonotonicMs: Long,
         consumeClampReport: Boolean,
-    ): ActiveCooldown? =
-        when {
-            egress.credentialGroup.startsWith(GITHUB_GROUP_PREFIX) -> {
-                githubCooldownLocked(egress.credentialGroup, nowMonotonicMs, consumeClampReport)
+    ): ActiveCooldown? {
+        val githubResource = githubResourceForCredentialGroup(egress.credentialGroup)
+        return when {
+            githubResource != null -> {
+                githubCooldownLocked(githubResource, egress.credentialGroup, nowMonotonicMs, consumeClampReport)
             }
 
             egress.credentialGroup == BACKEND_GROUP -> {
@@ -115,6 +133,7 @@ internal class DefaultEgressCooldownSource(
                 null
             }
         }
+    }
 
     override fun hostCooldownUntilMs(
         host: String,
@@ -123,11 +142,10 @@ internal class DefaultEgressCooldownSource(
         synchronized(lock) {
             when (host) {
                 GITHUB_API_HOST -> {
-                    val current = rateLimitRepository.getCurrentRateLimit()
-                    syncRepoProjectionLocked(current, nowMonotonicMs)
-                    val group = credentialTracker.githubCredentialGroup()
-                    if (githubRepoSlot.originGroup == group) {
-                        githubRepoSlot.untilMonotonicMs?.takeIf { nowMonotonicMs < it } ?: 0L
+                    syncGithubSlotLocked(RateLimitResource.CORE, nowMonotonicMs)
+                    val slot = githubRepoSlots.getValue(RateLimitResource.CORE)
+                    if (slot.originGenerationSuffix == credentialTracker.githubCredentialSuffix()) {
+                        slot.untilMonotonicMs?.takeIf { nowMonotonicMs < it } ?: 0L
                     } else {
                         0L
                     }
@@ -135,15 +153,9 @@ internal class DefaultEgressCooldownSource(
 
                 UpdateEgress.BACKEND_HOST -> {
                     syncBackendTrackerProjectionLocked(backendSnapshotProvider(), nowMonotonicMs)
-                    val repoInfo = rateLimitRepository.getCurrentRateLimit()
-                    syncRepoProjectionLocked(repoInfo, nowMonotonicMs)
+                    syncBackendRepoSlotLocked(nowMonotonicMs)
                     val trackerUntil = backendTrackerSlot.untilMonotonicMs?.takeIf { nowMonotonicMs < it } ?: 0L
-                    val repoUntil =
-                        if (repoInfo != null && repoInfo.resource == BACKEND_GROUP) {
-                            backendRepoSlot.untilMonotonicMs?.takeIf { nowMonotonicMs < it } ?: 0L
-                        } else {
-                            0L
-                        }
+                    val repoUntil = backendRepoSlot.untilMonotonicMs?.takeIf { nowMonotonicMs < it } ?: 0L
                     maxOf(trackerUntil, repoUntil)
                 }
 
@@ -153,7 +165,9 @@ internal class DefaultEgressCooldownSource(
             }
         }
 
-    override fun githubCredentialGroup(): String = credentialTracker.githubCredentialGroup()
+    override fun githubCredentialGroup(): String = credentialTracker.githubCredentialGroup(RateLimitResource.CORE)
+
+    override fun githubCredentialGroup(resource: RateLimitResource): String = credentialTracker.githubCredentialGroup(resource)
 
     override fun forgejoCredentialGroup(host: String): String = credentialTracker.forgejoCredentialGroup(host)
 
@@ -162,34 +176,38 @@ internal class DefaultEgressCooldownSource(
 
     override fun activeCooldownExpiriesMs(nowMonotonicMs: Long): List<Long> =
         synchronized(lock) {
-            val current = rateLimitRepository.getCurrentRateLimit()
-            syncRepoProjectionLocked(current, nowMonotonicMs)
+            syncAllRepoProjectionsLocked(nowMonotonicMs)
             syncBackendTrackerProjectionLocked(backendSnapshotProvider(), nowMonotonicMs)
-            val group = credentialTracker.githubCredentialGroup()
-            val githubUntil =
-                if (githubRepoSlot.originGroup == group) {
-                    githubRepoSlot.untilMonotonicMs?.takeIf { nowMonotonicMs < it }
-                } else {
-                    null
+            val currentSuffix = credentialTracker.githubCredentialSuffix()
+            val githubUntils =
+                GITHUB_SLOT_RESOURCES.mapNotNull { resource ->
+                    val slot = githubRepoSlots.getValue(resource)
+                    if (slot.originGenerationSuffix == currentSuffix) {
+                        slot.untilMonotonicMs?.takeIf { nowMonotonicMs < it }
+                    } else {
+                        null
+                    }
                 }
-            val backendRepoUntil =
-                backendRepoSlot.untilMonotonicMs?.takeIf { nowMonotonicMs < it }
+            val backendRepoUntil = backendRepoSlot.untilMonotonicMs?.takeIf { nowMonotonicMs < it }
             val backendTrackerUntil = backendTrackerSlot.untilMonotonicMs?.takeIf { nowMonotonicMs < it }
             val backendUntil = listOfNotNull(backendRepoUntil, backendTrackerUntil).maxOrNull()
-            listOfNotNull(githubUntil, backendUntil)
+            githubUntils + listOfNotNull(backendUntil)
         }
 
     @Suppress("ReturnCount")
     private fun githubCooldownLocked(
+        resource: RateLimitResource,
         credentialGroup: String,
         nowMonotonicMs: Long,
         consumeClampReport: Boolean,
     ): ActiveCooldown? {
-        val current = rateLimitRepository.getCurrentRateLimit()
-        syncRepoProjectionLocked(current, nowMonotonicMs)
-        // Logging in or rotating a token changes the credential generation, isolating old cooldowns.
-        if (githubRepoSlot.originGroup != credentialGroup) return null
-        return githubRepoSlot.toActiveCooldown(
+        syncGithubSlotLocked(resource, nowMonotonicMs)
+        val slot = githubRepoSlots.getValue(resource)
+        // Compare pure credential generation suffix (anon / auth#N) so SEARCH and GRAPHQL
+        // slots isolate on token rotation without colliding on the github-core: prefix.
+        val groupSuffix = CredentialGenerationTracker.credentialGenerationSuffix(credentialGroup)
+        if (slot.originGenerationSuffix != groupSuffix) return null
+        return slot.toActiveCooldown(
             nowMonotonicMs = nowMonotonicMs,
             isAccountScoped = credentialGroup.contains(AUTH_MARKER),
             consumeClampReport = consumeClampReport,
@@ -208,8 +226,7 @@ internal class DefaultEgressCooldownSource(
                 consumeClampReport = consumeClampReport,
             )
 
-        val repoInfo = rateLimitRepository.getCurrentRateLimit()
-        syncRepoProjectionLocked(repoInfo, nowMonotonicMs)
+        syncBackendRepoSlotLocked(nowMonotonicMs)
         val repoCooldown =
             backendRepoSlot.toActiveCooldown(
                 nowMonotonicMs,
@@ -220,48 +237,57 @@ internal class DefaultEgressCooldownSource(
         return listOfNotNull(trackerCooldown, repoCooldown).maxByOrNull { it.untilMonotonicMs }
     }
 
-    private fun syncRepoProjectionLocked(
-        current: RateLimitInfo?,
+    private fun syncAllRepoProjectionsLocked(nowMonotonicMs: Long) {
+        GITHUB_SLOT_RESOURCES.forEach { resource ->
+            syncGithubSlotLocked(resource, nowMonotonicMs)
+        }
+        syncBackendRepoSlotLocked(nowMonotonicMs)
+    }
+
+    private fun syncGithubSlotLocked(
+        resource: RateLimitResource,
         nowMonotonicMs: Long,
     ) {
-        when {
-            current == null -> {
-                githubRepoSlot.clear()
-                backendRepoSlot.clear()
-            }
+        val current = rateLimitRepository.getRateLimit(resource)
+        val slot = githubRepoSlots.getValue(resource)
+        if (current == null) {
+            slot.clear()
+        } else {
+            syncRepoSlotLocked(
+                slot = slot,
+                current = current,
+                originGenerationSuffix = credentialTracker.githubCredentialSuffix(),
+                maxCooldownMs = RateLimitDurationResolver.GITHUB_MAX_COOLDOWN_MS,
+                nowMonotonicMs = nowMonotonicMs,
+            )
+        }
+    }
 
-            current.resource in GITHUB_RESOURCES -> {
-                syncRepoSlotLocked(
-                    slot = githubRepoSlot,
-                    current = current,
-                    originGroup = credentialTracker.githubCredentialGroup(),
-                    maxCooldownMs = RateLimitDurationResolver.GITHUB_MAX_COOLDOWN_MS,
-                    nowMonotonicMs = nowMonotonicMs,
-                )
-            }
-
-            current.resource == BACKEND_GROUP -> {
-                syncRepoSlotLocked(
-                    slot = backendRepoSlot,
-                    current = current,
-                    originGroup = BACKEND_GROUP,
-                    maxCooldownMs = RateLimitDurationResolver.OTHER_MAX_COOLDOWN_MS,
-                    nowMonotonicMs = nowMonotonicMs,
-                )
-            }
+    private fun syncBackendRepoSlotLocked(nowMonotonicMs: Long) {
+        val current = rateLimitRepository.getRateLimit(RateLimitResource.BACKEND)
+        if (current == null) {
+            backendRepoSlot.clear()
+        } else {
+            syncRepoSlotLocked(
+                slot = backendRepoSlot,
+                current = current,
+                originGenerationSuffix = BACKEND_GROUP,
+                maxCooldownMs = RateLimitDurationResolver.OTHER_MAX_COOLDOWN_MS,
+                nowMonotonicMs = nowMonotonicMs,
+            )
         }
     }
 
     private fun syncRepoSlotLocked(
         slot: CachedCooldownSlot,
         current: RateLimitInfo,
-        originGroup: String,
+        originGenerationSuffix: String,
         maxCooldownMs: Long,
         nowMonotonicMs: Long,
     ) {
         if (current == slot.lastInfo) return
         slot.lastInfo = current
-        slot.originGroup = originGroup
+        slot.originGenerationSuffix = originGenerationSuffix
         slot.clampReported = false
         if (!current.isExhausted) {
             slot.untilMonotonicMs = null
@@ -314,9 +340,17 @@ internal class DefaultEgressCooldownSource(
         backendTrackerSlot.clampReason = resolved.clampReason
     }
 
+    private fun githubResourceForCredentialGroup(credentialGroup: String): RateLimitResource? =
+        when {
+            credentialGroup.startsWith(GITHUB_CORE_PREFIX) -> RateLimitResource.CORE
+            credentialGroup.startsWith(GITHUB_SEARCH_PREFIX) -> RateLimitResource.SEARCH
+            credentialGroup.startsWith(GITHUB_GRAPHQL_PREFIX) -> RateLimitResource.GRAPHQL
+            else -> null
+        }
+
     private class CachedCooldownSlot {
         var lastInfo: RateLimitInfo? = null
-        var originGroup: String? = null
+        var originGenerationSuffix: String? = null
         var untilMonotonicMs: Long? = null
         var wasClamped: Boolean = false
         var clampReason: String? = null
@@ -324,14 +358,12 @@ internal class DefaultEgressCooldownSource(
 
         fun clear() {
             lastInfo = null
-            originGroup = null
+            originGenerationSuffix = null
             untilMonotonicMs = null
             wasClamped = false
             clampReason = null
             clampReported = false
         }
-
-        fun isActiveAt(nowMonotonicMs: Long): Boolean = untilMonotonicMs?.let { nowMonotonicMs < it } == true
 
         fun toActiveCooldown(
             nowMonotonicMs: Long,
@@ -354,10 +386,17 @@ internal class DefaultEgressCooldownSource(
 
     private companion object {
         const val GITHUB_API_HOST = "api.github.com"
-        const val GITHUB_GROUP_PREFIX = "github-core:"
+        const val GITHUB_CORE_PREFIX = "github-core:"
+        const val GITHUB_SEARCH_PREFIX = "github-search:"
+        const val GITHUB_GRAPHQL_PREFIX = "github-graphql:"
         const val BACKEND_GROUP = "backend"
         const val AUTH_MARKER = ":auth#"
-        const val ANON_SUFFIX = ":anon"
-        val GITHUB_RESOURCES = setOf("core", "graphql", "search")
+        const val ANON_TOKEN = "anon"
+        val GITHUB_SLOT_RESOURCES =
+            listOf(
+                RateLimitResource.CORE,
+                RateLimitResource.SEARCH,
+                RateLimitResource.GRAPHQL,
+            )
     }
 }

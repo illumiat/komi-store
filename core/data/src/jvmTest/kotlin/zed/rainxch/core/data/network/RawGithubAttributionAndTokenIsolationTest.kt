@@ -127,9 +127,9 @@ class RawGithubAttributionAndTokenIsolationTest {
                     "Bearer gho_secret_oauth_token",
                     seenAuthByHost["api.github.com"]?.firstOrNull(),
                 )
-                assertEquals(
-                    "Bearer gho_secret_oauth_token",
-                    seenAuthByHost["raw.githubusercontent.com"]?.firstOrNull(),
+                assertTrue(
+                    seenAuthByHost["raw.githubusercontent.com"].orEmpty().all { it == null },
+                    "raw.githubusercontent.com must not receive GitHub Bearer credentials",
                 )
             } finally {
                 client.close()

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.flowOf
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.model.announcement.AnnouncementCategory
 import zed.rainxch.core.domain.model.appearance.AccentId
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
@@ -233,6 +234,22 @@ interface TweaksRepository {
     fun getDiagnosticCapacityMiB(): Flow<Long>
 
     suspend fun setDiagnosticCapacityMiB(mebibytes: Long)
+
+    fun getDiagnosticVerboseUntilEpochMs(): Flow<Long?> = flowOf(null)
+
+    suspend fun setDiagnosticVerboseUntilEpochMs(untilEpochMs: Long?) = Unit
+
+    fun getLastReportedCrashFile(): Flow<String?> = flowOf(null)
+
+    suspend fun setLastReportedCrashFile(fileName: String) = Unit
+
+    fun getMotionPreference(): Flow<AppMotionPreference> = flowOf(AppMotionPreference.SYSTEM)
+
+    suspend fun setMotionPreference(pref: AppMotionPreference) = Unit
+
+    fun getAutoTranslateRepoCards(): Flow<Boolean> = flowOf(false)
+
+    suspend fun setAutoTranslateRepoCards(enabled: Boolean) = Unit
 
     fun getAppsSortRule(): Flow<String?>
 

@@ -2,6 +2,7 @@ package zed.rainxch.core.data.services.installer
 
 import android.content.Context
 import android.os.ParcelFileDescriptor
+import androidx.core.content.pm.PackageInfoCompat
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import zed.rainxch.core.data.services.dhizuku.DhizukuInstallerServiceImpl
 import zed.rainxch.core.data.services.dhizuku.DhizukuServiceManager
+import zed.rainxch.core.data.services.getPackageArchiveInfoCompat
 import zed.rainxch.core.data.services.root.RootServiceManager
 import zed.rainxch.core.data.services.shizuku.ShizukuServiceManager
 import zed.rainxch.core.domain.model.account.github.GithubAsset
@@ -53,19 +55,19 @@ class SilentInstallerDispatcher(
         scope.launch {
             tweaksRepository.getInstallerType().collect { type ->
                 cachedInstallerType = type
-                Logger.d(TAG) { "Installer type changed to: $type" }
+                Logger.d(tag = TAG) { "Installer type changed to: $type" }
             }
         }
         scope.launch {
             tweaksRepository.getInstallerAttribution().collect { attribution ->
                 cachedInstallerAttribution = attribution
-                Logger.d(TAG) { "Installer attribution changed to: $attribution" }
+                Logger.d(tag = TAG) { "Installer attribution changed to: $attribution" }
             }
         }
         scope.launch {
             tweaksRepository.getExternalInstallerPackage().collect { packageName ->
                 cachedExternalInstallerPackage = packageName
-                Logger.d(TAG) { "External installer package changed to: $packageName" }
+                Logger.d(tag = TAG) { "External installer package changed to: $packageName" }
             }
         }
     }
@@ -101,16 +103,16 @@ class SilentInstallerDispatcher(
 
     override suspend fun ensurePermissionsOrThrow(extOrMime: String) {
         refreshPreferenceSnapshot()
-        Logger.d(TAG) {
-            "ensurePermissionsOrThrow() — extOrMime=$extOrMime, cachedType=$cachedInstallerType"
+        Logger.d(tag = TAG) {
+            "ensurePermissionsOrThrow() - extOrMime=$extOrMime, cachedType=$cachedInstallerType"
         }
         if (resolveActiveBackend() != Backend.DEFAULT) {
-            Logger.d(TAG) { "Silent backend active — skipping unknown sources permission check" }
+            Logger.d(tag = TAG) { "Silent backend active - skipping unknown sources permission check" }
             return
         }
         // The picked app installs; runStandardInstall still checks if handing off fails.
         if (cachedInstallerType == InstallerType.THIRD_PARTY && cachedExternalInstallerPackage.isNotBlank()) {
-            Logger.d(TAG) { "Third-party installer picked - skipping unknown sources permission check" }
+            Logger.d(tag = TAG) { "Third-party installer picked - skipping unknown sources permission check" }
             return
         }
         androidInstaller.ensurePermissionsOrThrow(extOrMime)
@@ -119,12 +121,16 @@ class SilentInstallerDispatcher(
     override suspend fun install(
         filePath: String,
         extOrMime: String,
+        allowUserActionPrompt: Boolean,
     ): InstallOutcome {
         refreshPreferenceSnapshot()
-        Logger.d(TAG) { "install() called - filePath=$filePath, extOrMime=$extOrMime, cached=$cachedInstallerType" }
-        return tryThirdPartyInstall(filePath)
+        Logger.d(tag = TAG) {
+            "install() called - filePath=$filePath, extOrMime=$extOrMime, cached=$cachedInstallerType, prompt=$allowUserActionPrompt"
+        }
+        val thirdPartyOutcome = if (allowUserActionPrompt) tryThirdPartyInstall(filePath) else null
+        return thirdPartyOutcome
             ?: trySilentInstallWithBackend(filePath)
-            ?: runStandardInstall(filePath, extOrMime)
+            ?: runStandardInstall(filePath, extOrMime, allowUserActionPrompt)
     }
 
     private fun tryThirdPartyInstall(filePath: String): InstallOutcome? {
@@ -132,7 +138,7 @@ class SilentInstallerDispatcher(
         if (cachedInstallerType != InstallerType.THIRD_PARTY || packageName.isBlank()) return null
         val launched = ExternalInstallerLauncher(androidContext).launch(filePath, packageName)
         if (!launched) {
-            Logger.d(TAG) { "Third-party installer $packageName could not be opened, falling back" }
+            Logger.d(tag = TAG) { "Third-party installer $packageName could not be opened, falling back" }
         }
         return if (launched) InstallOutcome.DELEGATED_TO_SYSTEM else null
     }
@@ -146,14 +152,17 @@ class SilentInstallerDispatcher(
     private suspend fun runStandardInstall(
         filePath: String,
         extOrMime: String,
+        allowUserActionPrompt: Boolean,
     ): InstallOutcome {
-        Logger.d(TAG) { "Falling back to standard AndroidInstaller for: $filePath" }
-        androidInstaller.ensurePermissionsOrThrow(extOrMime)
-        return androidInstaller.install(filePath, extOrMime)
+        Logger.d(tag = TAG) { "Falling back to standard AndroidInstaller for: $filePath" }
+        if (allowUserActionPrompt) {
+            androidInstaller.ensurePermissionsOrThrow(extOrMime)
+        }
+        return androidInstaller.install(filePath, extOrMime, allowUserActionPrompt)
     }
 
     override fun uninstall(packageName: String) {
-        Logger.d(TAG) { "uninstall() called — packageName=$packageName, cached=$cachedInstallerType" }
+        Logger.d(tag = TAG) { "uninstall() called - packageName=$packageName, cached=$cachedInstallerType" }
 
         scope.launch(Dispatchers.IO) {
             refreshPreferenceSnapshot()
@@ -186,7 +195,7 @@ class SilentInstallerDispatcher(
         filePath: String,
         backend: Backend,
     ): InstallOutcome? {
-        Logger.d(TAG) { "Routing install through $backend" }
+        Logger.d(tag = TAG) { "Routing install through $backend" }
         val installerAttribution = cachedInstallerAttribution.resolvePackageName()
         return try {
             val file = File(filePath)
@@ -202,7 +211,7 @@ class SilentInstallerDispatcher(
                     first == DhizukuInstallerServiceImpl.STATUS_PENDING_USER_ACTION_REQUIRED &&
                     !installerAttribution.isNullOrBlank()
                 ) {
-                    Logger.w(TAG) {
+                    Logger.w(tag = TAG) {
                         "Dhizuku returned PENDING_USER_ACTION with attribution=$installerAttribution; retrying without attribution"
                     }
                     withContext(Dispatchers.IO) {
@@ -213,7 +222,7 @@ class SilentInstallerDispatcher(
                 }
             when {
                 resolved == null -> {
-                    Logger.w(TAG) { "$backend service is null, will fall back" }
+                    Logger.w(tag = TAG) { "$backend service is null, will fall back" }
                     null
                 }
 
@@ -222,12 +231,12 @@ class SilentInstallerDispatcher(
                 }
 
                 else -> {
-                    Logger.w(TAG) { "$backend install returned $resolved, will fall back" }
+                    Logger.w(tag = TAG) { "$backend install returned $resolved, will fall back" }
                     null
                 }
             }
         } catch (e: Exception) {
-            Logger.e(TAG) { "$backend install exception, falling back: ${e.javaClass.simpleName}: ${e.message}" }
+            Logger.e(tag = TAG) { "$backend install exception, falling back: ${e.javaClass.simpleName}: ${e.message}" }
             null
         }
     }
@@ -266,18 +275,12 @@ class SilentInstallerDispatcher(
     private fun readApkIdentity(filePath: String): Pair<String?, Long> {
         val info =
             try {
-                androidContext.packageManager.getPackageArchiveInfo(filePath, 0)
+                androidContext.packageManager.getPackageArchiveInfoCompat(filePath, 0)
             } catch (e: Exception) {
-                Logger.w(TAG) { "getPackageArchiveInfo($filePath) failed: ${e.message}" }
+                Logger.w(tag = TAG) { "getPackageArchiveInfo($filePath) failed: ${e.message}" }
                 null
             } ?: return null to -1L
-        val versionCode =
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                info.longVersionCode
-            } else {
-                @Suppress("DEPRECATION")
-                info.versionCode.toLong()
-            }
+        val versionCode = PackageInfoCompat.getLongVersionCode(info)
         return info.packageName to versionCode
     }
 
@@ -307,11 +310,11 @@ class SilentInstallerDispatcher(
                     }
                 }
             if (result == null || result != 0) {
-                Logger.w(TAG) { "$backend uninstall failed (result=$result), falling back" }
+                Logger.w(tag = TAG) { "$backend uninstall failed (result=$result), falling back" }
                 androidInstaller.uninstall(packageName)
             }
         } catch (e: Exception) {
-            Logger.e(TAG) { "$backend uninstall exception, falling back: ${e.message}" }
+            Logger.e(tag = TAG) { "$backend uninstall exception, falling back: ${e.message}" }
             androidInstaller.uninstall(packageName)
         }
     }

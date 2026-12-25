@@ -23,6 +23,7 @@ import zed.rainxch.core.data.scheduling.NetworkGateway.LeaseOutcome
 import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
+import zed.rainxch.core.domain.model.error.RateLimitResource
 import zed.rainxch.core.domain.scheduling.DynamicSourceProfile
 import zed.rainxch.core.domain.scheduling.DynamicSourceRegistrationResult
 import zed.rainxch.core.domain.scheduling.FailureCode
@@ -90,6 +91,8 @@ internal class DefaultNetworkGateway(
     override fun currentMonotonicMs(): Long = monotonicClock.nowMs()
 
     override fun githubCredentialGroup(): String = cooldownSource.githubCredentialGroup()
+
+    override fun githubCredentialGroup(resource: RateLimitResource): String = cooldownSource.githubCredentialGroup(resource)
 
     override fun forgejoCredentialGroup(host: String): String = cooldownSource.forgejoCredentialGroup(host)
 

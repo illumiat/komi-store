@@ -3,13 +3,18 @@ package zed.rainxch.feed.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -25,6 +30,7 @@ import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.hasActualUpdate
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
+import zed.rainxch.core.domain.model.repository.FavoriteRepo
 import zed.rainxch.core.domain.model.repository.FeedCategory
 import zed.rainxch.core.domain.model.system.Platform
 import zed.rainxch.core.domain.repository.BrowseFilterStore
@@ -45,12 +51,15 @@ import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
 import zed.rainxch.core.domain.scheduling.shouldAutoClearOn
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.feed.domain.repository.FeedRepository
 import zed.rainxch.feed.presentation.model.toDiscoveryRepoUi
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_share_link
 import zed.rainxch.githubstore.core.presentation.res.feed_failed_to_load
 import zed.rainxch.githubstore.core.presentation.res.link_copied_to_clipboard
+
+private const val AUTO_TRANSLATE_DEBOUNCE_MS = 250L
 
 @Suppress("LongParameterList")
 class FeedViewModel(
@@ -67,10 +76,15 @@ class FeedViewModel(
     private val shareManager: ShareManager,
     private val gatewayStatusObserver: GatewayStatusObserver? = null,
     private val sceneRegistry: SceneRegistry? = null,
+    private val translationRepository: TranslationRepository? = null,
 ) : ViewModel() {
     private var hasLoadedInitialData = false
     private var loadJob: Job? = null
     private var pageJob: Job? = null
+    private var releaseFeedJob: Job? = null
+    private val visibleRepoIdsFlow = MutableStateFlow<Set<Long>>(emptySet())
+    private var isAutoTranslateCardsEnabled = false
+    private var translatedCache: MutableMap<Long, String> = LinkedHashMap()
     val sceneTicket = SceneTicket(SceneSlot.ExploreTab, "explore")
     private val sceneScope: CoroutineScope
         get() = CoroutineScope(viewModelScope.coroutineContext + RequestResidencyElement(RequestResidency.SceneBound(sceneTicket)))
@@ -113,6 +127,7 @@ class FeedViewModel(
                     observeHiddenRepos()
                     observeHideSeenEnabled()
                     observeFeedLayout()
+                    observeAutoTranslateCards()
                     observeBrowseFilter()
                     observeGatewayStatus()
                     reload(isRefresh = false)
@@ -130,11 +145,68 @@ class FeedViewModel(
     fun onAction(action: FeedAction) {
         when (action) {
             FeedAction.OnRefresh -> {
-                reload(isRefresh = true)
+                if (_state.value.mode == FeedMode.FOLLOWING) {
+                    loadReleaseFeed(forceRefresh = true)
+                } else {
+                    reload(isRefresh = true)
+                }
             }
 
             FeedAction.OnRetry -> {
-                reload(isRefresh = false)
+                if (_state.value.mode == FeedMode.FOLLOWING) {
+                    loadReleaseFeed(forceRefresh = false)
+                } else {
+                    reload(isRefresh = false)
+                }
+            }
+
+            is FeedAction.OnModeSelected -> {
+                _state.update { it.copy(mode = action.mode) }
+                if (action.mode == FeedMode.FOLLOWING && _state.value.releaseFeedItems.isEmpty() && !_state.value.releaseFeedLoading) {
+                    loadReleaseFeed(forceRefresh = false)
+                }
+            }
+
+            is FeedAction.OnVisibleRepoIdsChanged -> {
+                visibleRepoIdsFlow.value = action.repoIds
+            }
+
+            is FeedAction.OnToggleFavourite -> {
+                sceneScope.launch {
+                    val repo = action.repo
+                    try {
+                        favouritesRepository.toggleFavorite(
+                            FavoriteRepo(
+                                repoId = repo.id,
+                                repoName = repo.name,
+                                repoOwner = repo.owner.login,
+                                repoOwnerAvatarUrl = repo.owner.avatarUrl,
+                                repoDescription = repo.description,
+                                primaryLanguage = repo.language,
+                                repoUrl = repo.htmlUrl,
+                                latestVersion = repo.latestReleaseTag,
+                                latestReleaseUrl = repo.htmlUrl,
+                                addedAt = 0L,
+                                lastSyncedAt = 0L,
+                            ),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        logger.warn("Toggle favourite failed for ${repo.id}: ${e.message}")
+                    }
+                }
+            }
+
+            is FeedAction.OnToggleStar -> {
+                sceneScope.launch {
+                    val repo = action.repo
+                    val nextStarred = repo.id !in starredIds
+                    starredRepository.setStarred(repo.owner.login, repo.name, nextStarred).onFailure { error ->
+                        if (error is CancellationException) throw error
+                        logger.warn("Toggle star failed for ${repo.fullName}: ${error.message}")
+                    }
+                }
             }
 
             FeedAction.OnLoadMore -> {
@@ -462,6 +534,79 @@ class FeedViewModel(
                 hiddenIds = ids
                 rebuild()
             }
+        }
+    }
+
+    private fun loadReleaseFeed(forceRefresh: Boolean) {
+        releaseFeedJob?.cancel()
+        releaseFeedJob =
+            sceneScope.launch {
+                _state.update { it.copy(releaseFeedLoading = true, releaseFeedError = null) }
+                feedRepository.getFollowingReleaseFeed(forceRefresh).fold(
+                    onSuccess = { page ->
+                        _state.update {
+                            it.copy(
+                                releaseFeedItems = page.items.toImmutableList(),
+                                releaseFeedLoading = false,
+                                releaseFeedRequiresSignIn = page.requiresSignIn,
+                                releaseFeedError = null,
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        if (error is CancellationException) throw error
+                        _state.update {
+                            it.copy(
+                                releaseFeedLoading = false,
+                                releaseFeedError = error.message ?: getString(Res.string.feed_failed_to_load),
+                            )
+                        }
+                    },
+                )
+            }
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun observeAutoTranslateCards() {
+        sceneScope.launch {
+            tweaksRepository.getAutoTranslateRepoCards().collect { enabled ->
+                isAutoTranslateCardsEnabled = enabled
+                if (!enabled) {
+                    translatedCache.clear()
+                    _state.update { it.copy(translatedDescriptions = emptyMap<Long, String>().toImmutableMap()) }
+                }
+            }
+        }
+        val repo = translationRepository ?: return
+        sceneScope.launch {
+            visibleRepoIdsFlow
+                .debounce(AUTO_TRANSLATE_DEBOUNCE_MS)
+                .collect { visibleIds ->
+                    if (!isAutoTranslateCardsEnabled || visibleIds.isEmpty()) return@collect
+                    val targetLang =
+                        tweaksRepository
+                            .getAutoTranslateTargetLang()
+                            .first()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: repo.getDeviceLanguageCode()
+                    val pending =
+                        feedRepos
+                            .filter { it.id in visibleIds && it.id !in translatedCache && !it.description.isNullOrBlank() }
+                            .associate { it.id.toString() to it.description.orEmpty() }
+                    if (pending.isEmpty()) return@collect
+                    val translated =
+                        repo.translateShortBatch(
+                            textsByKey = pending,
+                            targetLanguage = targetLang,
+                            residency = RequestResidency.SceneBound(sceneTicket),
+                        )
+                    if (translated.isNotEmpty() && isAutoTranslateCardsEnabled) {
+                        translated.forEach { (key, value) ->
+                            key.toLongOrNull()?.let { id -> translatedCache[id] = value }
+                        }
+                        _state.update { it.copy(translatedDescriptions = translatedCache.toImmutableMap()) }
+                    }
+                }
         }
     }
 

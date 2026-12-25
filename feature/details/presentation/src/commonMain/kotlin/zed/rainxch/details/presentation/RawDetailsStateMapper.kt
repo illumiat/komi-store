@@ -149,6 +149,16 @@ internal fun RawDetailsState.toView(): DetailsState {
         selectedAppLabel = selectedLine?.let { releaseLineLabel(it, repository?.name.orEmpty()) },
         reviewSummary = reviewSummary?.toUi(),
         topReviews = topReviews.map { it.toUi(viewerId = null, votes = emptyMap()) }.toImmutableList(),
+        isMasterRailCollapsed = isMasterRailCollapsed,
+        selectedTab = selectedTab,
+        isPolicySheetVisible = isPolicySheetVisible,
+        assetFilterDraft = assetFilterDraft,
+        assetFilterFallbackDraft = assetFilterFallbackDraft,
+        compareBaseTag = compareBaseTag,
+        compareHeadTag = compareHeadTag,
+        isPageTranslated = isPageTranslated,
+        isTranslatingPage = isTranslatingPage,
+        translatedDescription = translatedDescription,
     )
 }
 

@@ -2,7 +2,7 @@ package zed.rainxch.core.data.services
 
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
-import zed.rainxch.core.data.network.DesktopDigestVerifier
+import zed.rainxch.core.data.network.StreamDigestVerifier
 import zed.rainxch.core.domain.model.settings.ProxyConfig
 import java.io.IOException
 import java.nio.file.Files
@@ -24,21 +24,22 @@ class DownloadClientLifecycleTest {
                     DesktopDownloader(
                         files = FakeFileLocations(dir),
                         tokenStore = FakeTokenStore(),
-                        digestVerifier = DesktopDigestVerifier(),
+                        digestVerifier = StreamDigestVerifier,
                         proxyConfigProvider = { ProxyConfig.System },
                         downloadClientFactory = {
                             failingClient().also(clients::add)
                         },
                     )
-                runCatching {
-                    downloader
-                        .download(
-                            url = "https://objects.githubusercontent.com/app.apk",
-                            suggestedFileName = "app.apk",
-                            bypassMirror = true,
-                            identity = null,
-                        ).collect {}
-                }
+                val _ =
+                    runCatching {
+                        downloader
+                            .download(
+                                url = "https://objects.githubusercontent.com/app.apk",
+                                suggestedFileName = "app.apk",
+                                bypassMirror = true,
+                                identity = null,
+                            ).collect {}
+                    }
 
                 assertEquals(1, clients.size, "System proxy must be reused across retries in the same flow")
                 assertTrue(
@@ -63,32 +64,34 @@ class DownloadClientLifecycleTest {
                     DesktopDownloader(
                         files = FakeFileLocations(dir),
                         tokenStore = FakeTokenStore(),
-                        digestVerifier = DesktopDigestVerifier(),
+                        digestVerifier = StreamDigestVerifier,
                         proxyConfigProvider = { config.get() },
                         downloadClientFactory = {
                             failingClient().also(clients::add)
                         },
                     )
 
-                runCatching {
-                    downloader
-                        .download(
-                            url = "https://objects.githubusercontent.com/app.apk",
-                            suggestedFileName = "app.apk",
-                            bypassMirror = true,
-                            identity = null,
-                        ).collect {}
-                }
+                val _ =
+                    runCatching {
+                        downloader
+                            .download(
+                                url = "https://objects.githubusercontent.com/app.apk",
+                                suggestedFileName = "app.apk",
+                                bypassMirror = true,
+                                identity = null,
+                            ).collect {}
+                    }
                 config.set(ProxyConfig.Http(host = "127.0.0.1", port = 8080))
-                runCatching {
-                    downloader
-                        .download(
-                            url = "https://objects.githubusercontent.com/app.apk",
-                            suggestedFileName = "app.apk",
-                            bypassMirror = true,
-                            identity = null,
-                        ).collect {}
-                }
+                val _ =
+                    runCatching {
+                        downloader
+                            .download(
+                                url = "https://objects.githubusercontent.com/app.apk",
+                                suggestedFileName = "app.apk",
+                                bypassMirror = true,
+                                identity = null,
+                            ).collect {}
+                    }
 
                 assertEquals(2, clients.size)
                 assertTrue(

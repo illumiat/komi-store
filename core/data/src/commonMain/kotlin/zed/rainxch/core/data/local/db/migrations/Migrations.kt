@@ -26,4 +26,5 @@ val MIGRATIONS: Array<Migration> =
         MIGRATION_21_26,
         MIGRATION_25_26,
         MIGRATION_26_27,
+        MIGRATION_27_28,
     )

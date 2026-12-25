@@ -50,4 +50,8 @@ sealed interface TweaksEvent {
     data object OnArchiveExportFailed : TweaksEvent
 
     data object OnScrollToConnectivity : TweaksEvent
+
+    data object OnTranslationCacheCleared : TweaksEvent
+
+    data object OnTranslationCacheClearError : TweaksEvent
 }

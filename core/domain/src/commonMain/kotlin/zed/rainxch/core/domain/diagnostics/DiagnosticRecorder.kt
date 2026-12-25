@@ -13,8 +13,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 interface DiagnosticSink {
     suspend fun append(
@@ -36,14 +42,16 @@ class DiagnosticRecorder(
     private val sink: DiagnosticSink,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val defaultCaptureThreshold: DiagnosticSeverity = DiagnosticSeverity.WARN,
 ) : DiagnosticReporter,
     DiagnosticManagement {
-    private val processSessionId = Random.nextLong().toULong().toString(16)
+    private val processSessionId = Random.nextLong().toHexString()
     private val queues: Map<DiagnosticSeverity, Channel<QueueItem>> =
         DiagnosticSeverity.entries.associateWith { Channel(capacity = QUEUE_CAPACITY) }
     private val capacity = MutableStateFlow(DiagnosticCapacity.DEFAULT)
     private val dropped = MutableStateFlow(emptyMap<DiagnosticSeverity, Long>())
     private val failures = MutableStateFlow(emptyMap<DiagnosticSeverity, Long>())
+    private val verboseUntilEpochMs = AtomicLong(NO_VERBOSE_DEADLINE)
     private val _status = MutableStateFlow(statusSnapshot(DiagnosticCapacity.DEFAULT, 0L))
     private var generation = 0L
     private var recordOrder = now() * ORDER_PER_MILLISECOND
@@ -79,7 +87,11 @@ class DiagnosticRecorder(
     }
 
     override fun report(event: DiagnosticEvent) {
-        val queued = QueuedEvent(event = event, reportedAt = Clock.System.now().toString(), generation = generation)
+        val nowMs = now()
+        val threshold = effectiveThreshold(nowMs)
+        if (!event.alwaysRecord && event.severity.rank < threshold.rank) return
+        val reportedAt = Instant.fromEpochMilliseconds(nowMs).toString()
+        val queued = QueuedEvent(event = event, reportedAt = reportedAt, generation = generation)
         if (!queues.getValue(event.severity).trySend(queued).isSuccess) {
             dropped.update { counts -> counts + (event.severity to ((counts[event.severity] ?: 0L) + 1L)) }
         }
@@ -121,6 +133,13 @@ class DiagnosticRecorder(
         return true
     }
 
+    override suspend fun setVerboseCaptureUntil(untilEpochMs: Long?): Boolean {
+        val normalized = untilEpochMs?.takeIf { it > now() } ?: NO_VERBOSE_DEADLINE
+        verboseUntilEpochMs.set(normalized)
+        refreshStatus()
+        return true
+    }
+
     override suspend fun clearHistory(): Boolean {
         generation += 1
         queues.values.forEach { queue ->
@@ -149,15 +168,41 @@ class DiagnosticRecorder(
             }
         val effectiveFilter = filter.copy(levels = levels)
         val records = readAll(effectiveFilter).sortedByDescending { it.recordOrder }
+        val snapshot = _status.value
         return DiagnosticExport(
             content = records.joinToString("\n") { it.line },
             scope = scope,
             levelCounts = records.groupingBy { it.level }.eachCount(),
             capacity = capacity.value,
+            schemaVersion = SCHEMA_VERSION,
+            captureThreshold = snapshot.captureThreshold,
+            verboseCaptureUntilEpochMs = snapshot.verboseCaptureUntilEpochMs,
+            droppedEvents = snapshot.levels.values.sumOf { it.droppedEvents },
+            writeFailures = snapshot.levels.values.sumOf { it.writeFailures },
         )
     }
 
     fun observeCapacity(): StateFlow<DiagnosticCapacity> = capacity.asStateFlow()
+
+    private fun effectiveThreshold(nowMs: Long): DiagnosticSeverity {
+        val until = verboseUntilEpochMs.get()
+        return when {
+            until <= NO_VERBOSE_DEADLINE -> {
+                defaultCaptureThreshold
+            }
+
+            nowMs < until -> {
+                DiagnosticSeverity.DEBUG
+            }
+
+            else -> {
+                if (verboseUntilEpochMs.compareAndSet(until, NO_VERBOSE_DEADLINE)) {
+                    scope.launch { refreshStatus() }
+                }
+                defaultCaptureThreshold
+            }
+        }
+    }
 
     private suspend fun write(
         level: DiagnosticSeverity,
@@ -193,8 +238,15 @@ class DiagnosticRecorder(
     private fun statusSnapshot(
         capacity: DiagnosticCapacity,
         used: Long,
-    ): DiagnosticStatus =
-        DiagnosticStatus(
+    ): DiagnosticStatus {
+        val nowMs = now()
+        val rawUntil = verboseUntilEpochMs.get()
+        val activeUntil = rawUntil.takeIf { it > NO_VERBOSE_DEADLINE && nowMs < it }
+        if (rawUntil > NO_VERBOSE_DEADLINE && activeUntil == null) {
+            val _ = verboseUntilEpochMs.compareAndSet(rawUntil, NO_VERBOSE_DEADLINE)
+        }
+        val threshold = if (activeUntil != null) DiagnosticSeverity.DEBUG else defaultCaptureThreshold
+        return DiagnosticStatus(
             capacity = capacity,
             usedBytes = used,
             levels =
@@ -205,7 +257,10 @@ class DiagnosticRecorder(
                     )
                 },
             historyGeneration = generation,
+            captureThreshold = threshold,
+            verboseCaptureUntilEpochMs = activeUntil,
         )
+    }
 
     private fun render(
         level: DiagnosticSeverity,
@@ -213,25 +268,25 @@ class DiagnosticRecorder(
         order: Long,
     ): String {
         val event = queued.event
-        val fields =
-            buildList {
-                add("\"schemaVersion\":$SCHEMA_VERSION")
-                add("\"event\":${event.eventName.jsonString()}")
-                add("\"severity\":${level.name.jsonString()}")
-                add("\"component\":${event.component.wireName.jsonString()}")
-                add("\"outcome\":${event.outcome.jsonString()}")
-                event.reasonCode?.let { add("\"reasonCode\":${it.jsonString()}") }
-                event.operationId?.let { add("\"operationId\":${it.jsonString()}") }
-                event.parentOperationId?.let { add("\"parentOperationId\":${it.jsonString()}") }
-                event.stage?.let { add("\"stage\":${it.jsonString()}") }
-                event.attemptId?.let { add("\"attemptId\":${it.jsonString()}") }
-                add("\"processSessionId\":${processSessionId.jsonString()}")
-                add("\"sequence\":$order")
-                add("\"recordOrder\":$order")
-                add("\"timestamp\":${queued.reportedAt.jsonString()}")
-                add("\"data\":${event.data.toJsonObject()}")
-            }
-        return DiagnosticLogRedactor.redact(fields.joinToString(prefix = "{", postfix = "}", separator = ","))
+        val wire =
+            WireDiagnosticRecord(
+                schemaVersion = SCHEMA_VERSION,
+                eventName = event.eventName,
+                severity = level.name,
+                component = event.component.wireName,
+                outcome = event.outcome,
+                reasonCode = event.reasonCode,
+                operationId = event.operationId,
+                parentOperationId = event.parentOperationId,
+                stage = event.stage,
+                attemptId = event.attemptId,
+                processSessionId = processSessionId,
+                sequence = order,
+                recordOrder = order,
+                timestamp = queued.reportedAt,
+                data = event.data,
+            )
+        return DiagnosticLogRedactor.redact(DIAGNOSTIC_JSON.encodeToString(WireDiagnosticRecord.serializer(), wire))
     }
 
     private sealed interface QueueItem {
@@ -249,108 +304,94 @@ class DiagnosticRecorder(
         val done: CompletableDeferred<Unit>,
     ) : QueueItem
 
-    private companion object {
+    companion object {
         const val SCHEMA_VERSION = 1
-        const val QUEUE_CAPACITY = 64
-        const val IDLE_DELAY_MS = 1L
-        const val STATUS_REFRESH_EVERY = 16
-        const val ORDER_PER_MILLISECOND = 1_000L
-        val LEVELS = listOf(DiagnosticSeverity.ERROR, DiagnosticSeverity.WARN, DiagnosticSeverity.INFO, DiagnosticSeverity.DEBUG)
+        private const val NO_VERBOSE_DEADLINE = 0L
+        private const val QUEUE_CAPACITY = 64
+        private const val IDLE_DELAY_MS = 1L
+        private const val STATUS_REFRESH_EVERY = 16
+        private const val ORDER_PER_MILLISECOND = 1_000L
+        private val LEVELS =
+            listOf(DiagnosticSeverity.ERROR, DiagnosticSeverity.WARN, DiagnosticSeverity.INFO, DiagnosticSeverity.DEBUG)
     }
 }
 
-@Suppress("ReturnCount")
+private const val WIRE_ORDER_PER_MS = 1_000L
+
+@OptIn(ExperimentalSerializationApi::class)
+private val DIAGNOSTIC_JSON =
+    Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        explicitNulls = false
+    }
+
+@Serializable
+private data class WireDiagnosticRecord(
+    val schemaVersion: Int,
+    @SerialName("event")
+    val eventName: String,
+    val severity: String,
+    val component: String,
+    val outcome: String,
+    val reasonCode: String? = null,
+    val operationId: String? = null,
+    val parentOperationId: String? = null,
+    val stage: String? = null,
+    val attemptId: String? = null,
+    val processSessionId: String = "",
+    val sequence: Long = 0L,
+    val recordOrder: Long,
+    val timestamp: String? = null,
+    @SerialName("data")
+    val data: Map<String, String> = emptyMap(),
+)
+
 private fun String.toRecord(filter: DiagnosticFilter): DiagnosticRecord? {
-    val level =
-        SEVERITY
-            .find(this)
-            ?.groupValues
-            ?.get(1)
-            ?.let { name -> DiagnosticSeverity.entries.firstOrNull { it.name == name } }
-            ?: return null
-    if (level !in filter.levels) return null
-    val order =
-        RECORD_ORDER
-            .find(this)
-            ?.groupValues
-            ?.get(1)
-            ?.toLongOrNull() ?: return null
-    val eventName = EVENT_NAME.find(this)?.groupValues?.get(1)
-    val component = COMPONENT.find(this)?.groupValues?.get(1)
-    val operationId = OPERATION_ID.find(this)?.groupValues?.get(1)
-    val timestamp = TIMESTAMP.find(this)?.groupValues?.get(1)
-    if (filter.component != null && filter.component != component) return null
-    if (filter.eventName != null && filter.eventName != eventName) return null
-    if (filter.operationId != null && filter.operationId != operationId) return null
-    return DiagnosticRecord(
-        level = level,
-        recordOrder = order,
-        line = this,
-        timestamp = timestamp,
-        eventName = eventName,
-        operationId = operationId,
-    )
+    val wire =
+        runCatching { DIAGNOSTIC_JSON.decodeFromString(WireDiagnosticRecord.serializer(), this) }.getOrNull()
+    val level = wire?.let { w -> DiagnosticSeverity.entries.firstOrNull { it.name == w.severity } }
+    return if (wire != null && level != null && matchesFilter(wire, level, filter)) {
+        DiagnosticRecord(
+            level = level,
+            recordOrder = wire.recordOrder,
+            line = this,
+            timestamp = wire.timestamp,
+            eventName = wire.eventName,
+            operationId = wire.operationId,
+            component = wire.component,
+            outcome = wire.outcome,
+            reasonCode = wire.reasonCode,
+            stage = wire.stage,
+            attemptId = wire.attemptId,
+            parentOperationId = wire.parentOperationId,
+            data = wire.data,
+        )
+    } else {
+        null
+    }
 }
 
-private fun Map<String, String>.toJsonObject(): String =
-    entries.joinToString(prefix = "{", postfix = "}", separator = ",") { (name, value) -> "${name.jsonString()}:${value.jsonString()}" }
+private fun matchesFilter(
+    wire: WireDiagnosticRecord,
+    level: DiagnosticSeverity,
+    filter: DiagnosticFilter,
+): Boolean =
+    level in filter.levels &&
+        (filter.component == null || filter.component == wire.component) &&
+        (filter.eventName == null || filter.eventName == wire.eventName) &&
+        (filter.operationId == null || filter.operationId == wire.operationId) &&
+        matchesTimeWindow(wire, filter)
 
-private const val HEX_RADIX = 16
-private const val JSON_CONTROL_MAX = 0x20
-private const val UNICODE_WIDTH = 4
-
-private fun String.jsonString(): String {
-    val escaped =
-        buildString(length + 2) {
-            append('"')
-            for (character in this@jsonString) {
-                when (character) {
-                    '"' -> {
-                        append("\\\"")
-                    }
-
-                    '\\' -> {
-                        append("\\\\")
-                    }
-
-                    '\b' -> {
-                        append("\\b")
-                    }
-
-                    '\u000C' -> {
-                        append("\\f")
-                    }
-
-                    '\n' -> {
-                        append("\\n")
-                    }
-
-                    '\r' -> {
-                        append("\\r")
-                    }
-
-                    '\t' -> {
-                        append("\\t")
-                    }
-
-                    else -> {
-                        if (character.code < JSON_CONTROL_MAX) {
-                            append("\\u")
-                            append(character.code.toString(HEX_RADIX).padStart(UNICODE_WIDTH, '0'))
-                        } else {
-                            append(character)
-                        }
-                    }
-                }
-            }
-            append('"')
-        }
-    return escaped
+private fun matchesTimeWindow(
+    wire: WireDiagnosticRecord,
+    filter: DiagnosticFilter,
+): Boolean {
+    if (filter.sinceEpochMs == null && filter.untilEpochMs == null) return true
+    val recordEpochMs =
+        wire.timestamp?.let { ts -> runCatching { Instant.parse(ts).toEpochMilliseconds() }.getOrNull() }
+            ?: (wire.recordOrder / WIRE_ORDER_PER_MS)
+    val afterSince = filter.sinceEpochMs == null || recordEpochMs >= filter.sinceEpochMs
+    val beforeUntil = filter.untilEpochMs == null || recordEpochMs <= filter.untilEpochMs
+    return afterSince && beforeUntil
 }
-
-private val SEVERITY = Regex("\"severity\":\"(DEBUG|INFO|WARN|ERROR)\"")
-private val RECORD_ORDER = Regex("\"recordOrder\":(\\d+)")
-private val EVENT_NAME = Regex("\"event\":\"([^\"]+)\"")
-private val COMPONENT = Regex("\"component\":\"([^\"]+)\"")
-private val OPERATION_ID = Regex("\"operationId\":\"([^\"]+)\"")
-private val TIMESTAMP = Regex("\"timestamp\":\"([^\"]+)\"")

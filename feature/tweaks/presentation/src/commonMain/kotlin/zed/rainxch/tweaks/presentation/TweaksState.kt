@@ -7,7 +7,9 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableMap
+import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.model.appearance.AccentId
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.AppTheme
 import zed.rainxch.core.domain.model.appearance.ContentWidth
@@ -58,6 +60,7 @@ data class TweaksState(
     val shizukuAvailability: ShizukuAvailability = ShizukuAvailability.UNAVAILABLE,
     val dhizukuAvailability: DhizukuAvailability = DhizukuAvailability.UNAVAILABLE,
     val rootAvailability: RootAvailability = RootAvailability.UNAVAILABLE,
+    val supportsUnattendedDefaultUpdates: Boolean = false,
     val autoUpdateEnabled: Boolean = false,
     val updateCheckEnabled: Boolean = true,
     val updateCheckIntervalHours: Long = 12L,
@@ -128,6 +131,17 @@ data class TweaksState(
     val isSavingDownloadDirectory: Boolean = false,
     val archiveDestinationUri: String? = null,
     val isExportingArchive: Boolean = false,
+    val searchQuery: String = "",
+    val mobileSelectedSection: DesktopSection? = null,
+    val motionPreference: AppMotionPreference = AppMotionPreference.SYSTEM,
+    val autoTranslateRepoCards: Boolean = false,
+    val activeMirrorSummary: String = "",
+    val advancedNetworkExpanded: Boolean = false,
+    val installerPickerOpen: Boolean = false,
+    val attributionPickerOpen: Boolean = false,
+    val diagnosticUsedBytes: Long = 0L,
+    val diagnosticCaptureThreshold: DiagnosticSeverity = DiagnosticSeverity.WARN,
+    val diagnosticVerboseUntilEpochMs: Long? = null,
 ) {
     fun useMain(scope: ProxyScope): Boolean = useMasterByScope[scope] ?: false
 

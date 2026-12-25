@@ -2,7 +2,9 @@ package zed.rainxch.search.presentation
 
 import androidx.compose.runtime.Stable
 import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentMapOf
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.scheduling.GatewayAccessNotice
 import zed.rainxch.core.presentation.model.DiscoveryRepositoryUi
@@ -45,6 +47,7 @@ data class SearchState(
     val isFiltersSheetVisible: Boolean = false,
     val activeFilterCount: Int = 0,
     val isGridLayout: Boolean = false,
+    val translatedDescriptions: ImmutableMap<Long, String> = persistentMapOf(),
 ) {
     enum class ExploreStatus {
         IDLE,

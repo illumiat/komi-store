@@ -11,26 +11,48 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.RequestResidencyElement
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
+import zed.rainxch.core.domain.translation.TranslationRepository
+import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.details.domain.repository.DetailsRepository
-import zed.rainxch.details.domain.repository.TranslationRepository
-import zed.rainxch.details.presentation.model.SupportedLanguages
 import zed.rainxch.details.presentation.model.TranslationState
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_load
 import zed.rainxch.githubstore.core.presentation.res.translation_failed
 
 class DetailsAboutViewModel(
-    private val repositoryId: Long,
-    private val owner: String,
-    private val repo: String,
-    private val sourceHost: String?,
+    args: GithubStoreGraph.DetailsAboutScreen,
     private val detailsRepository: DetailsRepository,
     private val translationRepository: TranslationRepository,
 ) : ViewModel() {
+    private val repositoryId: Long = args.repositoryId
+    private val owner: String = args.owner
+    private val repo: String = args.repo
+    private val sourceHost: String? = args.sourceHost
+
+    internal constructor(
+        repositoryId: Long,
+        owner: String,
+        repo: String,
+        sourceHost: String?,
+        detailsRepository: DetailsRepository,
+        translationRepository: TranslationRepository,
+    ) : this(
+        args =
+            GithubStoreGraph.DetailsAboutScreen(
+                repositoryId = repositoryId,
+                owner = owner,
+                repo = repo,
+                sourceHost = sourceHost,
+            ),
+        detailsRepository = detailsRepository,
+        translationRepository = translationRepository,
+    )
+
     val sceneTicket: SceneTicket =
         SceneTicket(
             slot = SceneSlot.DetailPane,
@@ -93,7 +115,7 @@ class DetailsAboutViewModel(
         val markdown = _state.value.readmeMarkdown
         if (markdown.isBlank()) return
         translateJob?.cancel()
-        val displayName = SupportedLanguages.all.firstOrNull { it.code == targetLanguageCode }?.displayName
+        val displayName = SupportedTranslationLanguages.all.firstOrNull { it.code == targetLanguageCode }?.displayName
         _state.update {
             it.copy(
                 translation =
@@ -162,7 +184,7 @@ class DetailsAboutViewModel(
             it.copy(
                 isLanguagePickerVisible = true,
                 languagePickerQuery = "",
-                filteredLanguages = SupportedLanguages.all.toImmutableList(),
+                filteredLanguages = SupportedTranslationLanguages.all.toImmutableList(),
             )
         }
     }
@@ -174,9 +196,9 @@ class DetailsAboutViewModel(
     fun onLanguageQueryChange(query: String) {
         val filtered =
             if (query.isBlank()) {
-                SupportedLanguages.all
+                SupportedTranslationLanguages.all
             } else {
-                SupportedLanguages.all.filter {
+                SupportedTranslationLanguages.all.filter {
                     it.displayName.contains(query, ignoreCase = true) ||
                         it.code.contains(query, ignoreCase = true)
                 }

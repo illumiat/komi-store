@@ -12,11 +12,14 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
 import zed.rainxch.core.data.cache.CacheManager
+import zed.rainxch.core.data.data_source.TokenStore
 import zed.rainxch.core.data.dto.BackendFeedResponse
 import zed.rainxch.core.data.mappers.toSummary
 import zed.rainxch.core.data.network.BackendApiClient
 import zed.rainxch.core.data.network.DiscoveryAuxClientProvider
+import zed.rainxch.core.data.network.ForgejoClientRegistry
 import zed.rainxch.core.data.network.GatewayNetworkRunner
+import zed.rainxch.core.data.network.GitHubClientProvider
 import zed.rainxch.core.data.network.NO_MIRROR_REWRITE
 import zed.rainxch.core.data.network.OFFLINE_MIRROR_BASE
 import zed.rainxch.core.data.scheduling.NetworkGateway
@@ -24,20 +27,25 @@ import zed.rainxch.core.data.scheduling.NetworkSource
 import zed.rainxch.core.data.scheduling.NetworkTrafficClass
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
+import zed.rainxch.core.domain.repository.HostTokenRepository
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import zed.rainxch.feed.domain.model.FeedPage
+import zed.rainxch.feed.domain.model.ReleaseFeedPage
 import zed.rainxch.feed.domain.repository.FeedRepository
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
-@OptIn(ExperimentalTime::class)
+@Suppress("LongParameterList")
 class FeedRepositoryImpl(
     private val backendApiClient: BackendApiClient,
     private val cacheManager: CacheManager,
     private val auxClientProvider: DiscoveryAuxClientProvider,
     private val logger: KomiStoreLogger,
     private val gateway: NetworkGateway? = null,
+    private val githubClientProvider: GitHubClientProvider? = null,
+    private val tokenStore: TokenStore? = null,
+    private val forgejoClientRegistry: ForgejoClientRegistry? = null,
+    private val hostTokenRepository: HostTokenRepository? = null,
 ) : FeedRepository {
     private val json =
         Json {
@@ -45,7 +53,21 @@ class FeedRepositoryImpl(
             isLenient = true
         }
 
-    private val networkRunner = GatewayNetworkRunner(gateway)
+    private val networkRunner = GatewayNetworkRunner(gateway, tokenStore)
+    private val releaseFeedFetcher =
+        FollowingReleaseFeedFetcher(
+            githubClientProvider = githubClientProvider?.let { provider -> { provider.client } },
+            tokenStore = tokenStore,
+            forgejoClientRegistry = forgejoClientRegistry,
+            hostTokenRepository = hostTokenRepository,
+            gateway = gateway,
+            logger = logger,
+        )
+
+    override suspend fun getFollowingReleaseFeed(forceRefresh: Boolean): Result<ReleaseFeedPage> =
+        withContext(Dispatchers.IO) {
+            releaseFeedFetcher.fetch(forceRefresh = forceRefresh)
+        }
 
     override suspend fun getFeed(
         platform: DiscoveryPlatform,

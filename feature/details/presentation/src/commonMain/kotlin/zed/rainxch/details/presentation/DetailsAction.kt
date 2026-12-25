@@ -171,4 +171,43 @@ sealed interface DetailsAction {
     data class OnDownloadForTransfer(
         val assetUrl: String,
     ) : DetailsAction
+
+    data object ToggleMasterRail : DetailsAction
+
+    data class SelectDetailsTab(
+        val tab: DetailsTab,
+    ) : DetailsAction
+
+    data object TogglePageTranslation : DetailsAction
+
+    data object OpenPolicySheet : DetailsAction
+
+    data object DismissPolicySheet : DetailsAction
+
+    data class ToggleUpdateCheckEnabled(
+        val enabled: Boolean,
+    ) : DetailsAction
+
+    data class ToggleDetectAssetRebuilds(
+        val enabled: Boolean,
+    ) : DetailsAction
+
+    data object ResetPreferredVariant : DetailsAction
+
+    data class UpdateAssetFilterDraft(
+        val value: String,
+    ) : DetailsAction
+
+    data class ToggleAssetFilterFallback(
+        val enabled: Boolean,
+    ) : DetailsAction
+
+    data object SaveAssetFilter : DetailsAction
+
+    data object ClearAssetFilter : DetailsAction
+
+    data class OpenCompareVersions(
+        val baseTag: String,
+        val headTag: String,
+    ) : DetailsAction
 }

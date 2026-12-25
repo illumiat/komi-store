@@ -433,7 +433,7 @@ private fun zed.rainxch.apps.presentation.components.color(): androidx.compose.u
   params:
 
 @Composable
-private fun zed.rainxch.apps.presentation.components.menuEntries(appItem: zed.rainxch.apps.presentation.model.AppItem): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.overlays.KomiMenuItem>
+private fun zed.rainxch.apps.presentation.components.menuEntries(appItem: zed.rainxch.apps.presentation.model.AppItem): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.overlays.KomiMenuEntry>
   skippable: false
   restartable: false
   params:
@@ -645,12 +645,6 @@ public fun zed.rainxch.apps.presentation.import.util.rememberPackageVisibilityRe
 
 @Composable
 public fun zed.rainxch.apps.presentation.import.util.rememberSdkInt(): kotlin.Int?
-  skippable: false
-  restartable: false
-  params:
-
-@Composable
-public fun zed.rainxch.apps.presentation.import.util.rememberSystemReducedMotion(): kotlin.Boolean
   skippable: false
   restartable: false
   params:

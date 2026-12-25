@@ -1,6 +1,7 @@
 package zed.rainxch.core.domain.use_cases
 
 import kotlinx.coroutines.CancellationException
+import kotlin.time.Clock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -82,7 +83,7 @@ class SyncInstalledAppsUseCase(
 
     private suspend fun reconcileEnumerable(appsInDb: List<InstalledApp>) {
         val installedPackageNames = packageMonitor.getAllInstalledPackageNames()
-        val now = System.currentTimeMillis()
+        val now = Clock.System.now().toEpochMilliseconds()
 
         val deleteCandidates = mutableListOf<InstalledApp>()
         val staleCandidates = mutableListOf<InstalledApp>()
@@ -259,7 +260,7 @@ class SyncInstalledAppsUseCase(
                 installedAppsRepository.settlePendingInstall(
                     packageName = app.packageName,
                     reached = resolution,
-                    at = systemInfo?.lastUpdateTime ?: System.currentTimeMillis(),
+                    at = systemInfo?.lastUpdateTime ?: Clock.System.now().toEpochMilliseconds(),
                 )
                 logger.info(
                     "Resolved pending install: ${app.packageName} " +
@@ -288,7 +289,7 @@ class SyncInstalledAppsUseCase(
     ) {
         val startedAt = app.pendingInstallStartedAt
         val abandoned =
-            startedAt != null && System.currentTimeMillis() - startedAt > PENDING_INSTALL_TIMEOUT_MS
+            startedAt != null && Clock.System.now().toEpochMilliseconds() - startedAt > PENDING_INSTALL_TIMEOUT_MS
         // Android refuses a downgrade, so a park below the build an external install put on the
         // device can never land.
         val targetCode = app.pendingInstallVersionCode ?: 0L
@@ -361,12 +362,14 @@ class SyncInstalledAppsUseCase(
         try {
             val local = systemInfo ?: return
             val hasPending = app.isPendingInstall || app.hasPendingIdentity
-            val installedAfterBinding = !hasPending && app.isInstalledAfterBinding(local)
             val binding = app.bindingStatusAgainst(local)
             val change = app.deviceChangeAgainst(local)
+            val installedAfterBinding = !hasPending && app.isInstalledAfterBinding(local)
 
-            if (!installedAfterBinding && binding is BindingStatus.Intact && change == DeviceChange.NONE) {
-                installedAppsRepository.anchorUnboundRowIfNeeded(app, local, hasPending)
+            if (shouldPreserveUnchangedBinding(local, binding, change, installedAfterBinding)) {
+                if (!local.isArchived) {
+                    installedAppsRepository.anchorUnboundRowIfNeeded(app, local, hasPending)
+                }
                 logger.debug("Binding intact and unchanged for ${app.packageName}; no write")
                 return
             }
@@ -445,6 +448,17 @@ class SyncInstalledAppsUseCase(
         val reason: String,
     )
 }
+
+// Android 15+ refreshes PackageInfo.lastUpdateTime when archiving an app; keep cloud bindings intact.
+private fun shouldPreserveUnchangedBinding(
+    local: SystemPackageInfo,
+    binding: BindingStatus,
+    change: DeviceChange,
+    installedAfterBinding: Boolean,
+): Boolean =
+    binding is BindingStatus.Intact &&
+        change == DeviceChange.NONE &&
+        (local.isArchived || !installedAfterBinding)
 
 private suspend fun InstalledAppsRepository.anchorUnboundRowIfNeeded(
     app: InstalledApp,

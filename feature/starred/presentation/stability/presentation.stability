@@ -27,7 +27,7 @@ private fun zed.rainxch.starred.presentation.NotInstallableHint(count: kotlin.In
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
-public fun zed.rainxch.starred.presentation.StarredReposRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDetails: kotlin.Function1<@[ParameterName(name = \, onNavigateToDeveloperProfile: kotlin.Function1<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, viewModel: zed.rainxch.starred.presentation.StarredReposViewModel): kotlin.Unit
+public fun zed.rainxch.starred.presentation.StarredReposRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDetails: kotlin.Function1<@[ParameterName(name = \, onNavigateToDeveloperProfile: kotlin.Function1<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, showBackButton: kotlin.Boolean, viewModel: zed.rainxch.starred.presentation.StarredReposViewModel): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -35,15 +35,17 @@ public fun zed.rainxch.starred.presentation.StarredReposRoot(onNavigateBack: kot
     - onNavigateToDetails: STABLE (function type)
     - onNavigateToDeveloperProfile: STABLE (function type)
     - onNavigateToAuthentication: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
     - viewModel: UNSTABLE (has mutable properties or unstable members)
 
 @Composable
-public fun zed.rainxch.starred.presentation.StarredReposScreen(state: zed.rainxch.starred.presentation.StarredReposState, onAction: kotlin.Function1<zed.rainxch.starred.presentation.StarredReposAction, kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.starred.presentation.StarredReposScreen(state: zed.rainxch.starred.presentation.StarredReposState, onAction: kotlin.Function1<zed.rainxch.starred.presentation.StarredReposAction, kotlin.Unit>, showBackButton: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (class with no mutable properties)
     - onAction: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
 
 @Composable
 private fun zed.rainxch.starred.presentation.StarredSearchBar(query: kotlin.String, onQueryChange: kotlin.Function1<kotlin.String, kotlin.Unit>): kotlin.Unit
@@ -54,7 +56,7 @@ private fun zed.rainxch.starred.presentation.StarredSearchBar(query: kotlin.Stri
     - onQueryChange: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.starred.presentation.StarredTopBar(subtitle: kotlin.String?, isSyncing: kotlin.Boolean, sortRule: zed.rainxch.starred.presentation.model.StarredSortRule, hasRepos: kotlin.Boolean, onAction: kotlin.Function1<zed.rainxch.starred.presentation.StarredReposAction, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.starred.presentation.StarredTopBar(subtitle: kotlin.String?, isSyncing: kotlin.Boolean, sortRule: zed.rainxch.starred.presentation.model.StarredSortRule, hasRepos: kotlin.Boolean, showBackButton: kotlin.Boolean, onAction: kotlin.Function1<zed.rainxch.starred.presentation.StarredReposAction, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -62,6 +64,7 @@ private fun zed.rainxch.starred.presentation.StarredTopBar(subtitle: kotlin.Stri
     - isSyncing: STABLE (primitive type)
     - sortRule: STABLE (class with no mutable properties)
     - hasRepos: STABLE (primitive type)
+    - showBackButton: STABLE (primitive type)
     - onAction: STABLE (function type)
 
 @Composable

@@ -2,8 +2,8 @@ package zed.rainxch.details.presentation.about
 
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
-import zed.rainxch.details.domain.model.SupportedLanguage
-import zed.rainxch.details.presentation.model.SupportedLanguages
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.details.presentation.model.TranslationState
 
 data class DetailsAboutState(
@@ -17,5 +17,5 @@ data class DetailsAboutState(
     val translation: TranslationState = TranslationState(),
     val isLanguagePickerVisible: Boolean = false,
     val languagePickerQuery: String = "",
-    val filteredLanguages: ImmutableList<SupportedLanguage> = SupportedLanguages.all.toImmutableList(),
+    val filteredLanguages: ImmutableList<SupportedTranslationLanguage> = SupportedTranslationLanguages.all.toImmutableList(),
 )

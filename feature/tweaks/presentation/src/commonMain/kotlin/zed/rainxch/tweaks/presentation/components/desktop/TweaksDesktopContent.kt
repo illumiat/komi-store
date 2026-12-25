@@ -53,20 +53,24 @@ import zed.rainxch.tweaks.presentation.components.sections.connectivitySection
 import zed.rainxch.tweaks.presentation.components.sections.lookAndFeelSection
 import zed.rainxch.tweaks.presentation.components.sections.privacySection
 
-enum class DesktopSection(val slot: TweaksDecorSlot) {
+enum class DesktopSection(
+    val slot: TweaksDecorSlot,
+) {
     LOOK(TweaksDecorSlot.LookAndFeel),
     CONNECTIVITY(TweaksDecorSlot.Connectivity),
-    PRIVACY(TweaksDecorSlot.PrivacyData),
-    APP(TweaksDecorSlot.App),
+    INSTALLS(TweaksDecorSlot.InstallsUpdates),
+    TRANSLATION(TweaksDecorSlot.Connectivity),
+    STORAGE(TweaksDecorSlot.Diagnostics),
 }
 
 @Composable
 private fun DesktopSection.label(): String =
     when (this) {
-        DesktopSection.LOOK -> stringResource(Res.string.section_look_and_feel)
-        DesktopSection.CONNECTIVITY -> stringResource(Res.string.section_connectivity)
-        DesktopSection.PRIVACY -> stringResource(Res.string.section_privacy_and_data)
-        DesktopSection.APP -> stringResource(Res.string.section_app_block)
+        DesktopSection.LOOK -> "外观与浏览"
+        DesktopSection.CONNECTIVITY -> "网络、镜像与源站"
+        DesktopSection.INSTALLS -> "安装与更新"
+        DesktopSection.TRANSLATION -> "翻译与内容辅助"
+        DesktopSection.STORAGE -> "存储、备份与诊断"
     }
 
 @Composable
@@ -79,7 +83,6 @@ fun TweaksDesktopContent(
     onAccentSelected: (AccentId) -> Unit,
     currentLanguageLabel: String,
     onOpenLanguage: () -> Unit,
-    onOpenFeedback: () -> Unit,
     onNavigateToMirrorPicker: () -> Unit,
     onNavigateToHiddenRepositories: () -> Unit,
     onNavigateToHostTokens: () -> Unit,
@@ -176,17 +179,19 @@ fun TweaksDesktopContent(
                             state = state,
                             onAction = onAction,
                             onNavigateToMirrorPicker = onNavigateToMirrorPicker,
+                            onNavigateToHostTokens = onNavigateToHostTokens,
                         )
 
-                    DesktopSection.PRIVACY ->
+                    DesktopSection.INSTALLS,
+                    DesktopSection.TRANSLATION,
+                    DesktopSection.STORAGE,
+                    ->
                         privacySection(
                             state = state,
                             onAction = onAction,
                             onNavigateToHiddenRepositories = onNavigateToHiddenRepositories,
                             onNavigateToHostTokens = onNavigateToHostTokens,
                         )
-
-                    DesktopSection.APP -> appSection(onOpenFeedback = onOpenFeedback)
                 }
             }
         }

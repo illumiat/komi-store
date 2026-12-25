@@ -20,9 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.UnfoldMore
+import zed.rainxch.core.presentation.icons.filled.UnfoldMore
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.outlined.Devices
+import zed.rainxch.core.presentation.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
@@ -136,7 +136,7 @@ fun ReleaseAssetsPicker(
                 text = selectedAsset?.name ?: stringResource(Res.string.no_assets_selected),
                 role = KomiTextRole.Label,
                 color = colors.onSurface,
-                overflow = TextOverflow.Ellipsis,
+                overflow = TextOverflow.MiddleEllipsis,
                 maxLines = 1,
                 modifier = Modifier.weight(1f),
             )

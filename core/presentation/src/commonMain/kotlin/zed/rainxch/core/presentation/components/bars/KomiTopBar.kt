@@ -22,10 +22,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -75,22 +72,23 @@ fun KomiTopBar(
     insets: Boolean = true,
 ) {
     val personality = LocalPersonality.current
-    // A Classic tab screen has no top bar: its search field and actions go to the tab card.
-    val tabCard = LocalTabCardSlot.current?.takeIf { personality is ClassicPersonality }
-    // Elsewhere Classic hands the back action and the actions to its KomiScaffold, which draws
-    // them in a KomiActionBar at the bottom, so the top bar keeps only the title. A search field
-    // keeps its actions beside it.
-    val scaffoldChrome = LocalScaffoldChrome.current?.takeIf { personality is ClassicPersonality && search == null }
-    if (scaffoldChrome != null) HandToScaffold(chrome = scaffoldChrome, onBack = onBack, actions = actions)
-    val topBarBack: (@Composable () -> Unit)? =
-        onBack?.takeIf { scaffoldChrome == null }?.let { back -> @Composable { TopBarBack(back) } }
-    val resolvedLeading = leading ?: topBarBack
-    val topBarActions = actions.takeIf { scaffoldChrome == null }
-    when {
-        tabCard != null -> {
-            HandToTabCard(slot = tabCard, search = search, actions = actions)
-        }
+    val topBarBack: (@Composable () -> Unit)? = onBack?.let { back -> @Composable { TopBarBack(back) } }
+    val resolvedLeading: (@Composable () -> Unit)? =
+        when {
+            topBarBack != null && leading != null -> {
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        topBarBack()
+                        leading()
+                    }
+                }
+            }
 
+            else -> {
+                leading ?: topBarBack
+            }
+        }
+    when {
         search != null -> {
             SearchTopBar(
                 search = search,
@@ -121,7 +119,7 @@ fun KomiTopBar(
                 title = title,
                 subtitle = subtitle,
                 leading = resolvedLeading,
-                actions = topBarActions,
+                actions = actions,
                 size = size,
                 centerTitle = centerTitle,
                 insets = insets,
@@ -246,9 +244,7 @@ private fun mangaTitle(
     }
 }
 
-// One row on the page itself: the title right under the status bar, with no container and no
-// tint when content scrolls under it. Inside a KomiScaffold it slides away as the content scrolls
-// down and returns on the way up.
+// One row at the top of the page, unified across wide and compact breakpoints.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClassicTopBar(
@@ -262,18 +258,10 @@ private fun ClassicTopBar(
     modifier: Modifier = Modifier,
 ) {
     val windowInsets = if (insets) TopAppBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0)
-    // With nothing to show (Details hands everything to the action bar), only the status bar inset.
     val hasTitle = title.isNotBlank() || subtitle != null
     if (!hasTitle && leading == null && actions == null) {
         Spacer(modifier = modifier.windowInsetsTopHeight(windowInsets))
         return
-    }
-    val chrome = LocalScaffoldChrome.current
-    if (chrome != null) {
-        DisposableEffect(chrome) {
-            chrome.barAttached.value = true
-            onDispose { chrome.barAttached.value = false }
-        }
     }
     val colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
     val titleRole = if (size == KomiTopBarSize.Masthead) KomiTextRole.Display else KomiTextRole.ScreenTitle
@@ -318,7 +306,6 @@ private fun ClassicTopBar(
             actions = actionsContent,
             colors = colors,
             windowInsets = windowInsets,
-            scrollBehavior = chrome?.behavior,
             modifier = modifier,
         )
     } else {
@@ -328,29 +315,8 @@ private fun ClassicTopBar(
             actions = actionsContent,
             colors = colors,
             windowInsets = windowInsets,
-            scrollBehavior = chrome?.behavior,
             modifier = modifier,
         )
-    }
-}
-
-@Composable
-private fun HandToScaffold(
-    chrome: ScaffoldChrome,
-    onBack: (() -> Unit)?,
-    actions: (@Composable RowScope.() -> Unit)?,
-) {
-    val currentOnBack by rememberUpdatedState(onBack)
-    val currentActions by rememberUpdatedState(actions)
-    val hasBack = onBack != null
-    val hasActions = actions != null
-    DisposableEffect(chrome, hasBack, hasActions) {
-        chrome.onBack.value = if (hasBack) ({ currentOnBack?.invoke() }) else null
-        chrome.actions.value = if (hasActions) ({ currentActions?.invoke(this) }) else null
-        onDispose {
-            chrome.onBack.value = null
-            chrome.actions.value = null
-        }
     }
 }
 
@@ -368,7 +334,7 @@ private fun PreviewMasthead() {
     KomiTopBar(
         title = "Komi Store",
         titleAccent = "Store",
-        subtitle = "発見 · DISCOVER APPS",
+        subtitle = "Discover Apps",
         leading = {
             KomiIconButton(
                 Icons.Default.Search,
@@ -391,7 +357,7 @@ private fun PreviewMasthead() {
 @Composable
 private fun PreviewCompact() {
     KomiTopBar(
-        title = "詳細 · DETAILS",
+        title = "Details",
         size = KomiTopBarSize.Compact,
         centerTitle = true,
         leading = {

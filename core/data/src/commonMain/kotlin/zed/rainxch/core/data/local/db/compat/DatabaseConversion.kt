@@ -34,7 +34,7 @@ internal class DatabaseConversion(
                             DatabaseConversionResult.NoConversion(sourceVersion = probe.userVersion)
                         }
 
-                        probe.userVersion in schema.migratableFromVersions -> {
+                        probe.userVersion < schema.version && probe.userVersion in schema.migratableFromVersions -> {
                             DatabaseConversionResult.BackedUpForUpgrade(
                                 sourceVersion = probe.userVersion,
                                 backupPath =

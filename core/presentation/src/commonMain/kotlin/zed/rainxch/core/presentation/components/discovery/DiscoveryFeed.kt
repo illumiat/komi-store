@@ -3,6 +3,7 @@ package zed.rainxch.core.presentation.components.discovery
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,14 +16,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -32,19 +30,24 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.isAndroid
+import zed.rainxch.core.presentation.components.ObserveLazyLoadMore
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.chips.KomiChipKind
 import zed.rainxch.core.presentation.components.dividers.KomiHorizontalDivider
+import zed.rainxch.core.presentation.components.layout.KomiStageRail
+import zed.rainxch.core.presentation.components.layout.stageRailSideInset
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.progress.KomiLoadingIndicator
 import zed.rainxch.core.presentation.components.refresh.KomiPullToRefresh
 import zed.rainxch.core.presentation.components.refresh.drivesPullToRefresh
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
-import zed.rainxch.core.presentation.layout.CardGridSpec
-import zed.rainxch.core.presentation.layout.rememberWidthCappedStaggeredCells
+import zed.rainxch.core.presentation.layout.EXPLORE_GRID_GAP
+import zed.rainxch.core.presentation.layout.EXPLORE_GRID_HORIZONTAL_PAD
+import zed.rainxch.core.presentation.layout.EXPLORE_STAGE_MAX_WIDTH
+import zed.rainxch.core.presentation.layout.exploreColumnCount
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
 import zed.rainxch.core.presentation.personality.usesDecor
@@ -95,7 +98,11 @@ fun DiscoveryFeed(
     empty: @Composable () -> Unit = { DiscoveryEmpty() },
     cards: LazyStaggeredGridScope.() -> Unit,
 ) {
-    LoadMoreAtEnd(listState = listState, status = status, onLoadMore = onLoadMore)
+    ObserveLazyLoadMore(
+        listState = listState,
+        enabled = status.hasMore && !status.isLoadingMore && !status.isLoading && status.errorMessage == null,
+        onLoadMore = onLoadMore,
+    )
     val grid: @Composable (Modifier) -> Unit = { gridModifier ->
         DiscoveryGrid(
             chips = chips,
@@ -125,26 +132,6 @@ fun DiscoveryFeed(
 }
 
 @Composable
-private fun LoadMoreAtEnd(
-    listState: LazyStaggeredGridState,
-    status: DiscoveryFeedStatus,
-    onLoadMore: () -> Unit,
-) {
-    val currentOnLoadMore by rememberUpdatedState(onLoadMore)
-    val reachedEnd by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val lastIndex = info.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
-            lastIndex >= info.totalItemsCount - 4
-        }
-    }
-    LaunchedEffect(reachedEnd, status.hasMore, status.isLoadingMore, status.isLoading) {
-        val idle = !status.isLoadingMore && !status.isLoading
-        if (reachedEnd && status.hasMore && idle) currentOnLoadMore()
-    }
-}
-
-@Composable
 private fun DiscoveryGrid(
     chips: ImmutableList<DiscoveryChip>,
     selectedChip: String,
@@ -158,35 +145,40 @@ private fun DiscoveryGrid(
     cards: LazyStaggeredGridScope.() -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gridPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 32.dp + bottomInset)
-    val cells =
-        rememberWidthCappedStaggeredCells(
-            contentPadding = gridPadding,
-            maxCardWidth = if (gridLayout) CardGridSpec.CompactMaxCardWidth else CardGridSpec.InfoMaxCardWidth,
-        )
-    Column(modifier = modifier) {
-        if (chips.isNotEmpty()) DiscoveryChipRow(chips = chips, selected = selectedChip, onSelect = onSelectChip)
-        LazyVerticalStaggeredGrid(
-            columns = cells,
-            state = listState,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = gridPadding,
-            verticalItemSpacing = CardGridSpec.GridItemSpacing,
-            horizontalArrangement = CardGridSpec.GridArrangement,
-        ) {
-            when {
-                status.isLoading && status.isEmpty -> {
-                    item(key = "discovery_loading", span = StaggeredGridItemSpan.FullLine) { DiscoveryLoading() }
-                }
-
-                status.errorMessage != null && status.isEmpty -> {
-                    item(key = "discovery_error", span = StaggeredGridItemSpan.FullLine) {
-                        DiscoveryError(message = status.errorMessage, onRetry = onRetry)
+    BoxWithConstraints(modifier = modifier) {
+        val sidePadding = stageRailSideInset(maxWidth, EXPLORE_STAGE_MAX_WIDTH) + EXPLORE_GRID_HORIZONTAL_PAD
+        val gridPadding = PaddingValues(start = sidePadding, end = sidePadding, bottom = 32.dp + bottomInset)
+        val columnCount =
+            if (gridLayout) {
+                exploreColumnCount(maxWidth.value, EXPLORE_GRID_HORIZONTAL_PAD.value).coerceAtLeast(1)
+            } else {
+                exploreColumnCount(maxWidth.value, EXPLORE_GRID_HORIZONTAL_PAD.value)
+            }
+        val cells = remember(columnCount) { StaggeredGridCells.Fixed(columnCount) }
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (chips.isNotEmpty()) DiscoveryChipRow(chips = chips, selected = selectedChip, onSelect = onSelectChip)
+            LazyVerticalStaggeredGrid(
+                columns = cells,
+                state = listState,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = gridPadding,
+                verticalItemSpacing = EXPLORE_GRID_GAP,
+                horizontalArrangement = Arrangement.spacedBy(EXPLORE_GRID_GAP),
+            ) {
+                when {
+                    status.isLoading && status.isEmpty -> {
+                        item(key = "discovery_loading", span = StaggeredGridItemSpan.FullLine) { DiscoveryLoading() }
                     }
-                }
 
-                else -> {
-                    feedItems(status = status, empty = empty, cards = cards)
+                    status.errorMessage != null && status.isEmpty -> {
+                        item(key = "discovery_error", span = StaggeredGridItemSpan.FullLine) {
+                            DiscoveryError(message = status.errorMessage, onRetry = onRetry)
+                        }
+                    }
+
+                    else -> {
+                        feedItems(status = status, empty = empty, cards = cards)
+                    }
                 }
             }
         }
@@ -236,19 +228,21 @@ private fun DiscoveryChipRow(
                 .drivesPullToRefresh()
                 .testTag(KomiTestTags.DISCOVERY_CHIPS),
     ) {
-        LazyRow(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            itemsIndexed(chips, key = { _, chip -> chip.id }) { index, chip ->
-                KomiChip(
-                    label = chip.label,
-                    kind = KomiChipKind.Filter,
-                    selected = chip.id == selected,
-                    index = index,
-                    onClick = { onSelect(chip.id) },
-                )
+        KomiStageRail(maxWidth = EXPLORE_STAGE_MAX_WIDTH) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                contentPadding = PaddingValues(horizontal = EXPLORE_GRID_HORIZONTAL_PAD),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                itemsIndexed(chips, key = { _, chip -> chip.id }) { index, chip ->
+                    KomiChip(
+                        label = chip.label,
+                        kind = KomiChipKind.Filter,
+                        selected = chip.id == selected,
+                        index = index,
+                        onClick = { onSelect(chip.id) },
+                    )
+                }
             }
         }
         if (LocalPersonality.current is MangaPersonality) {

@@ -31,6 +31,7 @@ import zed.rainxch.githubstore.core.presentation.res.whats_new_title
 fun WhatsNewHistoryScreen(
     entries: List<WhatsNewEntry>,
     onNavigateBack: () -> Unit,
+    showBackButton: Boolean = true,
 ) {
     val colors = LocalPersonality.current.colors
     KomiScaffold(
@@ -38,7 +39,7 @@ fun WhatsNewHistoryScreen(
             KomiTopBar(
                 title = stringResource(Res.string.whats_new_title),
                 size = KomiTopBarSize.Compact,
-                onBack = onNavigateBack,
+                onBack = if (showBackButton) onNavigateBack else null,
             )
         },
     ) { innerPadding ->

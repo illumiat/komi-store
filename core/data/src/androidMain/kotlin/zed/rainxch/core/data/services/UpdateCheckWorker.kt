@@ -1,11 +1,7 @@
 package zed.rainxch.core.data.services
 
 import android.content.Context
-import android.content.pm.ServiceInfo
-import android.os.Build
-import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
-import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
@@ -77,8 +73,6 @@ class UpdateCheckWorker(
         try {
             Logger.i { "UpdateCheckWorker: Starting periodic update check" }
 
-            setForegroundIfAllowed(createForegroundInfo("Checking for updates..."))
-
             val syncResult = syncInstalledAppsUseCase()
             if (syncResult.isFailure) {
                 Logger.w { "UpdateCheckWorker: Sync had issues: ${syncResult.exceptionOrNull()?.message}" }
@@ -133,21 +127,7 @@ class UpdateCheckWorker(
             }
 
             if (appsWithUpdates.isNotEmpty()) {
-                val autoUpdateEnabled = tweaksRepository.getAutoUpdateEnabled().first()
-                val installerType = tweaksRepository.getInstallerType().first()
-
-                val isSilentBackend =
-                    installerType == InstallerType.SHIZUKU ||
-                        installerType == InstallerType.DHIZUKU ||
-                        installerType == InstallerType.ROOT
-                if (autoUpdateEnabled && isSilentBackend) {
-                    Logger.i {
-                        "UpdateCheckWorker: Auto-update enabled with $installerType, scheduling AutoUpdateWorker for ${appsWithUpdates.size} apps"
-                    }
-                    UpdateScheduler.scheduleAutoUpdate(applicationContext)
-                } else {
-                    showUpdateNotification(appsWithUpdates)
-                }
+                dispatchDetectedUpdates(appsWithUpdates)
             } else {
                 Logger.d { "UpdateCheckWorker: No updates available" }
             }
@@ -218,26 +198,42 @@ class UpdateCheckWorker(
             }
         }
 
-    private fun createForegroundInfo(message: String): ForegroundInfo {
-        val notification =
-            NotificationCompat
-                .Builder(applicationContext, UPDATE_SERVICE_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("Komi Store")
-                .setContentText(message)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setOngoing(true)
-                .setSilent(true)
-                .build()
+    private suspend fun dispatchDetectedUpdates(appsWithUpdates: List<zed.rainxch.core.domain.model.installation.InstalledApp>) {
+        val autoUpdateEnabled = tweaksRepository.getAutoUpdateEnabled().first()
+        val installerType = tweaksRepository.getInstallerType().first()
+        val isSilentBackend =
+            installerType == InstallerType.SHIZUKU ||
+                installerType == InstallerType.DHIZUKU ||
+                installerType == InstallerType.ROOT
+        when {
+            autoUpdateEnabled && isSilentBackend -> {
+                Logger.i {
+                    "UpdateCheckWorker: Auto-update enabled with $installerType, " +
+                        "scheduling AutoUpdateWorker for ${appsWithUpdates.size} apps"
+                }
+                UpdateScheduler.scheduleAutoUpdate(applicationContext)
+            }
 
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ForegroundInfo(
-                FOREGROUND_NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-            )
-        } else {
-            ForegroundInfo(FOREGROUND_NOTIFICATION_ID, notification)
+            autoUpdateEnabled && installerType == InstallerType.DEFAULT -> {
+                val (ownedUpdates, unownedUpdates) =
+                    appsWithUpdates.partition { app ->
+                        applicationContext.ownsUnattendedUpdateFor(app.packageName)
+                    }
+                if (unownedUpdates.isNotEmpty()) {
+                    showUpdateNotification(unownedUpdates)
+                }
+                if (ownedUpdates.isNotEmpty()) {
+                    Logger.i {
+                        "UpdateCheckWorker: Auto-update enabled with DEFAULT, " +
+                            "scheduling AutoUpdateWorker for ${ownedUpdates.size} owned app(s)"
+                    }
+                    UpdateScheduler.scheduleAutoUpdate(applicationContext)
+                }
+            }
+
+            else -> {
+                showUpdateNotification(appsWithUpdates)
+            }
         }
     }
 
@@ -251,8 +247,6 @@ class UpdateCheckWorker(
 
     companion object {
         const val WORK_NAME = "github_store_update_check"
-        private const val UPDATE_SERVICE_CHANNEL_ID = "update_service"
-        private const val FOREGROUND_NOTIFICATION_ID = 1003
         private const val MAX_DELTA_PACKAGES = 50
         private const val MAX_RETRY_ATTEMPTS = 3
     }

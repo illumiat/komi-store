@@ -1,5 +1,9 @@
 package zed.rainxch.core.data.update
 
+import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
+import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
+import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
+import zed.rainxch.core.domain.diagnostics.UpdatePortOutcome
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstalledApp
@@ -22,21 +26,33 @@ internal class LocalProbePort(
     private val packageMonitor: PackageMonitor,
     private val digestVerifier: DigestVerifier,
     private val logger: KomiStoreLogger? = null,
+    private val reporter: DiagnosticReporter = NoOpDiagnosticReporter,
 ) {
     @Suppress("TooGenericExceptionCaught")
-    suspend fun readSystemInfo(packageName: String): SystemPackageInfo? =
+    suspend fun readSystemInfo(
+        packageName: String,
+        operationId: String? = null,
+    ): SystemPackageInfo? =
         try {
             packageMonitor.getInstalledPackageInfo(packageName)
         } catch (e: CancellationException) {
             throw e
         } catch (e: SecurityException) {
-            logger?.warn("PackageMonitor denied access for $packageName", e)
+            reportLocalProbeFailure("packageMonitorSecurityDenied", "local-probe-system", operationId, e)
+            logger?.debug("PackageMonitor denied access for $packageName: ${e::class.simpleName}")
             null
         } catch (e: IOException) {
-            logger?.warn("PackageMonitor IO failure for $packageName", e)
+            reportLocalProbeFailure("packageMonitorIoFailed", "local-probe-system", operationId, e)
+            logger?.debug("PackageMonitor IO failure for $packageName: ${e::class.simpleName}")
             null
         } catch (e: Exception) {
-            logger?.warn("PackageMonitor lookup failed for $packageName", e)
+            reportLocalProbeFailure(
+                e::class.simpleName ?: "packageMonitorFailed",
+                "local-probe-system",
+                operationId,
+                e,
+            )
+            logger?.debug("PackageMonitor lookup failed for $packageName: ${e::class.simpleName}")
             null
         }
 
@@ -44,8 +60,14 @@ internal class LocalProbePort(
         app: InstalledApp,
         request: LocalProbeRequest,
         matcher: AssetPlatformMatcher,
+        operationId: String? = null,
     ): LocalProbeResult {
-        val before = if (app.isPendingInstall || app.hasPendingIdentity) null else readSystemInfo(app.packageName)
+        val before =
+            if (app.isPendingInstall || app.hasPendingIdentity) {
+                null
+            } else {
+                readSystemInfo(app.packageName, operationId)
+            }
         val apkPath = before?.apkPath?.takeIf { it.isNotBlank() }
         return when {
             before == null -> {
@@ -61,17 +83,19 @@ internal class LocalProbePort(
             }
 
             else -> {
-                probeSingleApk(app.packageName, before, apkPath, request, matcher)
+                probeSingleApk(app.packageName, before, apkPath, request, matcher, operationId)
             }
         }
     }
 
+    @Suppress("LongParameterList")
     private suspend fun probeSingleApk(
         packageName: String,
         before: SystemPackageInfo,
         apkPath: String,
         request: LocalProbeRequest,
         matcher: AssetPlatformMatcher,
+        operationId: String?,
     ): LocalProbeResult {
         val localSize = before.apkSizeBytes?.takeIf { it > 0L }
         val candidates = collectSizeMatchingCandidates(request, matcher, localSize)
@@ -84,14 +108,24 @@ internal class LocalProbePort(
                 observedInstalledAt = before.lastUpdateTime,
             )
         }
-        val localDigest = computeDigestSafely(packageName, apkPath)
-        val after = readSystemInfo(packageName)
+        val localDigest = computeDigestSafely(packageName, apkPath, operationId)
+        val after = readSystemInfo(packageName, operationId)
         val drifted =
             after == null ||
                 after.lastUpdateTime != before.lastUpdateTime ||
                 after.versionCode != before.versionCode
         return when {
             drifted -> {
+                reporter.report(
+                    UpdatePortOutcome(
+                        port = "localProbe",
+                        outcome = "drifted",
+                        severity = DiagnosticSeverity.WARN,
+                        operationId = operationId,
+                        reasonCode = "driftedDuringProbe",
+                        stage = "local-probe-drift",
+                    ),
+                )
                 LocalProbeResult(driftedDuringProbe = true)
             }
 
@@ -109,21 +143,49 @@ internal class LocalProbePort(
     private suspend fun computeDigestSafely(
         packageName: String,
         apkPath: String,
+        operationId: String?,
     ): String? =
         try {
             ArtifactDigest.canonical(digestVerifier.computeSha256(apkPath))
         } catch (e: CancellationException) {
             throw e
         } catch (e: SecurityException) {
-            logger?.warn("Cannot read installed APK for $packageName", e)
+            reportLocalProbeFailure("apkDigestSecurityDenied", "local-probe-digest", operationId, e)
+            logger?.debug("Cannot read installed APK for $packageName: ${e::class.simpleName}")
             null
         } catch (e: IOException) {
-            logger?.warn("Failed reading installed APK for $packageName", e)
+            reportLocalProbeFailure("apkDigestIoFailed", "local-probe-digest", operationId, e)
+            logger?.debug("Failed reading installed APK for $packageName: ${e::class.simpleName}")
             null
         } catch (e: Exception) {
-            logger?.warn("Failed hashing installed APK for $packageName", e)
+            reportLocalProbeFailure(
+                e::class.simpleName ?: "apkDigestFailed",
+                "local-probe-digest",
+                operationId,
+                e,
+            )
+            logger?.debug("Failed hashing installed APK for $packageName: ${e::class.simpleName}")
             null
         }
+
+    private fun reportLocalProbeFailure(
+        reasonCode: String,
+        stage: String,
+        operationId: String?,
+        error: Throwable,
+    ) {
+        reporter.report(
+            UpdatePortOutcome(
+                port = "localProbe",
+                outcome = "failed",
+                severity = DiagnosticSeverity.WARN,
+                operationId = operationId,
+                reasonCode = reasonCode,
+                stage = stage,
+                extraData = mapOf("exceptionClass" to (error::class.simpleName ?: "Exception")),
+            ),
+        )
+    }
 
     private fun collectSizeMatchingCandidates(
         request: LocalProbeRequest,

@@ -14,6 +14,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.onStart
@@ -24,11 +25,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.resources.getString
+import zed.rainxch.core.domain.diagnostics.DiagnosticManagement
 import zed.rainxch.core.domain.diagnostics.DiagnosticSessionController
 import zed.rainxch.core.domain.helpers.ShareManager
 import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.installation.InstallerType
+import zed.rainxch.core.domain.model.mirror.MirrorPreference
 import zed.rainxch.core.domain.model.settings.OpenAiCompatibleDefaults
 import zed.rainxch.core.domain.model.settings.ProxyConfig
 import zed.rainxch.core.domain.model.settings.ProxyScope
@@ -42,6 +45,7 @@ import zed.rainxch.core.domain.repository.CacheRepository
 import zed.rainxch.core.domain.repository.ExternalInstallerRepository
 import zed.rainxch.core.domain.repository.MAX_CONCURRENT_REQUESTS
 import zed.rainxch.core.domain.repository.MIN_CONCURRENT_REQUESTS
+import zed.rainxch.core.domain.repository.MirrorRepository
 import zed.rainxch.core.domain.repository.ProxyRepository
 import zed.rainxch.core.domain.repository.SeenReposRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
@@ -51,9 +55,11 @@ import zed.rainxch.core.domain.system.AppVersionInfo
 import zed.rainxch.core.domain.system.FileLocationsProvider
 import zed.rainxch.core.domain.system.InstallerStatusProvider
 import zed.rainxch.core.domain.system.UpdateScheduleManager
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.failed_to_save_proxy_settings
 import zed.rainxch.githubstore.core.presentation.res.invalid_proxy_port
+import zed.rainxch.githubstore.core.presentation.res.local_network_access_denied
 import zed.rainxch.githubstore.core.presentation.res.proxy_host_invalid
 import zed.rainxch.githubstore.core.presentation.res.proxy_host_required
 import zed.rainxch.githubstore.core.presentation.res.proxy_test_error_auth_required
@@ -95,6 +101,9 @@ class TweaksViewModel(
     private val downloadTargetResolver: DownloadTargetResolver? = null,
     private val downloadArchiveExporter: DownloadArchiveExporter? = null,
     private val fileLocationsProvider: FileLocationsProvider? = null,
+    private val mirrorRepository: MirrorRepository? = null,
+    private val translationRepository: TranslationRepository? = null,
+    private val diagnosticManagement: DiagnosticManagement? = null,
 ) : ViewModel() {
     private companion object {
         private const val BATTERY_OPT_PREF_READ_TIMEOUT_MS: Long = 1_000
@@ -148,12 +157,21 @@ class TweaksViewModel(
                     observeShizukuStatus()
                     observeDhizukuStatus()
                     observeRootStatus()
+                    _state.update {
+                        it.copy(
+                            supportsUnattendedDefaultUpdates =
+                                installerStatusProvider.supportsUnattendedDefaultUpdates,
+                        )
+                    }
                     observeInstallerAttribution()
                     observeMasterProxyConfig()
                     observeUseMasterFlags()
                     observeFeedbackDeepLink()
                     observeConnectivityDeepLink()
                     observeDownloadDirectory()
+                    observeMotionAndCardTranslation()
+                    observeMirrorSummary()
+                    observeDiagnosticSummary()
 
                     hasLoadedInitialData = true
                 }
@@ -174,6 +192,59 @@ class TweaksViewModel(
             TweaksDeepLinkBus.openFeedbackRequests.collect {
                 _state.update { it.copy(isFeedbackSheetVisible = true) }
                 TweaksDeepLinkBus.consume()
+            }
+        }
+    }
+
+    private fun observeMotionAndCardTranslation() {
+        viewModelScope.launch {
+            tweaksRepository.getMotionPreference().collect { pref ->
+                _state.update { it.copy(motionPreference = pref) }
+            }
+        }
+        viewModelScope.launch {
+            tweaksRepository.getAutoTranslateRepoCards().collect { enabled ->
+                _state.update { it.copy(autoTranslateRepoCards = enabled) }
+            }
+        }
+    }
+
+    private fun observeMirrorSummary() {
+        val repo = mirrorRepository ?: return
+        viewModelScope.launch {
+            combine(repo.observePreference(), repo.observeCatalog()) { pref, catalog ->
+                when (pref) {
+                    MirrorPreference.DirectOnly -> {
+                        "直连"
+                    }
+
+                    is MirrorPreference.AutoPool -> {
+                        val active = pref.enabledIds.count { id -> catalog.any { it.id == id } }.takeIf { it > 0 } ?: pref.enabledIds.size
+                        if (active <= 0) "直连" else "自动池 · $active 个镜像"
+                    }
+
+                    is MirrorPreference.PinnedSingle -> {
+                        val label = catalog.firstOrNull { it.id == pref.id }?.name ?: pref.id
+                        "固定 · $label"
+                    }
+                }
+            }.collect { summary ->
+                _state.update { it.copy(activeMirrorSummary = summary) }
+            }
+        }
+    }
+
+    private fun observeDiagnosticSummary() {
+        val management = diagnosticManagement ?: return
+        viewModelScope.launch {
+            management.status.collect { status ->
+                _state.update {
+                    it.copy(
+                        diagnosticUsedBytes = status.usedBytes,
+                        diagnosticCaptureThreshold = status.captureThreshold,
+                        diagnosticVerboseUntilEpochMs = status.verboseCaptureUntilEpochMs,
+                    )
+                }
             }
         }
     }
@@ -1666,8 +1737,8 @@ class TweaksViewModel(
                             }
                         } catch (e: CancellationException) {
                             throw e
-                        } catch (t: Exception) {
-                            logger.warn("OpenAI-compatible model list failed: ${t.message}")
+                        } catch (e: Exception) {
+                            logger.warn("OpenAI-compatible model list failed: ${e.message}")
                             if (!isCurrentOpenAiEndpoint(current)) return@launch
                             _state.update {
                                 it.copy(
@@ -2161,6 +2232,55 @@ class TweaksViewModel(
             TweaksAction.OnExportCompletedDownloads -> {
                 exportCompletedDownloads()
             }
+
+            is TweaksAction.OnSearchQueryChanged -> {
+                _state.update { it.copy(searchQuery = action.query) }
+            }
+
+            is TweaksAction.OnMobileSectionSelected -> {
+                _state.update { it.copy(mobileSelectedSection = action.section) }
+            }
+
+            is TweaksAction.OnMotionPreferenceSelected -> {
+                _state.update { it.copy(motionPreference = action.preference) }
+                viewModelScope.launch { tweaksRepository.setMotionPreference(action.preference) }
+            }
+
+            is TweaksAction.OnAutoTranslateRepoCardsToggled -> {
+                _state.update { it.copy(autoTranslateRepoCards = action.enabled) }
+                viewModelScope.launch { tweaksRepository.setAutoTranslateRepoCards(action.enabled) }
+            }
+
+            TweaksAction.OnClearTranslationCache -> {
+                val repo = translationRepository ?: return
+                viewModelScope.launch {
+                    try {
+                        repo.clearCache()
+                        _events.send(TweaksEvent.OnTranslationCacheCleared)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        logger.error("TweaksViewModel: failed to clear translation cache", e)
+                        _events.send(TweaksEvent.OnTranslationCacheClearError)
+                    }
+                }
+            }
+
+            TweaksAction.OnAdvancedNetworkToggle -> {
+                _state.update { it.copy(advancedNetworkExpanded = !it.advancedNetworkExpanded) }
+            }
+
+            is TweaksAction.OnInstallerPickerOpenChanged -> {
+                _state.update { it.copy(installerPickerOpen = action.open) }
+            }
+
+            is TweaksAction.OnAttributionPickerOpenChanged -> {
+                _state.update { it.copy(attributionPickerOpen = action.open) }
+            }
+
+            TweaksAction.OnDiagnosticsClick -> {
+                // Handled in composable navigation.
+            }
         }
     }
 
@@ -2489,6 +2609,10 @@ class TweaksViewModel(
 
             ProxyTestOutcome.Failure.ProxyAuthRequired -> {
                 TweaksEvent.OnProxyTestError(getString(Res.string.proxy_test_error_auth_required))
+            }
+
+            ProxyTestOutcome.Failure.LocalNetworkDenied -> {
+                TweaksEvent.OnProxyTestError(getString(Res.string.local_network_access_denied))
             }
 
             is ProxyTestOutcome.Failure.UnexpectedResponse -> {

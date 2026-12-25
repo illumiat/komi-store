@@ -63,6 +63,41 @@ class DiagnosticLogRedactorTest {
     }
 
     @Test
+    fun local_user_and_android_app_data_paths_are_redacted_idempotently() {
+        val windowsSingle = """IOException: C:\Users\alice\Documents\app.apk"""
+        assertEquals(
+            """IOException: C:\Users\<user>\Documents\app.apk""",
+            DiagnosticLogRedactor.redact(windowsSingle),
+        )
+
+        val windowsJsonEscaped = """{"summary":"C:\\Users\\alice\\AppData\\Local\\komi\\log.txt"}"""
+        assertEquals(
+            """{"summary":"C:\\Users\\<user>\\AppData\\Local\\komi\\log.txt"}""",
+            DiagnosticLogRedactor.redact(windowsJsonEscaped),
+        )
+
+        val macAndLinux = "read /Users/alice/Library/Caches/komi and /home/bob/.local/share/komi"
+        assertEquals(
+            "read /Users/<user>/Library/Caches/komi and /home/<user>/.local/share/komi",
+            DiagnosticLogRedactor.redact(macAndLinux),
+        )
+
+        val androidPaths =
+            "files /data/user/0/zed.rainxch.githubstore/files/a.apk, " +
+                "/data/data/zed.rainxch.githubstore/databases/db and " +
+                "/storage/emulated/0/Download/b.apk"
+        val redactedAndroid = DiagnosticLogRedactor.redact(androidPaths)
+        assertEquals(
+            "files <app-data>/files/a.apk, <app-data>/databases/db and <app-data>/Download/b.apk",
+            redactedAndroid,
+        )
+        assertEquals(redactedAndroid, DiagnosticLogRedactor.redact(redactedAndroid))
+
+        val remoteUrl = "GET https://example.com/home/docs/index.html"
+        assertEquals(remoteUrl, DiagnosticLogRedactor.redact(remoteUrl))
+    }
+
+    @Test
     fun redaction_is_idempotent() {
         val input =
             "Authorization: Bearer abcdef123456\n" +

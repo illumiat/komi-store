@@ -2,18 +2,17 @@ package zed.rainxch.core.presentation.components.cards
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,17 +27,25 @@ import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.toImmutableList
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
-import zed.rainxch.core.presentation.components.overlays.KomiSheet
-import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.KomiAdaptiveOverlay
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
+import zed.rainxch.core.presentation.icons.filled.OpenInBrowser
+import zed.rainxch.core.presentation.icons.filled.VisibilityOff
+import zed.rainxch.core.presentation.icons.outlined.Visibility
+import zed.rainxch.core.presentation.icons.rounded.StarBorder
+import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.model.DiscoveryRepositoryUi
 import zed.rainxch.core.presentation.utils.daysSinceIso
 import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.add_to_favourites
 import zed.rainxch.githubstore.core.presentation.res.hide_repository
 import zed.rainxch.githubstore.core.presentation.res.mark_as_unviewed
 import zed.rainxch.githubstore.core.presentation.res.mark_as_viewed
 import zed.rainxch.githubstore.core.presentation.res.open_on_github
+import zed.rainxch.githubstore.core.presentation.res.remove_from_favourites
+import zed.rainxch.githubstore.core.presentation.res.repository_not_starred
+import zed.rainxch.githubstore.core.presentation.res.repository_starred
 import zed.rainxch.githubstore.core.presentation.res.share_repository
 
 @Composable
@@ -49,6 +56,9 @@ fun DiscoveryRepoCard(
     modifier: Modifier = Modifier,
     onHideClick: (() -> Unit)? = null,
     onToggleSeen: (() -> Unit)? = null,
+    onToggleFavourite: (() -> Unit)? = null,
+    onToggleStar: (() -> Unit)? = null,
+    descriptionOverride: String? = null,
     onLongPress: (() -> Unit)? = null,
     compact: Boolean = false,
     feed: KomiRepoCardFeed = KomiRepoCardFeed.Plain,
@@ -61,15 +71,15 @@ fun DiscoveryRepoCard(
         remember(repo.availablePlatforms) {
             repo.availablePlatforms.filter { it != DiscoveryPlatform.All }.toImmutableList()
         }
-    val longPress =
-        onLongPress ?: if (onHideClick != null) ({ showActions = true }) else null
+    val hasSheet = onHideClick != null || onToggleFavourite != null || onToggleStar != null || onToggleSeen != null
+    val longPress = onLongPress ?: if (hasSheet) ({ showActions = true }) else null
 
     KomiRepoCard(
         name = repo.name,
         owner = repo.owner.login,
         imageUrl = repo.owner.avatarUrl,
         language = repo.language.orEmpty(),
-        description = repo.description.orEmpty(),
+        description = descriptionOverride ?: repo.description.orEmpty(),
         platforms = platforms,
         stars = repo.stargazersCount,
         downloads = repo.downloadCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
@@ -89,54 +99,109 @@ fun DiscoveryRepoCard(
     )
 
     if (showActions) {
-        val uriHandler = LocalUriHandler.current
-        KomiSheet(
+        DiscoveryRepoActionsOverlay(
+            discoveryRepositoryUi = discoveryRepositoryUi,
             onDismiss = { showActions = false },
-            placement = KomiSheetPlacement.Bottom,
-            title = repo.fullName,
-        ) {
+            onShareClick = onShareClick,
+            onToggleFavourite = onToggleFavourite,
+            onToggleStar = onToggleStar,
+            onToggleSeen = onToggleSeen,
+            onHideClick = onHideClick,
+        )
+    }
+}
+
+@Composable
+private fun DiscoveryRepoActionsOverlay(
+    discoveryRepositoryUi: DiscoveryRepositoryUi,
+    onDismiss: () -> Unit,
+    onShareClick: () -> Unit,
+    onToggleFavourite: (() -> Unit)?,
+    onToggleStar: (() -> Unit)?,
+    onToggleSeen: (() -> Unit)?,
+    onHideClick: (() -> Unit)?,
+) {
+    val repo = discoveryRepositoryUi.repository
+    val colors = LocalPersonality.current.colors
+    val uriHandler = LocalUriHandler.current
+
+    // L1: bookmark/star/share | L2: mark seen / open browser | L3: hide in discovery.
+    KomiAdaptiveOverlay(onDismissRequest = onDismiss) {
+        KomiText(
+            text = repo.fullName,
+            role = KomiTextRole.CardTitle,
+            color = colors.onSurface,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        onToggleFavourite?.let { toggle ->
             RepoActionRow(
-                label = stringResource(Res.string.share_repository),
-                icon = Icons.Default.Share,
+                label =
+                    stringResource(
+                        if (discoveryRepositoryUi.isFavourite) Res.string.remove_from_favourites else Res.string.add_to_favourites,
+                    ),
+                icon = if (discoveryRepositoryUi.isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                 onClick = {
-                    showActions = false
-                    onShareClick()
+                    onDismiss()
+                    toggle()
                 },
             )
+        }
+        onToggleStar?.let { toggle ->
             RepoActionRow(
-                label = stringResource(Res.string.open_on_github),
-                icon = Icons.Default.OpenInBrowser,
+                label =
+                    stringResource(
+                        if (discoveryRepositoryUi.isStarred) Res.string.repository_starred else Res.string.repository_not_starred,
+                    ),
+                icon = if (discoveryRepositoryUi.isStarred) Icons.Default.Star else Icons.Rounded.StarBorder,
                 onClick = {
-                    showActions = false
-                    uriHandler.openUri(repo.htmlUrl)
+                    onDismiss()
+                    toggle()
                 },
             )
-            onToggleSeen?.let { toggle ->
-                RepoActionRow(
-                    label =
-                        if (discoveryRepositoryUi.isSeen) {
-                            stringResource(Res.string.mark_as_unviewed)
-                        } else {
-                            stringResource(Res.string.mark_as_viewed)
-                        },
-                    icon = Icons.Outlined.Visibility,
-                    onClick = {
-                        showActions = false
-                        toggle()
+        }
+        RepoActionRow(
+            label = stringResource(Res.string.share_repository),
+            icon = Icons.Default.Share,
+            onClick = {
+                onDismiss()
+                onShareClick()
+            },
+        )
+        HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 4.dp))
+        onToggleSeen?.let { toggle ->
+            RepoActionRow(
+                label =
+                    if (discoveryRepositoryUi.isSeen) {
+                        stringResource(Res.string.mark_as_unviewed)
+                    } else {
+                        stringResource(Res.string.mark_as_viewed)
                     },
-                )
-            }
-            onHideClick?.let { hide ->
-                RepoActionRow(
-                    label = stringResource(Res.string.hide_repository),
-                    icon = Icons.Default.VisibilityOff,
-                    tint = MaterialTheme.colorScheme.error,
-                    onClick = {
-                        showActions = false
-                        hide()
-                    },
-                )
-            }
+                icon = Icons.Outlined.Visibility,
+                onClick = {
+                    onDismiss()
+                    toggle()
+                },
+            )
+        }
+        RepoActionRow(
+            label = stringResource(Res.string.open_on_github),
+            icon = Icons.Default.OpenInBrowser,
+            onClick = {
+                onDismiss()
+                uriHandler.openUri(repo.htmlUrl)
+            },
+        )
+        onHideClick?.let { hide ->
+            HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 4.dp))
+            RepoActionRow(
+                label = stringResource(Res.string.hide_repository),
+                icon = Icons.Default.VisibilityOff,
+                tint = colors.error,
+                onClick = {
+                    onDismiss()
+                    hide()
+                },
+            )
         }
     }
 }
@@ -148,6 +213,7 @@ private fun RepoActionRow(
     onClick: () -> Unit,
     tint: Color = Color.Unspecified,
 ) {
+    val colors = LocalPersonality.current.colors
     Row(
         modifier =
             Modifier
@@ -160,7 +226,7 @@ private fun RepoActionRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint,
+            tint = if (tint == Color.Unspecified) colors.onSurface else tint,
             modifier = Modifier.size(22.dp),
         )
         KomiText(text = label, role = KomiTextRole.Body, color = tint)

@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,19 +22,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.OpenInBrowser
+import zed.rainxch.core.presentation.icons.rounded.LinkOff
+import zed.rainxch.core.presentation.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
+import zed.rainxch.core.presentation.icons.rounded.StarBorder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,8 +75,6 @@ import zed.rainxch.core.presentation.model.toUi
 import zed.rainxch.core.presentation.components.InstalledAppIcon
 import zed.rainxch.core.presentation.components.ScrollbarContainer
 import zed.rainxch.core.presentation.components.bars.KomiTopBar
-import zed.rainxch.core.presentation.components.buttons.KomiActionRow
-import zed.rainxch.core.presentation.components.buttons.KomiActionRowItem
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
@@ -91,6 +91,7 @@ import zed.rainxch.core.presentation.personality.MangaPersonality
 import zed.rainxch.core.presentation.personality.utils.KomiSeededTheme
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
+import zed.rainxch.core.presentation.utils.rememberNotificationPermissionRequester
 import zed.rainxch.core.presentation.utils.arrowKeyScroll
 import zed.rainxch.core.presentation.utils.contentWidthCap
 import zed.rainxch.core.presentation.utils.isPullToRefreshSupported
@@ -102,7 +103,19 @@ import zed.rainxch.details.presentation.components.sections.deferredSections
 import zed.rainxch.details.presentation.components.sections.detailsSkeleton
 import zed.rainxch.details.presentation.components.sections.header
 import zed.rainxch.details.presentation.components.sections.logs
-import zed.rainxch.details.presentation.components.sections.releaseChannel
+import zed.rainxch.core.presentation.components.adaptive.ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH
+import zed.rainxch.core.presentation.components.adaptive.KomiMasterDetailLayout
+import zed.rainxch.core.presentation.components.adaptive.detailsMasterColumnWidth
+import zed.rainxch.core.presentation.components.layout.KomiStageRail
+import zed.rainxch.core.presentation.components.update.UpdatePolicyCallbacks
+import zed.rainxch.core.presentation.components.update.UpdatePolicyOverlay
+import zed.rainxch.core.presentation.components.update.UpdatePolicyState
+import zed.rainxch.details.presentation.components.sections.CompactStatsStrip
+import zed.rainxch.details.presentation.components.sections.DetailsCollapsedLeadingPill
+import zed.rainxch.details.presentation.components.sections.DetailsRailHeader
+import zed.rainxch.details.presentation.components.sections.DetailsTabBar
+import zed.rainxch.details.presentation.components.sections.DetailsTopBarActions
+import zed.rainxch.details.presentation.components.sections.StickyMiniAppBar
 import zed.rainxch.details.presentation.components.sections.reviews
 import zed.rainxch.details.presentation.components.sections.stats
 import zed.rainxch.details.presentation.components.sections.whatsNew
@@ -115,7 +128,6 @@ import zed.rainxch.details.presentation.res.details_remove_from_library_dialog_t
 import zed.rainxch.details.presentation.res.details_remove_from_library_menu
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 @Suppress("CyclomaticComplexMethod")
 @Composable
@@ -139,11 +151,16 @@ fun DetailsRoot(
     ) -> Unit,
     onNavigateToAuthentication: (() -> Unit)? = null,
     onOpenRoutingSettings: (() -> Unit)? = null,
+    onNavigateToIssuesWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
+    onNavigateToSecurityWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
+    codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
+    issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
     viewModel: DetailsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val toastState = rememberKomiToastState()
     val coroutineScope = rememberCoroutineScope()
+    val requestNotificationPermission = rememberNotificationPermissionRequester()
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
@@ -214,6 +231,16 @@ fun DetailsRoot(
                         }
                     }
 
+                    DetailsAction.InstallPrimary,
+                    DetailsAction.UpdateApp,
+                    is DetailsAction.DownloadAsset,
+                    is DetailsAction.OnDownloadForTransfer,
+                    DetailsAction.ResumeDownload,
+                    -> {
+                        requestNotificationPermission()
+                        viewModel.onAction(action)
+                    }
+
                     else -> {
                         viewModel.onAction(action)
                     }
@@ -240,12 +267,28 @@ fun DetailsRoot(
                     )
                 }
             },
-            onOpenIssues = state.repository?.takeIf { it.sourceHost == null }?.let { repo ->
-                { onNavigateToIssues(repo.owner.login, repo.name) }
-            },
-            onOpenSecurity = state.repository?.takeIf { it.sourceHost == null }?.let { repo ->
-                { onNavigateToSecurity(repo.owner.login, repo.name) }
-            },
+            onOpenIssues =
+                state.repository?.let { repo ->
+                    {
+                        if (onNavigateToIssuesWithHost != null) {
+                            onNavigateToIssuesWithHost(repo.owner.login, repo.name, repo.sourceHost)
+                        } else if (repo.sourceHost == null) {
+                            onNavigateToIssues(repo.owner.login, repo.name)
+                        }
+                    }
+                },
+            onOpenSecurity =
+                state.repository?.let { repo ->
+                    {
+                        if (onNavigateToSecurityWithHost != null) {
+                            onNavigateToSecurityWithHost(repo.owner.login, repo.name, repo.sourceHost)
+                        } else if (repo.sourceHost == null) {
+                            onNavigateToSecurity(repo.owner.login, repo.name)
+                        }
+                    }
+                },
+            codeTabContent = codeTabContent,
+            issuesAndPullsTabContent = issuesAndPullsTabContent,
             onOpenReviews = state.repository?.let { repo ->
                 { composerRating ->
                     onNavigateToReviews(
@@ -563,10 +606,40 @@ fun DetailsRoot(
                 onDismiss = { viewModel.onAction(DetailsAction.OnDismissApkInspect) },
             )
         }
+
+        if (state.isPolicySheetVisible) {
+            state.installedApp?.let { app ->
+                UpdatePolicyOverlay(
+                    policy =
+                        UpdatePolicyState(
+                            appName = app.appName,
+                            packageName = app.packageName,
+                            updateCheckEnabled = app.updateCheckEnabled,
+                            includePreReleases = app.includePreReleases,
+                            detectAssetRebuilds = app.detectAssetRebuildsInRelease,
+                            preferredVariant = app.preferredAssetVariant,
+                            assetFilter = state.assetFilterDraft,
+                            assetFilterFallbackEnabled = state.assetFilterFallbackDraft,
+                        ),
+                    callbacks =
+                        UpdatePolicyCallbacks(
+                            onDismiss = { viewModel.onAction(DetailsAction.DismissPolicySheet) },
+                            onToggleUpdateCheck = { viewModel.onAction(DetailsAction.ToggleUpdateCheckEnabled(it)) },
+                            onTogglePreReleases = { viewModel.onAction(DetailsAction.ToggleIncludeBetas) },
+                            onToggleDetectRebuilds = { viewModel.onAction(DetailsAction.ToggleDetectAssetRebuilds(it)) },
+                            onResetVariant = { viewModel.onAction(DetailsAction.ResetPreferredVariant) },
+                            onAssetFilterChanged = { viewModel.onAction(DetailsAction.UpdateAssetFilterDraft(it)) },
+                            onToggleAssetFilterFallback = { viewModel.onAction(DetailsAction.ToggleAssetFilterFallback(it)) },
+                            onSaveAssetFilter = { viewModel.onAction(DetailsAction.SaveAssetFilter) },
+                            onClearAssetFilter = { viewModel.onAction(DetailsAction.ClearAssetFilter) },
+                        ),
+                )
+            }
+        }
     }
 }
 
-@Suppress("CyclomaticComplexMethod")
+@Suppress("CyclomaticComplexMethod", "LongMethod")
 @Composable
 fun DetailsScreen(
     state: DetailsState,
@@ -579,20 +652,64 @@ fun DetailsScreen(
     onOpenReviews: ((composerRating: Int?) -> Unit)? = null,
     onNavigateToAuthentication: (() -> Unit)? = null,
     onOpenRoutingSettings: (() -> Unit)? = null,
+    codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
+    issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
 ) {
+    var isWideDetailChrome by remember { mutableStateOf(false) }
+    val activeReadme =
+        if (state.aboutTranslation.isShowingTranslation && !state.aboutTranslation.translatedText.isNullOrBlank()) {
+            state.aboutTranslation.translatedText
+        } else {
+            state.readmeMarkdown
+        }
+    val activeRelease =
+        state.selectedRelease?.let { release ->
+            if (state.whatsNewTranslation.isShowingTranslation && !state.whatsNewTranslation.translatedText.isNullOrBlank()) {
+                release.copy(description = state.whatsNewTranslation.translatedText)
+            } else {
+                release
+            }
+        }
+    val displayState =
+        if (state.isPageTranslated && !state.translatedDescription.isNullOrBlank() && state.repository != null) {
+            state.copy(repository = state.repository.copy(description = state.translatedDescription))
+        } else {
+            state
+        }
+
     KomiScaffold(
         topBar = {
-            KomiTopBar(
-                title = "",
-                onBack = { onAction(DetailsAction.OnNavigateBackClick) },
-                actions = if (state.repository != null) {
-                    { DetailsActions(state = state, onAction = onAction) }
-                } else {
-                    null
-                },
-            )
+            KomiStageRail(maxWidth = 960.dp) {
+                KomiTopBar(
+                    title = "",
+                    onBack = { onAction(DetailsAction.OnNavigateBackClick) },
+                    leading =
+                        if (isWideDetailChrome && state.isMasterRailCollapsed && state.repository != null) {
+                            {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    DetailsCollapsedLeadingPill(
+                                        appName = state.installedApp?.appName ?: state.repository.name,
+                                        packageName = state.installedApp?.packageName,
+                                        onExpand = { onAction(DetailsAction.ToggleMasterRail) },
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    actions =
+                        if (state.repository != null) {
+                            { DetailsTopBarActions(state = state, onAction = onAction) }
+                        } else {
+                            null
+                        },
+                )
+            }
         },
-        toastState = toastState
+        toastState = toastState,
     ) { innerPadding ->
         if (state.repository == null && state.accessNotice != null) {
             Box(
@@ -607,13 +724,11 @@ fun DetailsScreen(
                     modifier = Modifier.widthIn(max = 480.dp),
                 )
             }
-
             return@KomiScaffold
         }
 
         if (state.errorMessage != null) {
             ErrorState(state.errorMessage, onAction)
-
             return@KomiScaffold
         }
 
@@ -621,15 +736,16 @@ fun DetailsScreen(
         var containerHeightDp by remember { mutableStateOf(0.dp) }
         val collapsedSectionHeight = containerHeightDp * 0.4f
         val listState = rememberLazyListState()
+        val leftListState = rememberLazyListState()
         val isScrollbarEnabled = LocalScrollbarEnabled.current
-        val contentWidthDp = contentWidthCap()
+        val readingWidthDp = contentWidthCap()
         val pullEnabled = remember { isPullToRefreshSupported() }
         val isDark = isSystemInDarkTheme()
-        var readmeBlocks by remember(state.readmeMarkdown, isDark) {
+        var readmeBlocks by remember(activeReadme, isDark) {
             mutableStateOf<ImmutableList<MarkdownRenderBlock>?>(null)
         }
-        LaunchedEffect(state.readmeMarkdown, isDark) {
-            val raw = state.readmeMarkdown
+        LaunchedEffect(activeReadme, isDark) {
+            val raw = activeReadme
             readmeBlocks =
                 if (raw.isNullOrBlank()) {
                     null
@@ -640,142 +756,273 @@ fun DetailsScreen(
                     }
                 }
         }
+        // Keep the first visible Markdown block anchored across rail collapse toggles (VG-06).
+        LaunchedEffect(state.isMasterRailCollapsed) {
+            val anchorIdx = listState.firstVisibleItemIndex
+            val anchorOffset = listState.firstVisibleItemScrollOffset
+            if (anchorIdx > 0 || anchorOffset > 0) {
+                listState.scrollToItem(anchorIdx, anchorOffset)
+            }
+        }
 
-        val isDesktop = remember { isDesktop() }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .scrollable(
-                    state = listState,
-                    orientation = Orientation.Vertical,
-
-                    reverseDirection = true,
-                    enabled = isDesktop,
-                )
-                .onSizeChanged { size ->
-
-                    val newHeight = with(density) { size.height.toDp() }
-                    if (newHeight != containerHeightDp) containerHeightDp = newHeight
-                },
-            contentAlignment = Alignment.Center,
+        BoxWithConstraints(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .onSizeChanged { size ->
+                        val newHeight = with(density) { size.height.toDp() }
+                        if (newHeight != containerHeightDp) containerHeightDp = newHeight
+                    },
         ) {
-            ScrollbarContainer(
-                listState = listState,
-                enabled = isScrollbarEnabled,
-                modifier =
-                    Modifier
-                        .fillMaxHeight()
-                        .widthIn(max = contentWidthDp)
-                        .fillMaxWidth(),
-            ) {
-                val listModifier =
-                    Modifier
-                        .fillMaxHeight()
-                        .widthIn(max = contentWidthDp)
-                        .fillMaxWidth()
-                        .arrowKeyScroll(listState, autoFocus = true)
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                (event.isMetaPressed || event.isCtrlPressed) &&
-                                event.key == Key.R
-                            ) {
-                                onAction(DetailsAction.Refresh)
-                                true
-                            } else {
-                                false
-                            }
-                        }.padding(innerPadding)
+            val canvasWidth = maxWidth
+            val isWideDetail = canvasWidth >= ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH
+            LaunchedEffect(isWideDetail) {
+                isWideDetailChrome = isWideDetail
+            }
+            val isTightTwoPane = canvasWidth in ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH..691.dp
+            val rightHPad = if (isTightTwoPane) 12.dp else 16.dp
+            val compactStats = containerHeightDp < 750.dp || detailsMasterColumnWidth(canvasWidth) < 268.dp
 
-                PullToRefreshHost(
-                    enabled = pullEnabled,
-                    isRefreshing = state.isRefreshing,
-                    onRefresh = { onAction(DetailsAction.Refresh) },
-                ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = listModifier,
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(24.dp),
+            val rightBody: @Composable () -> Unit = {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (!isWideDetail && state.selectedTab != DetailsTab.OVERVIEW && state.repository != null) {
+                        StickyMiniAppBar(
+                            appName = state.installedApp?.appName ?: state.repository.name,
+                            versionLabel = state.selectedRelease?.tagName,
+                            onBackToOverview = { onAction(DetailsAction.SelectDetailsTab(DetailsTab.OVERVIEW)) },
+                        )
+                    }
+                    DetailsTabBar(
+                        selectedTab = state.selectedTab,
+                        onSelectTab = { onAction(DetailsAction.SelectDetailsTab(it)) },
+                    )
+                    val isDesktopPlatform = remember { isDesktop() }
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .scrollable(
+                                    state = listState,
+                                    orientation = Orientation.Vertical,
+                                    reverseDirection = true,
+                                    enabled = isDesktopPlatform,
+                                ),
                     ) {
-                        if (state.repository == null) {
-                            detailsSkeleton()
-                        } else {
-                            state.accessNotice?.let { notice ->
-                                item(key = "gateway_access_notice") {
-                                    GatewayAccessNoticeBanner(
-                                        notice = notice.toUi(),
-                                        onSignInClick = onNavigateToAuthentication,
-                                        onRetryClick = { onAction(DetailsAction.Refresh) },
-                                        onOpenRoutingSettingsClick = onOpenRoutingSettings,
-                                    )
+                        ScrollbarContainer(
+                            listState = listState,
+                            enabled = isScrollbarEnabled,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            PullToRefreshHost(
+                                enabled = pullEnabled,
+                                isRefreshing = state.isRefreshing,
+                                onRefresh = { onAction(DetailsAction.Refresh) },
+                            ) {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxSize()
+                                            .arrowKeyScroll(listState, autoFocus = true)
+                                            .onPreviewKeyEvent { event ->
+                                                if (event.type == KeyEventType.KeyDown &&
+                                                    (event.isMetaPressed || event.isCtrlPressed) &&
+                                                    event.key == Key.R
+                                                ) {
+                                                    onAction(DetailsAction.Refresh)
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                            },
+                                    contentPadding = PaddingValues(horizontal = rightHPad, vertical = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                                ) {
+                                    if (state.repository == null) {
+                                        detailsSkeleton()
+                                    } else {
+                                        if (!isWideDetail && state.selectedTab == DetailsTab.OVERVIEW) {
+                                            header(state = displayState, onAction = onAction)
+                                            if (state.sectionsLoad.showsCard) {
+                                                deferredSections(
+                                                    load = state.sectionsLoad,
+                                                    onLoad = { onAction(DetailsAction.LoadDeferredSections) },
+                                                )
+                                            }
+                                            state.stats?.let { stats ->
+                                                stats(
+                                                    repoStats = stats,
+                                                    onOpenIssues = onOpenIssues,
+                                                    onOpenSecurity = onOpenSecurity,
+                                                )
+                                            }
+                                        }
+
+                                        when (state.selectedTab) {
+                                            DetailsTab.OVERVIEW -> {
+                                                item(key = "overview_axis_start") {
+                                                    KomiStageRail(maxWidth = 960.dp) {
+                                                        state.accessNotice?.let { notice ->
+                                                            GatewayAccessNoticeBanner(
+                                                                notice = notice.toUi(),
+                                                                onSignInClick = onNavigateToAuthentication,
+                                                                onRetryClick = { onAction(DetailsAction.Refresh) },
+                                                                onOpenRoutingSettingsClick = onOpenRoutingSettings,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                activeRelease?.let { release ->
+                                                    whatsNew(
+                                                        release = release,
+                                                        isExpanded = state.isWhatsNewExpanded,
+                                                        onToggleExpanded = { onAction(DetailsAction.ToggleWhatsNewExpanded) },
+                                                        collapsedHeight = collapsedSectionHeight,
+                                                        measuredHeightPx = state.whatsNewMeasuredHeightPx,
+                                                        onMeasured = { onAction(DetailsAction.OnWhatsNewMeasured(it)) },
+                                                        onReadMore = onReadMoreWhatsNew,
+                                                    )
+                                                }
+                                                if (onOpenReviews != null) {
+                                                    state.reviewSummary?.let { summary ->
+                                                        reviews(
+                                                            summary = summary,
+                                                            topReviews = state.topReviews,
+                                                            canWrite = !state.isCurrentUserOwner,
+                                                            onRate = { rating -> onOpenReviews(rating) },
+                                                            onSeeAll = { onOpenReviews(null) },
+                                                        )
+                                                    }
+                                                }
+                                                activeReadme?.let { rawReadme ->
+                                                    about(
+                                                        readmeBlocks = readmeBlocks,
+                                                        readmeLanguage = state.readmeLanguage,
+                                                        readmeKey = rawReadme,
+                                                        onTranslateLanguage = onTranslateLanguage,
+                                                    )
+                                                }
+                                                if (state.installLogs.isNotEmpty()) {
+                                                    logs(state)
+                                                }
+                                            }
+
+                                            DetailsTab.WHATS_NEW -> {
+                                                activeRelease?.let { release ->
+                                                    whatsNew(
+                                                        release = release,
+                                                        isExpanded = true,
+                                                        onToggleExpanded = { onAction(DetailsAction.ToggleWhatsNewExpanded) },
+                                                        collapsedHeight = collapsedSectionHeight,
+                                                        measuredHeightPx = state.whatsNewMeasuredHeightPx,
+                                                        onMeasured = { onAction(DetailsAction.OnWhatsNewMeasured(it)) },
+                                                        onReadMore = onReadMoreWhatsNew,
+                                                    )
+                                                }
+                                            }
+
+                                            DetailsTab.ISSUES -> {
+                                                item(key = "issues_slot") {
+                                                    val repo = state.repository
+                                                    if (issuesAndPullsTabContent != null) {
+                                                        issuesAndPullsTabContent(repo.owner.login, repo.name, repo.sourceHost)
+                                                    } else {
+                                                        KomiStageRail(maxWidth = readingWidthDp) {
+                                                            KomiButton(
+                                                                onClick = { onOpenIssues?.invoke() },
+                                                                label = "查看议题与 Pull Requests",
+                                                                variant = KomiButtonVariant.Tonal,
+                                                                enabled = onOpenIssues != null,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            DetailsTab.CODE -> {
+                                                item(key = "code_slot") {
+                                                    val repo = state.repository
+                                                    if (codeTabContent != null) {
+                                                        codeTabContent(
+                                                            DetailsCodeTabArgs(
+                                                                owner = repo.owner.login,
+                                                                repo = repo.name,
+                                                                sourceHost = repo.sourceHost,
+                                                                defaultBranch = repo.defaultBranch.ifBlank { "main" },
+                                                                installedVersionTag =
+                                                                    state.installedApp
+                                                                        ?.takeIf { it.isReallyInstalled() }
+                                                                        ?.installedVersion,
+                                                                compareBaseTag = state.compareBaseTag,
+                                                                compareHeadTag = state.compareHeadTag,
+                                                            ),
+                                                        )
+                                                    } else {
+                                                        KomiStageRail(maxWidth = readingWidthDp) {
+                                                            KomiButton(
+                                                                onClick = { onAction(DetailsAction.OpenRepoInBrowser) },
+                                                                label = "在浏览器浏览仓库源码",
+                                                                variant = KomiButtonVariant.Outline,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
-                            }
-
-                            header(
-                                state = state,
-                                onAction = onAction,
-                            )
-
-                            if (state.sectionsLoad.showsCard) {
-                                deferredSections(
-                                    load = state.sectionsLoad,
-                                    onLoad = { onAction(DetailsAction.LoadDeferredSections) },
-                                )
-                            }
-
-                            state.stats?.let { stats ->
-                                stats(
-                                    repoStats = stats,
-                                    onOpenIssues = onOpenIssues,
-                                    onOpenSecurity = onOpenSecurity,
-                                )
-                            }
-
-                            releaseChannel(
-                                state = state,
-                                onAction = onAction,
-                            )
-
-                            state.selectedRelease?.let { release ->
-                                whatsNew(
-                                    release = release,
-                                    isExpanded = state.isWhatsNewExpanded,
-                                    onToggleExpanded = { onAction(DetailsAction.ToggleWhatsNewExpanded) },
-                                    collapsedHeight = collapsedSectionHeight,
-                                    measuredHeightPx = state.whatsNewMeasuredHeightPx,
-                                    onMeasured = { onAction(DetailsAction.OnWhatsNewMeasured(it)) },
-                                    onReadMore = onReadMoreWhatsNew,
-                                )
-                            }
-
-                            if (onOpenReviews != null) {
-                                state.reviewSummary?.let { summary ->
-                                    reviews(
-                                        summary = summary,
-                                        topReviews = state.topReviews,
-                                        canWrite = !state.isCurrentUserOwner,
-                                        onRate = { rating -> onOpenReviews(rating) },
-                                        onSeeAll = { onOpenReviews(null) },
-                                    )
-                                }
-                            }
-
-                            state.readmeMarkdown?.let { rawReadme ->
-                                about(
-                                    readmeBlocks = readmeBlocks,
-                                    readmeLanguage = state.readmeLanguage,
-                                    readmeKey = rawReadme,
-                                    onTranslateLanguage = onTranslateLanguage,
-                                )
-                            }
-
-                            if (state.installLogs.isNotEmpty()) {
-                                logs(state)
                             }
                         }
                     }
                 }
             }
+
+            val currentRightBody by rememberUpdatedState(rightBody)
+            val movableRightBody = remember { movableContentOf { currentRightBody() } }
+
+            // KomiMasterDetailLayout handles the 612dp single/two-pane switch directly;
+            // activeDetailKey = Unit keeps detailPane visible in compact mode without duplicating slots.
+            KomiMasterDetailLayout(
+                activeDetailKey = Unit,
+                onBackFromDetail = { onAction(DetailsAction.OnNavigateBackClick) },
+                minCanvasWidth = ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH,
+                masterWidthFor = ::detailsMasterColumnWidth,
+                masterCollapsed = state.isMasterRailCollapsed,
+                masterPane = {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        DetailsRailHeader(onCollapse = { onAction(DetailsAction.ToggleMasterRail) })
+                        LazyColumn(
+                            state = leftListState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            if (state.repository != null) {
+                                header(state = displayState, onAction = onAction)
+                                if (state.sectionsLoad.showsCard) {
+                                    deferredSections(
+                                        load = state.sectionsLoad,
+                                        onLoad = { onAction(DetailsAction.LoadDeferredSections) },
+                                    )
+                                }
+                                state.stats?.let { stats ->
+                                    if (compactStats) {
+                                        item(key = "compact_stats") { CompactStatsStrip(stats = stats) }
+                                    } else {
+                                        stats(
+                                            repoStats = stats,
+                                            onOpenIssues = onOpenIssues,
+                                            onOpenSecurity = onOpenSecurity,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                detailPane = { movableRightBody() },
+            )
         }
     }
 }
@@ -787,120 +1034,19 @@ private fun PullToRefreshHost(
     onRefresh: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val currentContent by rememberUpdatedState(content)
+    val movableBody = remember { movableContentOf { currentContent() } }
     if (enabled) {
         KomiPullToRefresh(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),
         ) {
-            content()
+            movableBody()
         }
     } else {
-        content()
+        movableBody()
     }
-}
-
-@OptIn(ExperimentalTime::class)
-@Composable
-private fun DetailsActions(
-    state: DetailsState,
-    onAction: (DetailsAction) -> Unit,
-) {
-    val cooldownUntilMs = state.refreshCooldownUntilEpochMs
-    var nowMs by remember { mutableLongStateOf(Clock.System.now().toEpochMilliseconds()) }
-
-    LaunchedEffect(cooldownUntilMs) {
-        if (cooldownUntilMs == null) return@LaunchedEffect
-        while (Clock.System.now().toEpochMilliseconds() < cooldownUntilMs) {
-            nowMs = Clock.System.now().toEpochMilliseconds()
-            delay(500L.milliseconds)
-        }
-        nowMs = Clock.System.now().toEpochMilliseconds()
-    }
-
-    val cooldownSeconds = cooldownUntilMs?.let { until ->
-        ((until - nowMs + 999) / 1000).coerceAtLeast(0L).toInt()
-    } ?: 0
-    val cooldownActive = cooldownSeconds > 0
-    val refreshDisabled = cooldownActive || state.isRefreshing
-
-    val openLabel = stringResource(Res.string.open_repository)
-    val starLabel = stringResource(
-        if (state.isStarred) Res.string.repository_starred else Res.string.repository_not_starred,
-    )
-    val favouriteLabel = stringResource(
-        if (state.isFavourite) Res.string.remove_from_favourites else Res.string.add_to_favourites,
-    )
-    val shareLabel = stringResource(Res.string.share_repository)
-    val refreshLabel = if (cooldownActive) {
-        stringResource(Res.string.details_refresh_cooldown, cooldownSeconds)
-    } else {
-        stringResource(Res.string.details_refresh)
-    }
-
-    val items = buildList {
-        add(
-            KomiActionRowItem(
-                icon = Icons.Rounded.OpenInBrowser,
-                title = openLabel,
-                onClick = {
-                    onAction(DetailsAction.OpenRepoInBrowser)
-                },
-            ),
-        )
-        add(
-            KomiActionRowItem(
-                icon = if (state.isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                title = starLabel,
-                onClick = {
-                    onAction(DetailsAction.OnToggleStar)
-                },
-            ),
-        )
-        add(
-            KomiActionRowItem(
-                icon = if (state.isFavourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                title = favouriteLabel,
-                onClick = {
-                    onAction(DetailsAction.OnToggleFavorite)
-                },
-            ),
-        )
-        if (state.repository?.htmlUrl != null) {
-            add(
-                KomiActionRowItem(
-                    icon = Icons.Rounded.Share,
-                    title = shareLabel,
-                    onClick = {
-                        onAction(DetailsAction.OnShareClick)
-                    },
-                ),
-            )
-        }
-        add(
-            KomiActionRowItem(
-                icon = Icons.Rounded.Refresh,
-                title = refreshLabel,
-                onClick = {
-                    onAction(DetailsAction.Refresh)
-                },
-                enabled = !refreshDisabled,
-            ),
-        )
-        if (state.installedApp?.isReallyInstalled() == true) {
-            add(
-                KomiActionRowItem(
-                    icon = Icons.Rounded.LinkOff,
-                title = stringResource(DetailsRes.string.details_remove_from_library_menu),
-                    onClick = {
-                        onAction(DetailsAction.OnUnlinkExternalApp)
-                    },
-                ),
-            )
-        }
-    }.toImmutableList()
-
-    KomiActionRow(items = items, maxVisible = 1)
 }
 
 @Preview

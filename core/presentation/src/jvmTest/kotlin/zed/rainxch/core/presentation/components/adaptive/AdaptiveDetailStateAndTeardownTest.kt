@@ -1,56 +1,134 @@
 package zed.rainxch.core.presentation.components.adaptive
 
-import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.dp
+import zed.rainxch.core.presentation.components.bars.KomiTabCardState
+import zed.rainxch.core.presentation.components.layout.stageRailContentWidth
+import zed.rainxch.core.presentation.components.layout.stageRailSideInset
+import zed.rainxch.core.presentation.layout.EXPLORE_GRID_GAP
+import zed.rainxch.core.presentation.layout.EXPLORE_GRID_HORIZONTAL_PAD
+import zed.rainxch.core.presentation.layout.EXPLORE_STAGE_MAX_WIDTH
+import zed.rainxch.core.presentation.layout.exploreColumnCount
+import zed.rainxch.core.presentation.personality.classic.classicMotion
+import zed.rainxch.core.presentation.personality.manga.mangaMotion
+import zed.rainxch.core.presentation.personality.model.MotionLevel
+import zed.rainxch.core.presentation.personality.model.layoutSpatial
+import zed.rainxch.core.presentation.personality.utils.toMaterialMotionScheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AdaptiveDetailStateAndTeardownTest {
-    private val saverScope = SaverScope { true }
-
     @Test
-    fun saverRoundTripsAllFieldsIncludingPackageName() {
-        val originalArgs =
-            AdaptiveDetailArgs(
-                repositoryId = 42L,
-                owner = "komi-store",
-                repo = "komi-store",
-                isComingFromUpdate = true,
-                sourceHost = "codeberg.org",
-                packageName = "zed.rainxch.githubstore.debug",
-            )
-        val saved = with(AdaptiveListDetailStateSaver) { saverScope.save(AdaptiveListDetailState(originalArgs)) }
-        assertNotNull(saved)
-        val restored = AdaptiveListDetailStateSaver.restore(saved)
-        assertNotNull(restored)
-        assertEquals(originalArgs, restored.currentArgs)
-
-        val emptySaved = with(AdaptiveListDetailStateSaver) { saverScope.save(AdaptiveListDetailState(null)) }
-        assertNotNull(emptySaved)
-        val emptyRestored = AdaptiveListDetailStateSaver.restore(emptySaved)
-        assertNotNull(emptyRestored)
-        assertNull(emptyRestored.currentArgs)
+    fun wideShellAndMasterDetailBreakpointsAvoidWidthInversion() {
+        assertFalse(isWideShellWidth(599.dp))
+        assertTrue(isWideShellWidth(600.dp))
+        assertEquals(390.dp, workspaceCanvasWidthFor(390.dp))
+        assertEquals(532.dp, workspaceCanvasWidthFor(600.dp))
+        assertEquals(612.dp, workspaceCanvasWidthFor(680.dp))
+        assertEquals(1252.dp, workspaceCanvasWidthFor(1320.dp))
+        assertTrue(workspaceCanvasWidthFor(679.dp) < ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH)
+        assertTrue(workspaceCanvasWidthFor(680.dp) >= ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH)
     }
 
     @Test
-    fun adaptiveDetailArgsMatchesComparesPackageName() {
-        val base =
-            AdaptiveDetailArgs(
-                repositoryId = 42L,
-                owner = "acme",
-                repo = "app",
-                sourceHost = null,
-                packageName = "com.acme.app.free",
-            )
-        val samePackage = base.copy(isComingFromUpdate = true)
-        val differentPackage = base.copy(packageName = "com.acme.app.pro")
-        val nullPackage = base.copy(packageName = null)
+    fun stageRailCentersContentWithSymmetricInsets() {
+        assertEquals(1120.dp, stageRailContentWidth(canvasWidth = 1252.dp, maxWidth = 1120.dp))
+        assertEquals(66.dp, stageRailSideInset(canvasWidth = 1252.dp, maxWidth = 1120.dp))
+    }
 
-        assertTrue(base.matches(samePackage))
-        assertFalse(base.matches(differentPackage))
-        assertFalse(base.matches(nullPackage))
+    @Test
+    fun exploreGridKeepsMinimumCardWidthAcrossAllBreakpoints() {
+        val windows = listOf(360f, 600f, 680f, 720f, 800f, 980f, 1320f)
+        windows.forEach { windowW ->
+            val canvasW = workspaceCanvasWidthFor(windowW.dp).value
+            val cols = exploreColumnCount(canvasW, EXPLORE_GRID_HORIZONTAL_PAD.value)
+            val netW = minOf(canvasW, EXPLORE_STAGE_MAX_WIDTH.value) - 2f * EXPLORE_GRID_HORIZONTAL_PAD.value
+            val cardW = (netW - EXPLORE_GRID_GAP.value * (cols - 1)) / cols
+            assertTrue(cardW >= 274f, "card width $cardW < 274dp at window=$windowW canvas=$canvasW cols=$cols")
+        }
+    }
+
+    @Test
+    fun masterDetailRetainsContentUntilEmptyTransitionSettles() {
+        val exiting =
+            resolveRetainedDetailKey(
+                previousRetained = "details",
+                currentState = "details",
+                targetState = null,
+                isTransitionRunning = true,
+            )
+        assertEquals("details", exiting)
+
+        val stillRunningAtNull =
+            resolveRetainedDetailKey(
+                previousRetained = "details",
+                currentState = null,
+                targetState = null,
+                isTransitionRunning = true,
+            )
+        assertEquals("details", stillRunningAtNull)
+
+        val settled =
+            resolveRetainedDetailKey(
+                previousRetained = "details",
+                currentState = null,
+                targetState = null,
+                isTransitionRunning = false,
+            )
+        assertNull(settled)
+    }
+
+    @Test
+    fun tabCardOnlyFoldsOnUserInputAndUnfoldsImmediately() {
+        val state = KomiTabCardState()
+        state.foldConnection.onPostScroll(
+            consumed = Offset(0f, -40f),
+            available = Offset.Zero,
+            source = NestedScrollSource.SideEffect,
+        )
+        assertFalse(state.folded)
+
+        state.foldConnection.onPostScroll(
+            consumed = Offset(0f, -40f),
+            available = Offset.Zero,
+            source = NestedScrollSource.UserInput,
+        )
+        assertTrue(state.folded)
+
+        state.unfold()
+        assertFalse(state.folded)
+    }
+
+    @Test
+    fun motionTokensKeepCriticallyDampedLayoutAndNonZeroAmbientSpec() {
+        val motions =
+            listOf(
+                classicMotion(MotionLevel.FULL),
+                classicMotion(MotionLevel.SUBTLE),
+                classicMotion(MotionLevel.OFF),
+                mangaMotion(MotionLevel.FULL),
+                mangaMotion(MotionLevel.SUBTLE),
+                mangaMotion(MotionLevel.OFF),
+            )
+        motions.forEach { motion ->
+            assertEquals(1f, motion.layoutSpatialSpring.dampingRatio)
+            val ambient: TweenSpec<Float> = motion.ambient()
+            assertTrue(ambient.durationMillis >= 1, "ambient() must stay non-zero to avoid infiniteRepeatable / 0")
+            if (motion.level == MotionLevel.OFF) {
+                val scheme = motion.toMaterialMotionScheme()
+                assertFalse(scheme.defaultSpatialSpec<Float>() is SpringSpec<Float>)
+                assertFalse(scheme.fastSpatialSpec<Float>() is SpringSpec<Float>)
+                assertFalse(scheme.slowSpatialSpec<Float>() is SpringSpec<Float>)
+            } else {
+                val layoutSpec = motion.layoutSpatial<Float>(resizing = false) as SpringSpec<Float>
+                assertEquals(1f, layoutSpec.dampingRatio)
+            }
+        }
     }
 }

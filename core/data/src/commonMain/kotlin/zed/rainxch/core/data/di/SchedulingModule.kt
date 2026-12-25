@@ -131,6 +131,8 @@ private fun Module.registerSceneAndMediaPolicies() {
             proxyConfigFlow = ProxyManager.configFlow(ProxyScope.DISCOVERY),
             gateway = get(),
             appScope = get(),
+            tokenStore = get(),
+            hostTokenRepository = get(),
         )
     }
 
@@ -172,6 +174,7 @@ private fun Module.registerUpdatePorts() {
             gateway = get(),
             monotonicClock = get(),
             appScope = get(),
+            reporter = get(),
         )
     }
 
@@ -184,6 +187,7 @@ private fun Module.registerUpdatePorts() {
             packageMonitor = get(),
             digestVerifier = get(),
             logger = get<KomiStoreLogger>().withTag("LocalProbePort"),
+            reporter = get(),
         )
     }
 }
@@ -196,9 +200,6 @@ internal fun Module.registerScheduling() {
         InstalledAppsWindowCheckRunner(
             installedAppsDao = get(),
             installer = get(),
-            clientProvider = get(),
-            backendApiClient = get(),
-            forgejoClientRegistry = get(),
             packageMonitor = get(),
             digestVerifier = get(),
             logger = get(),
@@ -206,7 +207,6 @@ internal fun Module.registerScheduling() {
             updateStore = get(),
             diagnosticReporter = get(),
             gateway = get(),
-            tokenStore = get(),
             historyDao = get(),
             observationIngressOverride = get(),
             localProbePortOverride = get(),
@@ -241,7 +241,6 @@ internal fun Module.registerScheduling() {
             windowCheckRunner = get(),
             updateTasks = get(),
             logger = get(),
-            diagnosticReporter = get(),
             packageMonitor = get(),
         )
     }

@@ -5,15 +5,7 @@
 //   ./gradlew :presentation:stabilityDump
 
 @Composable
-private fun zed.rainxch.details.presentation.DetailsActions(state: zed.rainxch.details.presentation.DetailsState, onAction: kotlin.Function1<zed.rainxch.details.presentation.DetailsAction, kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - state: STABLE (marked @Stable or @Immutable)
-    - onAction: STABLE (function type)
-
-@Composable
-public fun zed.rainxch.details.presentation.DetailsRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDeveloperProfile: kotlin.Function1<@[ParameterName(name = \, onOpenRepositoryInApp: kotlin.Function1<@[ParameterName(name = \, onNavigateToAbout: kotlin.Function5<@[ParameterName(name = \, onNavigateToWhatsNew: kotlin.Function4<@[ParameterName(name = \, onNavigateToIssues: kotlin.Function2<@[ParameterName(name = \, onNavigateToSecurity: kotlin.Function2<@[ParameterName(name = \, onNavigateToMarkdownViewer: kotlin.Function1<@[ParameterName(name = \, onNavigateToReviews: kotlin.Function7<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, viewModel: zed.rainxch.details.presentation.DetailsViewModel): kotlin.Unit
+public fun zed.rainxch.details.presentation.DetailsRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDeveloperProfile: kotlin.Function1<@[ParameterName(name = \, onOpenRepositoryInApp: kotlin.Function1<@[ParameterName(name = \, onNavigateToAbout: kotlin.Function5<@[ParameterName(name = \, onNavigateToWhatsNew: kotlin.Function4<@[ParameterName(name = \, onNavigateToIssues: kotlin.Function2<@[ParameterName(name = \, onNavigateToSecurity: kotlin.Function2<@[ParameterName(name = \, onNavigateToMarkdownViewer: kotlin.Function1<@[ParameterName(name = \, onNavigateToReviews: kotlin.Function7<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, onNavigateToIssuesWithHost: kotlin.Function3<@[ParameterName(name = \, onNavigateToSecurityWithHost: kotlin.Function3<@[ParameterName(name = \, codeTabContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction1<zed.rainxch.details.presentation.DetailsCodeTabArgs, kotlin.Unit>?, issuesAndPullsTabContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction3<@[ParameterName(name = \, viewModel: zed.rainxch.details.presentation.DetailsViewModel): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -28,10 +20,14 @@ public fun zed.rainxch.details.presentation.DetailsRoot(onNavigateBack: kotlin.F
     - onNavigateToReviews: STABLE (function type)
     - onNavigateToAuthentication: STABLE (function type)
     - onOpenRoutingSettings: STABLE (function type)
+    - onNavigateToIssuesWithHost: STABLE (function type)
+    - onNavigateToSecurityWithHost: STABLE (function type)
+    - codeTabContent: STABLE (composable function type)
+    - issuesAndPullsTabContent: STABLE (composable function type)
     - viewModel: UNSTABLE (has mutable properties or unstable members)
 
 @Composable
-public fun zed.rainxch.details.presentation.DetailsScreen(state: zed.rainxch.details.presentation.DetailsState, onAction: kotlin.Function1<zed.rainxch.details.presentation.DetailsAction, kotlin.Unit>, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, onTranslateLanguage: kotlin.Function1<kotlin.String, kotlin.Unit>?, onReadMoreWhatsNew: kotlin.Function0<kotlin.Unit>?, onOpenIssues: kotlin.Function0<kotlin.Unit>?, onOpenSecurity: kotlin.Function0<kotlin.Unit>?, onOpenReviews: kotlin.Function1<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?): kotlin.Unit
+public fun zed.rainxch.details.presentation.DetailsScreen(state: zed.rainxch.details.presentation.DetailsState, onAction: kotlin.Function1<zed.rainxch.details.presentation.DetailsAction, kotlin.Unit>, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, onTranslateLanguage: kotlin.Function1<kotlin.String, kotlin.Unit>?, onReadMoreWhatsNew: kotlin.Function0<kotlin.Unit>?, onOpenIssues: kotlin.Function0<kotlin.Unit>?, onOpenSecurity: kotlin.Function0<kotlin.Unit>?, onOpenReviews: kotlin.Function1<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, codeTabContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction1<zed.rainxch.details.presentation.DetailsCodeTabArgs, kotlin.Unit>?, issuesAndPullsTabContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction3<@[ParameterName(name = \): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -45,6 +41,8 @@ public fun zed.rainxch.details.presentation.DetailsScreen(state: zed.rainxch.det
     - onOpenReviews: STABLE (function type)
     - onNavigateToAuthentication: STABLE (function type)
     - onOpenRoutingSettings: STABLE (function type)
+    - codeTabContent: STABLE (composable function type)
+    - issuesAndPullsTabContent: STABLE (composable function type)
 
 @Composable
 private fun zed.rainxch.details.presentation.PullToRefreshHost(enabled: kotlin.Boolean, isRefreshing: kotlin.Boolean, onRefresh: kotlin.Function0<kotlin.Unit>, content: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
@@ -342,7 +340,7 @@ private fun zed.rainxch.details.presentation.components.InstalledSplitRow(onUnin
     - onOpenApp: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.details.presentation.components.LanguageListItem(language: zed.rainxch.details.domain.model.SupportedLanguage, isSelected: kotlin.Boolean, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.details.presentation.components.LanguageListItem(language: zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage, isSelected: kotlin.Boolean, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -351,7 +349,7 @@ private fun zed.rainxch.details.presentation.components.LanguageListItem(languag
     - onClick: STABLE (function type)
 
 @Composable
-public fun zed.rainxch.details.presentation.components.LanguagePicker(isVisible: kotlin.Boolean, query: kotlin.String, languages: kotlinx.collections.immutable.ImmutableList<zed.rainxch.details.domain.model.SupportedLanguage>, selectedLanguageCode: kotlin.String?, deviceLanguageCode: kotlin.String, onQueryChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onLanguageSelected: kotlin.Function1<zed.rainxch.details.domain.model.SupportedLanguage, kotlin.Unit>, onDismiss: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.details.presentation.components.LanguagePicker(isVisible: kotlin.Boolean, query: kotlin.String, languages: kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage>, selectedLanguageCode: kotlin.String?, deviceLanguageCode: kotlin.String, onQueryChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onLanguageSelected: kotlin.Function1<zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage, kotlin.Unit>, onDismiss: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -824,6 +822,14 @@ private fun zed.rainxch.details.presentation.components.sections.CollapsibleRele
     - rawKey: STABLE (String is immutable)
 
 @Composable
+internal fun zed.rainxch.details.presentation.components.sections.CompactStatsStrip(stats: zed.rainxch.details.domain.model.RepoStats, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - stats: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
 private fun zed.rainxch.details.presentation.components.sections.DeferredSectionsCard(load: zed.rainxch.details.presentation.SectionsLoad, onLoad: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
   skippable: true
   restartable: true
@@ -831,6 +837,40 @@ private fun zed.rainxch.details.presentation.components.sections.DeferredSection
     - load: STABLE (marked @Stable or @Immutable)
     - onLoad: STABLE (function type)
     - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.DetailsCollapsedLeadingPill(appName: kotlin.String, packageName: kotlin.String?, onExpand: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - appName: STABLE (String is immutable)
+    - packageName: STABLE (class with no mutable properties)
+    - onExpand: STABLE (function type)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.DetailsRailHeader(onCollapse: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onCollapse: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.DetailsTabBar(selectedTab: zed.rainxch.details.presentation.DetailsTab, onSelectTab: kotlin.Function1<zed.rainxch.details.presentation.DetailsTab, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - selectedTab: STABLE (class with no mutable properties)
+    - onSelectTab: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.DetailsTopBarActions(state: zed.rainxch.details.presentation.DetailsState, onAction: kotlin.Function1<zed.rainxch.details.presentation.DetailsAction, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: STABLE (marked @Stable or @Immutable)
+    - onAction: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.details.presentation.components.sections.ExpandableMarkdownContent(release: zed.rainxch.core.domain.model.account.github.GithubRelease, collapsedHeight: androidx.compose.ui.unit.Dp, isExpanded: kotlin.Boolean, onToggleExpanded: kotlin.Function0<kotlin.Unit>, measuredHeightPx: kotlin.Float?, onMeasured: kotlin.Function1<kotlin.Float, kotlin.Unit>): kotlin.Unit
@@ -890,6 +930,25 @@ private fun zed.rainxch.details.presentation.components.sections.StatsGrid(repoS
     - repoStats: UNSTABLE (cross-module type without @Stable/@Immutable)
     - onOpenIssues: STABLE (function type)
     - onOpenSecurity: STABLE (function type)
+
+@Composable
+internal fun zed.rainxch.details.presentation.components.sections.StickyMiniAppBar(appName: kotlin.String, versionLabel: kotlin.String?, onBackToOverview: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - appName: STABLE (String is immutable)
+    - versionLabel: STABLE (class with no mutable properties)
+    - onBackToOverview: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+private fun zed.rainxch.details.presentation.components.sections.buildDetailsMenuEntries(state: zed.rainxch.details.presentation.DetailsState, refreshLabel: kotlin.String, refreshDisabled: kotlin.Boolean): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.overlays.KomiMenuEntry>
+  skippable: false
+  restartable: false
+  params:
+    - state: STABLE (marked @Stable or @Immutable)
+    - refreshLabel: STABLE (String is immutable)
+    - refreshDisabled: STABLE (primitive type)
 
 @Composable
 private fun zed.rainxch.details.presentation.components.sections.rememberChipPulse(active: kotlin.Boolean): androidx.compose.runtime.State<kotlin.Float>

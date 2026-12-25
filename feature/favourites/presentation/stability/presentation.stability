@@ -5,7 +5,7 @@
 //   ./gradlew :presentation:stabilityDump
 
 @Composable
-public fun zed.rainxch.favourites.presentation.FavouritesRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDetails: kotlin.Function4<@[ParameterName(name = \, onNavigateToDeveloperProfile: kotlin.Function1<@[ParameterName(name = \, onNavigateToImportStars: kotlin.Function0<kotlin.Unit>, viewModel: zed.rainxch.favourites.presentation.FavouritesViewModel): kotlin.Unit
+public fun zed.rainxch.favourites.presentation.FavouritesRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onNavigateToDetails: kotlin.Function4<@[ParameterName(name = \, onNavigateToDeveloperProfile: kotlin.Function1<@[ParameterName(name = \, onNavigateToImportStars: kotlin.Function0<kotlin.Unit>, showBackButton: kotlin.Boolean, viewModel: zed.rainxch.favourites.presentation.FavouritesViewModel): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -13,15 +13,17 @@ public fun zed.rainxch.favourites.presentation.FavouritesRoot(onNavigateBack: ko
     - onNavigateToDetails: STABLE (function type)
     - onNavigateToDeveloperProfile: STABLE (function type)
     - onNavigateToImportStars: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
     - viewModel: UNSTABLE (has mutable properties or unstable members)
 
 @Composable
-public fun zed.rainxch.favourites.presentation.FavouritesScreen(state: zed.rainxch.favourites.presentation.FavouritesState, onAction: kotlin.Function1<zed.rainxch.favourites.presentation.FavouritesAction, kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.favourites.presentation.FavouritesScreen(state: zed.rainxch.favourites.presentation.FavouritesState, onAction: kotlin.Function1<zed.rainxch.favourites.presentation.FavouritesAction, kotlin.Unit>, showBackButton: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: STABLE (class with no mutable properties)
     - onAction: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
 
 @Composable
 private fun zed.rainxch.favourites.presentation.FavouritesSearchBar(query: kotlin.String, onQueryChange: kotlin.Function1<kotlin.String, kotlin.Unit>): kotlin.Unit
@@ -32,12 +34,13 @@ private fun zed.rainxch.favourites.presentation.FavouritesSearchBar(query: kotli
     - onQueryChange: STABLE (function type)
 
 @Composable
-private fun zed.rainxch.favourites.presentation.FavouritesTopbar(sortRule: zed.rainxch.favourites.presentation.model.FavouritesSortRule, hasRepos: kotlin.Boolean, onAction: kotlin.Function1<zed.rainxch.favourites.presentation.FavouritesAction, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.favourites.presentation.FavouritesTopbar(sortRule: zed.rainxch.favourites.presentation.model.FavouritesSortRule, hasRepos: kotlin.Boolean, showBackButton: kotlin.Boolean, onAction: kotlin.Function1<zed.rainxch.favourites.presentation.FavouritesAction, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - sortRule: STABLE (class with no mutable properties)
     - hasRepos: STABLE (primitive type)
+    - showBackButton: STABLE (primitive type)
     - onAction: STABLE (function type)
 
 @Composable

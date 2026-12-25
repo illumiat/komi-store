@@ -39,6 +39,7 @@ data class InstalledAppUi(
     val latestVersionCode: Long? = null,
     val latestReleasePublishedAt: String? = null,
     val includePreReleases: Boolean = false,
+    val detectAssetRebuildsInRelease: Boolean = true,
     val assetFilterRegex: String? = null,
     val fallbackToOlderReleases: Boolean = false,
     val preferredAssetVariant: String? = null,

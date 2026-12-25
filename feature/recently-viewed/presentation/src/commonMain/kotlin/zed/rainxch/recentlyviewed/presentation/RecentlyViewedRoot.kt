@@ -34,12 +34,14 @@ fun RecentlyViewedRoot(
     onNavigateBack: () -> Unit,
     onNavigateToDetails: (repoId: Long, owner: String, repo: String, sourceHost: String?) -> Unit,
     onNavigateToDeveloperProfile: (username: String) -> Unit,
+    showBackButton: Boolean = true,
     viewModel: RecentlyViewedViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     RecentlyViewedScreen(
         state = state,
+        showBackButton = showBackButton,
         onAction = { action ->
             when (action) {
                 RecentlyViewedAction.OnNavigateBackClick -> {
@@ -72,13 +74,14 @@ fun RecentlyViewedRoot(
 fun RecentlyViewedScreen(
     state: RecentlyViewedState,
     onAction: (RecentlyViewedAction) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     KomiScaffold(
         topBar = {
             KomiTopBar(
                 title = stringResource(Res.string.recently_viewed),
                 size = KomiTopBarSize.Compact,
-                onBack = { onAction(RecentlyViewedAction.OnNavigateBackClick) },
+                onBack = if (showBackButton) ({ onAction(RecentlyViewedAction.OnNavigateBackClick) }) else null,
             )
         },
     ) { innerPadding ->

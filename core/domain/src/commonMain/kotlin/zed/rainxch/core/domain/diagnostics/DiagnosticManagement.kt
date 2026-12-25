@@ -18,6 +18,13 @@ data class DiagnosticRecord(
     val timestamp: String?,
     val eventName: String?,
     val operationId: String?,
+    val component: String? = null,
+    val outcome: String? = null,
+    val reasonCode: String? = null,
+    val stage: String? = null,
+    val attemptId: String? = null,
+    val parentOperationId: String? = null,
+    val data: Map<String, String> = emptyMap(),
 )
 
 data class DiagnosticPage(
@@ -36,6 +43,8 @@ data class DiagnosticStatus(
     val usedBytes: Long,
     val levels: Map<DiagnosticSeverity, DiagnosticLevelStatus>,
     val historyGeneration: Long,
+    val captureThreshold: DiagnosticSeverity = DiagnosticSeverity.WARN,
+    val verboseCaptureUntilEpochMs: Long? = null,
 )
 
 enum class DiagnosticExportScope {
@@ -48,6 +57,11 @@ data class DiagnosticExport(
     val scope: DiagnosticExportScope,
     val levelCounts: Map<DiagnosticSeverity, Int>,
     val capacity: DiagnosticCapacity,
+    val schemaVersion: Int = DiagnosticRecorder.SCHEMA_VERSION,
+    val captureThreshold: DiagnosticSeverity = DiagnosticSeverity.WARN,
+    val verboseCaptureUntilEpochMs: Long? = null,
+    val droppedEvents: Long = 0L,
+    val writeFailures: Long = 0L,
 )
 
 interface DiagnosticManagement {
@@ -60,6 +74,8 @@ interface DiagnosticManagement {
     ): DiagnosticPage
 
     suspend fun setRetentionCapacity(capacity: DiagnosticCapacity): Boolean
+
+    suspend fun setVerboseCaptureUntil(untilEpochMs: Long?): Boolean
 
     suspend fun clearHistory(): Boolean
 

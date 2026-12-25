@@ -16,6 +16,7 @@ import zed.rainxch.core.domain.diagnostics.DiagnosticPage
 import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.diagnostics.DiagnosticStatus
 import zed.rainxch.core.domain.helpers.ShareManager
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.repository.TweaksRepository
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
@@ -88,6 +89,35 @@ class DiagnosticsViewModelTest {
             assertEquals(emptyList(), viewModel.state.value.records)
         }
 
+    @Test
+    fun component_and_operation_id_filters_and_verbose_capture_window_work() =
+        runBlocking {
+            val management = FakeManagement()
+            val repo = FakeTweaksRepository(setOf(DiagnosticSeverity.WARN, DiagnosticSeverity.ERROR), 4L)
+            var now = 1_000_000L
+            val viewModel = DiagnosticsViewModel(management, NoopShareManager, repo.api, clockEpochMs = { now })
+            await { management.queries.get() > 0 }
+
+            viewModel.onSelectComponent("update")
+            await { management.lastQueryFilter?.component == "update" }
+            assertEquals("update", viewModel.state.value.selectedComponent)
+
+            viewModel.onOperationIdFilterChanged(" op-42 ")
+            await { management.lastQueryFilter?.operationId == "op-42" }
+            assertEquals("op-42", viewModel.state.value.operationIdFilter)
+
+            viewModel.onEnableVerboseCapture(15)
+            await { repo.savedVerboseUntil == 1_000_000L + 15L * 60_000L }
+            assertEquals(DiagnosticSeverity.DEBUG, management.status.value.captureThreshold)
+            assertEquals(1_000_000L + 15L * 60_000L, viewModel.state.value.verboseCaptureUntilEpochMs)
+
+            viewModel.onDisableVerboseCapture()
+            await {
+                viewModel.state.value.verboseCaptureUntilEpochMs == null &&
+                    management.status.value.captureThreshold == DiagnosticSeverity.WARN
+            }
+        }
+
     private suspend fun await(condition: () -> Boolean) {
         withTimeout(3_000) {
             while (!condition()) delay(5)
@@ -117,11 +147,14 @@ class DiagnosticsViewModelTest {
 
         @Volatile var lastExportFilter: DiagnosticFilter? = null
 
+        @Volatile var lastQueryFilter: DiagnosticFilter? = null
+
         override suspend fun query(
             filter: DiagnosticFilter,
             cursor: String?,
             limit: Int,
         ): DiagnosticPage {
+            lastQueryFilter = filter
             queries.incrementAndGet()
             return DiagnosticPage(emptyList(), nextCursor = null, hasMore = false)
         }
@@ -129,6 +162,15 @@ class DiagnosticsViewModelTest {
         override suspend fun setRetentionCapacity(capacity: DiagnosticCapacity): Boolean {
             this.capacity = capacity
             _status.value = _status.value.copy(capacity = capacity)
+            return true
+        }
+
+        override suspend fun setVerboseCaptureUntil(untilEpochMs: Long?): Boolean {
+            _status.value =
+                _status.value.copy(
+                    captureThreshold = if (untilEpochMs != null) DiagnosticSeverity.DEBUG else DiagnosticSeverity.WARN,
+                    verboseCaptureUntilEpochMs = untilEpochMs,
+                )
             return true
         }
 
@@ -158,10 +200,16 @@ class DiagnosticsViewModelTest {
     ) {
         private val visibleFlow = MutableStateFlow(visible)
         private val capacityFlow = MutableStateFlow(capacity)
+        private val verboseUntilFlow = MutableStateFlow<Long?>(null)
+        private val lastCrashFlow = MutableStateFlow<String?>(null)
+        private val motionFlow = MutableStateFlow(AppMotionPreference.SYSTEM)
+        private val autoTranslateCardsFlow = MutableStateFlow(false)
 
         @Volatile var savedVisible: Set<DiagnosticSeverity>? = null
 
         @Volatile var savedCapacity: Long? = null
+
+        @Volatile var savedVerboseUntil: Long? = null
 
         @Suppress("UNCHECKED_CAST")
         val api: TweaksRepository =
@@ -176,6 +224,43 @@ class DiagnosticsViewModelTest {
 
                     "getDiagnosticCapacityMiB" -> {
                         capacityFlow
+                    }
+
+                    "getDiagnosticVerboseUntilEpochMs" -> {
+                        verboseUntilFlow
+                    }
+
+                    "setDiagnosticVerboseUntilEpochMs" -> {
+                        savedVerboseUntil = args[0] as Long?
+                        verboseUntilFlow.value = args[0] as Long?
+                        Unit
+                    }
+
+                    "getLastReportedCrashFile" -> {
+                        lastCrashFlow
+                    }
+
+                    "setLastReportedCrashFile" -> {
+                        lastCrashFlow.value = args[0] as String
+                        Unit
+                    }
+
+                    "getMotionPreference" -> {
+                        motionFlow
+                    }
+
+                    "setMotionPreference" -> {
+                        motionFlow.value = args[0] as AppMotionPreference
+                        Unit
+                    }
+
+                    "getAutoTranslateRepoCards" -> {
+                        autoTranslateCardsFlow
+                    }
+
+                    "setAutoTranslateRepoCards" -> {
+                        autoTranslateCardsFlow.value = args[0] as Boolean
+                        Unit
                     }
 
                     "setDiagnosticVisibleLevels" -> {

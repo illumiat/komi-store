@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
 import zed.rainxch.apps.domain.repository.AppsRepository
 import zed.rainxch.apps.presentation.mappers.AppsListDeriver
@@ -102,6 +103,7 @@ import zed.rainxch.core.presentation.utils.formatFileSize
 import zed.rainxch.core.presentation.utils.toUserMessage
 import zed.rainxch.githubstore.core.presentation.res.*
 import java.io.File
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import zed.rainxch.apps.presentation.res.Res as AppsRes
 import zed.rainxch.core.domain.system.DownloadStage as OrchestratorStage
@@ -122,13 +124,59 @@ class AppsViewModel(
     private val systemInstallSerializer: SystemInstallSerializer,
     private val reviewsRepository: ReviewsRepository,
     private val appScope: CoroutineScope,
-    private val derivationDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val listDeriver: AppsListDeriver = AppsListDeriver(),
-    private val progressCoalesceWindowMs: Long = DEFAULT_PROGRESS_COALESCE_WINDOW_MS,
     private val autoUpdateCheckController: AppsAutoUpdateCheckController? = null,
     private val systemInstallReconciler: SystemInstallReconciler? = null,
     private val packageMonitor: PackageMonitor? = null,
 ) : ViewModel() {
+    internal constructor(
+        appsRepository: AppsRepository,
+        installer: Installer,
+        downloader: Downloader,
+        installedAppsRepository: InstalledAppsRepository,
+        updateTasks: UpdateTasks,
+        syncInstalledAppsUseCase: SyncInstalledAppsUseCase,
+        logger: KomiStoreLogger,
+        shareManager: ShareManager,
+        tweaksRepository: TweaksRepository,
+        downloadOrchestrator: DownloadOrchestrator,
+        externalImportRepository: ExternalImportRepository,
+        systemInstallSerializer: SystemInstallSerializer,
+        reviewsRepository: ReviewsRepository,
+        appScope: CoroutineScope,
+        derivationDispatcher: CoroutineDispatcher = Dispatchers.Default,
+        listDeriver: AppsListDeriver = AppsListDeriver(),
+        progressCoalesceWindowMs: Long = DEFAULT_PROGRESS_COALESCE_WINDOW_MS,
+        autoUpdateCheckController: AppsAutoUpdateCheckController? = null,
+        systemInstallReconciler: SystemInstallReconciler? = null,
+        packageMonitor: PackageMonitor? = null,
+    ) : this(
+        appsRepository = appsRepository,
+        installer = installer,
+        downloader = downloader,
+        installedAppsRepository = installedAppsRepository,
+        updateTasks = updateTasks,
+        syncInstalledAppsUseCase = syncInstalledAppsUseCase,
+        logger = logger,
+        shareManager = shareManager,
+        tweaksRepository = tweaksRepository,
+        downloadOrchestrator = downloadOrchestrator,
+        externalImportRepository = externalImportRepository,
+        systemInstallSerializer = systemInstallSerializer,
+        reviewsRepository = reviewsRepository,
+        appScope = appScope,
+        autoUpdateCheckController = autoUpdateCheckController,
+        systemInstallReconciler = systemInstallReconciler,
+        packageMonitor = packageMonitor,
+    ) {
+        this.derivationDispatcher = derivationDispatcher
+        this.listDeriver = listDeriver
+        this.progressCoalesceWindowMs = progressCoalesceWindowMs
+    }
+
+    private var derivationDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private var listDeriver: AppsListDeriver = AppsListDeriver()
+    private var progressCoalesceWindowMs: Long = DEFAULT_PROGRESS_COALESCE_WINDOW_MS
+
     companion object {
         private const val BANNER_THRESHOLD = 1
         private const val RATINGS_RETRY_MS = 5 * 60 * 1000L
@@ -153,13 +201,16 @@ class AppsViewModel(
 
     private var orchestratorSnapshot: Map<String, OrchestratedDownload> = emptyMap()
 
-    private val progressDispatcher =
+    private val progressDispatcher by lazy {
         CoalescedProgressDispatcher<String, Int>(
             scope = viewModelScope,
             windowMs = progressCoalesceWindowMs,
         )
+    }
 
-    private val _state = MutableStateFlow(AppsState())
+    private val initialSyncInFlight = MutableStateFlow(true)
+
+    private val _state = MutableStateFlow(AppsState(isLoading = true))
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val derivedStateFlow =
@@ -167,13 +218,15 @@ class AppsViewModel(
             .map { it.toDerivationInput() }
             .distinctUntilChanged()
             .mapLatest { input ->
-                VersionedAppsDerivedOutput(
-                    input = input,
-                    output = listDeriver.derive(input),
-                )
-            }.flowOn(derivationDispatcher)
+                withContext(derivationDispatcher) {
+                    VersionedAppsDerivedOutput(
+                        input = input,
+                        output = listDeriver.derive(input),
+                    )
+                }
+            }
 
-    val state =
+    val state by lazy {
         combine(_state, derivedStateFlow, progressDispatcher.values) { base, derived, progress ->
             listDeriver.reconcileAndApplyProgress(base, derived, progress)
         }.onStart {
@@ -185,8 +238,9 @@ class AppsViewModel(
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = AppsState(),
+            initialValue = AppsState(isLoading = true),
         )
+    }
 
     init {
         observeOrchestratorDownloads()
@@ -310,51 +364,57 @@ class AppsViewModel(
     private val _events = Channel<AppsEvent>(capacity = Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
-    private fun loadApps() {
-        autoUpdateCheckController?.onLibraryEntered()
+    private fun runInitialInstalledAppsSync() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true) }
-
             try {
                 val syncResult = syncInstalledAppsUseCase()
                 if (syncResult.isFailure) {
                     logger.error("Sync had issues but continuing: ${syncResult.exceptionOrNull()?.message}")
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Initial sync failed: ${e.message}")
+            } finally {
+                initialSyncInFlight.value = false
+            }
+        }
+    }
 
+    private fun loadApps() {
+        autoUpdateCheckController?.onLibraryEntered()
+        runInitialInstalledAppsSync()
+        viewModelScope.launch {
+            _state.update { it.copy(isLoading = true) }
+
+            try {
                 combine(
                     appsRepository.getApps(),
                     tweaksRepository.getAppsSortRule(),
+                    initialSyncInFlight,
                     TimeZoneChangeSignal.revision,
-                ) { apps, sortStored, _ ->
-                    apps to AppSortRule.fromName(sortStored)
-                }.collect { (apps, sortRule) ->
+                ) { apps, sortStored, syncInFlight, _ ->
+                    Triple(apps, AppSortRule.fromName(sortStored), syncInFlight)
+                }.collect { (apps, sortRule, syncInFlight) ->
+                    val existingByPkg = _state.value.apps.associateBy { it.installedApp.packageName }
                     val appItems =
-                        buildList {
-                            apps.forEach { domainApp ->
+                        apps
+                            .map { domainApp ->
                                 val app = domainApp.toUi()
-                                val existing =
-                                    _state.value.apps.find {
-                                        it.installedApp.packageName == app.packageName
-                                    }
-                                add(
-                                    app.toAppItem(
-                                        updateState = existing?.updateState ?: UpdateState.Idle,
-                                        downloadProgress = existing?.downloadProgress,
-                                        error = existing?.error,
-                                    ),
+                                val existing = existingByPkg[app.packageName]
+                                app.toAppItem(
+                                    updateState = existing?.updateState ?: UpdateState.Idle,
+                                    downloadProgress = existing?.downloadProgress,
+                                    error = existing?.error,
                                 )
-                            }
-                        }.toImmutableList()
+                            }.toImmutableList()
 
                     _state.update {
                         it.copy(
                             apps = appItems.map { item -> item.withRating(ratingsByRepo[item.installedApp.repoId]) }.toImmutableList(),
                             sortRule = sortRule,
-                            isLoading = false,
-                            updateAllButtonEnabled =
-                                appItems.any { item ->
-                                    item.installedApp.hasActualUpdate
-                                },
+                            isLoading = apps.isEmpty() && syncInFlight,
+                            updateAllButtonEnabled = appItems.any { item -> item.installedApp.hasActualUpdate },
                         )
                     }
 
@@ -365,9 +425,7 @@ class AppsViewModel(
                 throw e
             } catch (e: Exception) {
                 logger.error("Failed to load apps: ${e.message}")
-                _state.update {
-                    it.copy(isLoading = false)
-                }
+                _state.update { it.copy(isLoading = false) }
             }
         }
     }
@@ -406,7 +464,7 @@ class AppsViewModel(
     private fun refreshRatings(apps: List<InstalledApp>) {
         val targets = apps.associate { it.repoId to ReviewTarget(owner = it.repoOwner, name = it.repoName, host = it.sourceHost) }
         val wanted = targets.values.toSet()
-        val retryDue = ratingsFailedAt?.let { System.currentTimeMillis() - it > RATINGS_RETRY_MS } ?: false
+        val retryDue = ratingsFailedAt?.let { Clock.System.now().toEpochMilliseconds() - it > RATINGS_RETRY_MS } ?: false
         if (wanted == ratedTargets && !retryDue) return
         ratedTargets = wanted
         ratingsFailedAt = null
@@ -422,7 +480,7 @@ class AppsViewModel(
                                 apps = st.apps.map { it.withRating(ratingsByRepo[it.installedApp.repoId]) }.toImmutableList(),
                             )
                         }
-                    }.onFailure { ratingsFailedAt = System.currentTimeMillis() }
+                    }.onFailure { ratingsFailedAt = Clock.System.now().toEpochMilliseconds() }
             }
     }
 
@@ -436,7 +494,7 @@ class AppsViewModel(
                 val demand =
                     if (userInitiated) TaskDemand.ForegroundNeeded else TaskDemand.NormalProgress
                 val outcome = updateTasks.checkAll(demand = demand, userInitiated = userInitiated).await()
-                val completedAt = System.currentTimeMillis()
+                val completedAt = Clock.System.now().toEpochMilliseconds()
                 val settlement = AppsUpdateCheckPolicy.settleOutcome(outcome, completedAt, updateCheckCooldownState)
                 updateCheckCooldownState = settlement.cooldownState
                 when (outcome) {
@@ -478,7 +536,7 @@ class AppsViewModel(
                     updateTasks
                         .checkAll(demand = TaskDemand.ForegroundNeeded, userInitiated = true)
                         .await()
-                val completedAt = System.currentTimeMillis()
+                val completedAt = Clock.System.now().toEpochMilliseconds()
                 val settlement = AppsUpdateCheckPolicy.settleOutcome(outcome, completedAt, updateCheckCooldownState)
                 updateCheckCooldownState = settlement.cooldownState
                 when (outcome) {
@@ -816,6 +874,14 @@ class AppsViewModel(
                 toggleUpdateCheck(action.packageName, action.enabled)
             }
 
+            is AppsAction.OnToggleDetectRebuilds -> {
+                toggleDetectRebuilds(action.packageName, action.enabled)
+            }
+
+            is AppsAction.OnCheckSingleApp -> {
+                checkSingleApp(action.packageName)
+            }
+
             is AppsAction.OnSkipReleaseTag -> {
                 skipReleaseTag(action.packageName, action.tag)
             }
@@ -945,7 +1011,7 @@ class AppsViewModel(
                 localBannerDismissedAtCount = maxOf(localBannerDismissedAtCount, current)
                 _state.update { it.copy(showImportProposalBanner = false) }
                 viewModelScope.launch {
-                    runCatching { tweaksRepository.setExternalImportBannerDismissedAtCount(current) }
+                    val _ = runCatching { tweaksRepository.setExternalImportBannerDismissedAtCount(current) }
                     _events.send(AppsEvent.NavigateToExternalImport)
                 }
             }
@@ -955,7 +1021,7 @@ class AppsViewModel(
                 localBannerDismissedAtCount = maxOf(localBannerDismissedAtCount, current)
                 _state.update { it.copy(showImportProposalBanner = false) }
                 viewModelScope.launch {
-                    runCatching { tweaksRepository.setExternalImportBannerDismissedAtCount(current) }
+                    val _ = runCatching { tweaksRepository.setExternalImportBannerDismissedAtCount(current) }
                 }
             }
 
@@ -963,7 +1029,7 @@ class AppsViewModel(
                 localBannerDismissedAtCount = 0
                 _state.update { it.copy(showImportProposalBanner = false) }
                 viewModelScope.launch {
-                    runCatching { tweaksRepository.setExternalImportBannerDismissedAtCount(0) }
+                    val _ = runCatching { tweaksRepository.setExternalImportBannerDismissedAtCount(0) }
                     _events.send(AppsEvent.NavigateToExternalImport)
                 }
             }
@@ -974,6 +1040,10 @@ class AppsViewModel(
         packageName: String,
         enabled: Boolean,
     ) {
+        _state.update { current ->
+            val target = current.advancedSettingsApp?.takeIf { it.packageName == packageName }
+            if (target != null) current.copy(advancedSettingsApp = target.copy(includePreReleases = enabled)) else current
+        }
         viewModelScope.launch {
             try {
                 installedAppsRepository.setIncludePreReleases(packageName, enabled)
@@ -994,6 +1064,10 @@ class AppsViewModel(
         packageName: String,
         enabled: Boolean,
     ) {
+        _state.update { current ->
+            val target = current.advancedSettingsApp?.takeIf { it.packageName == packageName }
+            if (target != null) current.copy(advancedSettingsApp = target.copy(updateCheckEnabled = enabled)) else current
+        }
         viewModelScope.launch {
             try {
                 installedAppsRepository.setUpdateCheckEnabled(packageName, enabled)
@@ -1001,6 +1075,41 @@ class AppsViewModel(
                 throw e
             } catch (e: Exception) {
                 logger.error("Failed to toggle update check for $packageName: ${e.message}")
+            }
+        }
+    }
+
+    private fun toggleDetectRebuilds(
+        packageName: String,
+        enabled: Boolean,
+    ) {
+        _state.update { current ->
+            val target = current.advancedSettingsApp?.takeIf { it.packageName == packageName }
+            if (target != null) current.copy(advancedSettingsApp = target.copy(detectAssetRebuildsInRelease = enabled)) else current
+        }
+        viewModelScope.launch {
+            try {
+                installedAppsRepository.setDetectAssetRebuildsInRelease(packageName, enabled)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Failed to toggle detect rebuilds for $packageName: ${e.message}")
+            }
+        }
+    }
+
+    private fun checkSingleApp(packageName: String) {
+        viewModelScope.launch {
+            try {
+                installedAppsRepository.checkForUpdates(
+                    packageName = packageName,
+                    demand = TaskDemand.ForegroundNeeded,
+                    userInitiated = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                logger.error("Failed to check updates for $packageName: ${e.message}")
             }
         }
     }
@@ -1015,11 +1124,6 @@ class AppsViewModel(
             try {
                 installedAppsRepository.setSkippedReleaseTag(packageName, trimmed)
                 _events.send(AppsEvent.ShowSuccess(getString(Res.string.apps_skip_version_snackbar, trimmed)))
-                installedAppsRepository.checkForUpdates(
-                    packageName = packageName,
-                    demand = TaskDemand.ForegroundNeeded,
-                    userInitiated = true,
-                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1599,7 +1703,7 @@ class AppsViewModel(
                         )
                         return@launch
                     }
-                    val handoffStartedAt = System.currentTimeMillis()
+                    val handoffStartedAt = Clock.System.now().toEpochMilliseconds()
                     if (currentApp != null) {
                         installedAppsRepository.updateApp(
                             currentApp.markDownloadedUpdate(
@@ -1671,7 +1775,7 @@ class AppsViewModel(
                                 apkInfo?.versionName?.takeIf { it.isNotBlank() }
                                     ?: sysInfo?.versionName?.takeIf { it.isNotBlank() }
                                     ?: downloaded.download.releaseTag
-                            val settledAt = sysInfo?.lastUpdateTime ?: System.currentTimeMillis()
+                            val settledAt = sysInfo?.lastUpdateTime ?: Clock.System.now().toEpochMilliseconds()
                             installedAppsRepository.settlePendingInstall(
                                 packageName = app.packageName,
                                 reached =
@@ -2820,7 +2924,7 @@ class AppsViewModel(
             _state.update { it.copy(isExporting = true) }
             try {
                 val json = appsRepository.exportApps()
-                val fileName = "github-store-apps-${System.currentTimeMillis()}.json"
+                val fileName = "github-store-apps-${Clock.System.now().toEpochMilliseconds()}.json"
                 shareManager.shareFile(fileName, json)
             } catch (e: CancellationException) {
                 throw e
@@ -2870,7 +2974,7 @@ class AppsViewModel(
             _state.update { it.copy(isExporting = true) }
             try {
                 val json = appsRepository.exportObtainium()
-                val fileName = "github-store-obtainium-${System.currentTimeMillis()}.json"
+                val fileName = "github-store-obtainium-${Clock.System.now().toEpochMilliseconds()}.json"
                 shareManager.shareFile(fileName, json)
             } catch (e: CancellationException) {
                 throw e

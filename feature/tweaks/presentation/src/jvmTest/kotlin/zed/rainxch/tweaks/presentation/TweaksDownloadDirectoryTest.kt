@@ -194,6 +194,7 @@ class TweaksDownloadDirectoryTest {
                     method.name == "toString" -> "stub ${interfaceType.simpleName}"
                     method.name == "hashCode" -> System.identityHashCode(interfaceType)
                     method.name == "equals" -> false
+                    method.returnType == Boolean::class.javaPrimitiveType || method.returnType == Boolean::class.java -> false
                     else -> null
                 }
             },

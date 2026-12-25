@@ -16,10 +16,6 @@ import zed.rainxch.core.data.network.isBackgroundRequestActive
 import zed.rainxch.core.data.update.UpdateCheckMetadataCodec
 import zed.rainxch.core.data.update.UpdateStore
 import zed.rainxch.core.data.update.storedResult
-import zed.rainxch.core.domain.diagnostics.DbWriteOutcome
-import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
-import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
-import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
@@ -44,7 +40,7 @@ import zed.rainxch.core.domain.scheduling.UpdateTasks
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.utils.ResolvedRelease
 import kotlin.coroutines.cancellation.CancellationException
-import kotlin.random.Random
+import kotlin.time.Clock
 
 @Suppress("LongParameterList", "TooManyFunctions", "TooGenericExceptionCaught")
 class InstalledAppsRepositoryImpl internal constructor(
@@ -55,14 +51,9 @@ class InstalledAppsRepositoryImpl internal constructor(
     private val windowCheckRunner: InstalledAppsWindowCheckRunner,
     private val updateTasks: UpdateTasks,
     private val logger: KomiStoreLogger,
-    private val diagnosticReporter: DiagnosticReporter = NoOpDiagnosticReporter,
     private val packageMonitor: PackageMonitor? = null,
 ) : InstalledAppsRepository {
     internal val scheduledUpdates: UpdateTasks get() = updateTasks
-
-    private companion object {
-        const val HEX_RADIX = 16
-    }
 
     override suspend fun <R> executeInTransaction(block: suspend () -> R): R =
         database.useWriterConnection { transactor ->
@@ -231,7 +222,7 @@ class InstalledAppsRepositoryImpl internal constructor(
             return
         }
 
-        val now = System.currentTimeMillis()
+        val now = Clock.System.now().toEpochMilliseconds()
         val settledAt = safeLastUpdateTime(packageName) ?: now
         historyDao.insertHistory(
             UpdateHistoryEntity(
@@ -367,7 +358,7 @@ class InstalledAppsRepositoryImpl internal constructor(
                     assetId = current.latestAssetId,
                     assetDigest = current.latestAssetDigest,
                     releasePublishedAt = current.latestReleasePublishedAt,
-                    startedAt = System.currentTimeMillis(),
+                    startedAt = Clock.System.now().toEpochMilliseconds(),
                     pendingInstallVersionCode = current.latestVersionCode,
                 )
             } else {
@@ -387,14 +378,7 @@ class InstalledAppsRepositoryImpl internal constructor(
         packageName: String,
         enabled: Boolean,
     ) {
-        val operationId = newDiagnosticOperationId()
-        val updated = updateStore.setUpdateCheckEnabled(packageName, enabled)
-        reportDbWrite(
-            operationId = operationId,
-            stage = "setUpdateCheckEnabled",
-            writeKind = "updateCheckEnabled",
-            affectedRows = updated,
-        )
+        val _ = updateStore.setUpdateCheckEnabled(packageName, enabled)
         if (enabled) {
             try {
                 checkForUpdates(packageName, userInitiated = true)
@@ -495,9 +479,7 @@ class InstalledAppsRepositoryImpl internal constructor(
         packageName: String,
         tag: String?,
     ) {
-        updateStore.writeUpdateState(packageName) {
-            installedAppsDao.setSkippedReleaseTag(packageName, tag?.takeIf { it.isNotBlank() })
-        }
+        updateStore.setSkippedReleaseTag(packageName, tag)
     }
 
     override fun getAppsWithSkippedReleaseTag(): Flow<List<InstalledApp>> =
@@ -585,27 +567,6 @@ class InstalledAppsRepositoryImpl internal constructor(
         } catch (_: Exception) {
             null
         }
-
-    private fun newDiagnosticOperationId(): String = Random.nextLong().toULong().toString(HEX_RADIX)
-
-    private fun reportDbWrite(
-        operationId: String,
-        stage: String,
-        writeKind: String,
-        affectedRows: Int,
-    ) {
-        diagnosticReporter.report(
-            DbWriteOutcome(
-                outcome = if (affectedRows > 0) "committed" else "noWrite",
-                severity = DiagnosticSeverity.INFO,
-                writeKind = writeKind,
-                commitStatus = if (affectedRows > 0) "committed" else "noWrite",
-                operationId = operationId,
-                affectedRows = affectedRows.toLong(),
-                stage = stage,
-            ),
-        )
-    }
 }
 
 internal suspend fun settlePendingInstallRow(
@@ -616,31 +577,32 @@ internal suspend fun settlePendingInstallRow(
     historyDao: UpdateHistoryDao?,
 ) {
     var historyRecord: UpdateHistoryEntity? = null
-    rewriteRow(packageName) { current ->
-        val domain = current.toDomain()
-        if (!domain.isPendingInstall && !domain.hasPendingIdentity) {
-            return@rewriteRow current
+    val _ =
+        rewriteRow(packageName) { current ->
+            val domain = current.toDomain()
+            if (!domain.isPendingInstall && !domain.hasPendingIdentity) {
+                return@rewriteRow current
+            }
+            val settled = domain.settleInstallFromSystem(reached, at = at)
+            if (domain.isPendingInstall &&
+                domain.installedVersion.isNotBlank() &&
+                domain.installedVersion != settled.installedVersion
+            ) {
+                historyRecord =
+                    UpdateHistoryEntity(
+                        packageName = packageName,
+                        appName = domain.appName,
+                        repoOwner = domain.repoOwner,
+                        repoName = domain.repoName,
+                        fromVersion = domain.installedVersion,
+                        toVersion = settled.installedVersion,
+                        updatedAt = at,
+                        updateSource = InstallSource.THIS_APP,
+                        success = true,
+                    )
+            }
+            settled.toEntity()
         }
-        val settled = domain.settleInstallFromSystem(reached, at = at)
-        if (domain.isPendingInstall &&
-            domain.installedVersion.isNotBlank() &&
-            domain.installedVersion != settled.installedVersion
-        ) {
-            historyRecord =
-                UpdateHistoryEntity(
-                    packageName = packageName,
-                    appName = domain.appName,
-                    repoOwner = domain.repoOwner,
-                    repoName = domain.repoName,
-                    fromVersion = domain.installedVersion,
-                    toVersion = settled.installedVersion,
-                    updatedAt = at,
-                    updateSource = InstallSource.THIS_APP,
-                    success = true,
-                )
-        }
-        settled.toEntity()
-    }
     val record = historyRecord
     if (record != null && historyDao != null) {
         historyDao.insertHistory(record)

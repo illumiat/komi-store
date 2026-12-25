@@ -34,7 +34,7 @@ internal val OFFICIAL_GITHUB_HOSTS: Set<String> =
     setOf(
         "api.github.com",
         "github.com",
-        "raw.githubusercontent.com",
+        "uploads.github.com",
     )
 
 // Shared with parseStarredPage, so a page decodes the same way in both places.
@@ -148,7 +148,7 @@ suspend inline fun <reified T> HttpClient.executeRequest(crossinline block: susp
             Result.success(response.body<T>())
         } else {
             val failure = HttpStatusException.fromResponse(response)
-            runCatching { response.bodyAsChannel().cancel(null) }
+            val _ = runCatching { response.bodyAsChannel().cancel(null) }
             Result.failure(failure)
         }
     } catch (e: RateLimitException) {

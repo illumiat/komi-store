@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import zed.rainxch.core.data.network.GatewayNetworkRunner
 import zed.rainxch.core.data.scheduling.MonotonicClock
 import zed.rainxch.core.data.scheduling.NetworkAttemptContext
 import zed.rainxch.core.data.scheduling.NetworkGateway
@@ -16,6 +17,10 @@ import zed.rainxch.core.data.scheduling.RepoWindowTarget
 import zed.rainxch.core.data.scheduling.UpdateEgress
 import zed.rainxch.core.data.scheduling.UpdateWindowFetcher
 import zed.rainxch.core.data.scheduling.WindowFetchResult
+import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
+import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
+import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
+import zed.rainxch.core.domain.diagnostics.UpdatePortOutcome
 import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.scheduling.FailureCode
 import zed.rainxch.core.domain.scheduling.RequestResidency
@@ -55,6 +60,7 @@ internal class SourceObservationIngress(
     private val monotonicClock: MonotonicClock,
     private val appScope: CoroutineScope,
     private val ttlMs: Long = DEFAULT_TTL_MS,
+    private val reporter: DiagnosticReporter = NoOpDiagnosticReporter,
 ) : ReleaseObservationPort {
     private val mutex = Mutex()
     private val inFlight = LinkedHashMap<WindowFlightKey, FlightEntry>()
@@ -111,14 +117,17 @@ internal class SourceObservationIngress(
         observedAtMonotonicMs: Long,
     ): ObservationBatch? {
         val nowMs = if (observedAtMonotonicMs > 0L) observedAtMonotonicMs else monotonicClock.nowMs()
+        val batchId = "mem-${batchSeq.incrementAndGet()}"
         val raw =
             RawWindowInput(
-                batchId = "mem-${batchSeq.incrementAndGet()}",
+                batchId = batchId,
                 observedAtMonotonicMs = nowMs,
                 sourceProfile = sourceProfile,
                 rawReleases = releases.map { it.toRawReleaseEntry() },
             )
-        return IngressGate.admit(raw)
+        val admitted = IngressGate.admit(raw)
+        reportIngressAdmit(reporter, sourceProfile, batchId, admitted)
+        return admitted
     }
 
     private suspend fun lookupFreshCache(
@@ -231,13 +240,14 @@ internal class SourceObservationIngress(
                 onGranted = { flight.notifyGranted() },
                 beforeNetwork = { flight.anyWaiterWantsNetwork() },
             )
-        return settleFetchResult(key, target, result)
+        return settleFetchResult(key, target, result, operationId)
     }
 
     private suspend fun settleFetchResult(
         key: WindowFlightKey,
         target: RepoObservationTarget,
         result: WindowFetchResult,
+        operationId: String,
     ): ObservationFetchOutcome =
         when (result) {
             is WindowFetchResult.Releases -> {
@@ -252,6 +262,7 @@ internal class SourceObservationIngress(
                             rawReleases = result.releases.map { it.toRawReleaseEntry() },
                         ),
                     )
+                reportIngressAdmit(reporter, profile, operationId, admitted)
                 if (admitted == null) {
                     ObservationFetchOutcome.Failed(
                         TaskFailure(FailureCode.Unexpected, detail = "ingressContractRejected"),
@@ -347,6 +358,49 @@ private fun buildFlightKey(
         allowAnonGithubDirect = normalizedHost == null && (!isAnon || target.allowAnonGithubDirect),
         networkGeneration = gateway?.networkGeneration ?: 0L,
     )
+}
+
+private fun reportIngressAdmit(
+    reporter: DiagnosticReporter,
+    profile: SourceContractProfile,
+    operationId: String,
+    admitted: ObservationBatch?,
+) {
+    val host = GatewayNetworkRunner.sanitizeDiagnosticHost(profile.host)
+    val baseExtra =
+        buildMap {
+            put("sourceKind", profile.sourceKind.name)
+            if (host.isNotEmpty()) put("host", host)
+        }
+    when {
+        admitted == null -> {
+            reporter.report(
+                UpdatePortOutcome(
+                    port = "ingress",
+                    outcome = "rejected",
+                    severity = DiagnosticSeverity.WARN,
+                    operationId = operationId,
+                    reasonCode = "ingressContractRejected",
+                    stage = "ingress-admit",
+                    extraData = baseExtra,
+                ),
+            )
+        }
+
+        admitted.droppedAssetCount > 0 -> {
+            reporter.report(
+                UpdatePortOutcome(
+                    port = "ingress",
+                    outcome = "sanitized",
+                    severity = DiagnosticSeverity.WARN,
+                    operationId = operationId,
+                    reasonCode = "droppedMalformedAssets",
+                    stage = "ingress-admit",
+                    extraData = baseExtra + ("droppedAssets" to admitted.droppedAssetCount.toString()),
+                ),
+            )
+        }
+    }
 }
 
 private fun profileFor(

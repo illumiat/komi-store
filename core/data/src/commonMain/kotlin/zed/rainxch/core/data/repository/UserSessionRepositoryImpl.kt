@@ -5,6 +5,7 @@ import co.touchlab.kermit.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.parameter
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -20,28 +21,37 @@ import zed.rainxch.core.data.cache.CacheManager
 import zed.rainxch.core.data.cache.CacheManager.CacheTtl.USER_PROFILE
 import zed.rainxch.core.data.data_source.TokenStore
 import zed.rainxch.core.data.dto.GithubDeviceTokenSuccessDto
+import zed.rainxch.core.data.dto.GithubOwnerNetworkModel
+import zed.rainxch.core.data.dto.GithubRepoNetworkModel
 import zed.rainxch.core.data.dto.UserProfileNetwork
+import zed.rainxch.core.data.mappers.toGithubUser
+import zed.rainxch.core.data.mappers.toSummary
 import zed.rainxch.core.data.mappers.toUserProfile
+import zed.rainxch.core.data.network.ForgejoClientRegistry
 import zed.rainxch.core.data.network.GatewayNetworkRunner
 import zed.rainxch.core.data.network.executeRequest
+import zed.rainxch.core.data.network.getUserFollowers
+import zed.rainxch.core.data.network.getUserFollowing
+import zed.rainxch.core.data.network.getUserRepos
 import zed.rainxch.core.data.scheduling.NetworkGateway
 import zed.rainxch.core.data.scheduling.NetworkSource
 import zed.rainxch.core.data.scheduling.NetworkTrafficClass
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.SessionSnapshot
 import zed.rainxch.core.domain.model.account.UserProfile
+import zed.rainxch.core.domain.model.account.github.GithubRepoSummary
+import zed.rainxch.core.domain.model.account.github.GithubUser
 import zed.rainxch.core.domain.repository.UserSessionRepository
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
-@OptIn(ExperimentalTime::class)
 class UserSessionRepositoryImpl(
     private val tokenStore: TokenStore,
     private val cacheManager: CacheManager,
     private val httpClientProvider: () -> HttpClient,
     private val logger: KomiStoreLogger,
     gateway: NetworkGateway? = null,
+    private val forgejoClientRegistry: ForgejoClientRegistry? = null,
 ) : UserSessionRepository {
     private val httpClient: HttpClient get() = httpClientProvider()
     private val networkRunner = GatewayNetworkRunner(gateway)
@@ -190,7 +200,7 @@ class UserSessionRepositoryImpl(
             }
 
             if (_consecutiveFailures < REQUIRED_CONSECUTIVE_FAILURES) {
-                Logger.w(TAG) {
+                Logger.w(tag = TAG) {
                     "notifySessionExpired: 401 count=$_consecutiveFailures (need " +
                         "$REQUIRED_CONSECUTIVE_FAILURES); deferring sign-out"
                 }
@@ -199,7 +209,7 @@ class UserSessionRepositoryImpl(
 
             val current = tokenStore.currentToken()?.accessToken
             if (current != tokenKey) {
-                Logger.w(TAG) {
+                Logger.w(tag = TAG) {
                     "notifySessionExpired: stored token rotated since the failing " +
                         "request; skipping clear"
                 }
@@ -207,7 +217,7 @@ class UserSessionRepositoryImpl(
                 return@withLock
             }
 
-            Logger.w(TAG) {
+            Logger.w(tag = TAG) {
                 "notifySessionExpired: $_consecutiveFailures consecutive 401s within " +
                     "window; clearing token"
             }
@@ -240,6 +250,53 @@ class UserSessionRepositoryImpl(
         recordSession(isLoggedIn = false, profile = null)
     }
 
+    override suspend fun getUserRepositories(
+        sourceHost: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<List<GithubRepoSummary>> =
+        fetchUserRepositories(
+            sourceHost = sourceHost,
+            page = page,
+            perPage = perPage,
+            tokenStore = tokenStore,
+            httpClient = httpClient,
+            networkRunner = networkRunner,
+            forgejoClientRegistry = forgejoClientRegistry,
+        )
+
+    override suspend fun getUserFollowers(
+        sourceHost: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<List<GithubUser>> =
+        fetchUserSocialUsers(
+            sourceHost = sourceHost,
+            endpoint = "followers",
+            page = page,
+            perPage = perPage,
+            tokenStore = tokenStore,
+            httpClient = httpClient,
+            networkRunner = networkRunner,
+            forgejoClientRegistry = forgejoClientRegistry,
+        )
+
+    override suspend fun getUserFollowing(
+        sourceHost: String?,
+        page: Int,
+        perPage: Int,
+    ): Result<List<GithubUser>> =
+        fetchUserSocialUsers(
+            sourceHost = sourceHost,
+            endpoint = "following",
+            page = page,
+            perPage = perPage,
+            tokenStore = tokenStore,
+            httpClient = httpClient,
+            networkRunner = networkRunner,
+            forgejoClientRegistry = forgejoClientRegistry,
+        )
+
     private companion object {
         const val OWNER = "UserSessionRepository"
         const val TAG = "AuthState"
@@ -247,5 +304,114 @@ class UserSessionRepositoryImpl(
         const val FAILURE_WINDOW_MS = 60_000L
         private const val CACHE_KEY = "profile:me"
         private const val CACHE_OWNER_KEY = "profile:me:owner"
+    }
+}
+
+private const val SESSION_SOCIAL_OWNER = "UserSessionRepository"
+private const val GITHUB_ACCEPT_HEADER = "application/vnd.github+json"
+
+@Suppress("LongParameterList")
+private suspend fun fetchUserRepositories(
+    sourceHost: String?,
+    page: Int,
+    perPage: Int,
+    tokenStore: TokenStore,
+    httpClient: HttpClient,
+    networkRunner: GatewayNetworkRunner,
+    forgejoClientRegistry: ForgejoClientRegistry?,
+): Result<List<GithubRepoSummary>> {
+    val host = sourceHost?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    return if (host == null) {
+        if (tokenStore.currentToken() == null) {
+            Result.success(emptyList())
+        } else {
+            networkRunner
+                .runGithubResult(
+                    owner = SESSION_SOCIAL_OWNER,
+                    operationId = "session-user-repos:$page",
+                    source = NetworkSource.Auth,
+                    trafficClass = NetworkTrafficClass.InteractiveUi,
+                    demand = TaskDemand.ForegroundNeeded,
+                    isSignedInOverride = true,
+                ) {
+                    httpClient.executeRequest<List<GithubRepoNetworkModel>> {
+                        get("/user/repos") {
+                            header(HttpHeaders.Accept, GITHUB_ACCEPT_HEADER)
+                            parameter("affiliation", "owner,collaborator,organization_member")
+                            parameter("sort", "updated")
+                            parameter("per_page", perPage)
+                            parameter("page", page)
+                        }
+                    }
+                }.map { list -> list.map(GithubRepoNetworkModel::toSummary) }
+        }
+    } else {
+        val registry = forgejoClientRegistry ?: return Result.success(emptyList())
+        networkRunner
+            .runForgejoResult(
+                host = host,
+                owner = SESSION_SOCIAL_OWNER,
+                operationId = "session-forgejo-repos:$host:$page",
+                source = NetworkSource.Auth,
+                trafficClass = NetworkTrafficClass.InteractiveUi,
+                demand = TaskDemand.ForegroundNeeded,
+            ) {
+                registry.clientFor(host).getUserRepos(page = page, limit = perPage)
+            }.map { list -> list.map { it.toSummary(host) } }
+    }
+}
+
+@Suppress("LongParameterList")
+private suspend fun fetchUserSocialUsers(
+    sourceHost: String?,
+    endpoint: String,
+    page: Int,
+    perPage: Int,
+    tokenStore: TokenStore,
+    httpClient: HttpClient,
+    networkRunner: GatewayNetworkRunner,
+    forgejoClientRegistry: ForgejoClientRegistry?,
+): Result<List<GithubUser>> {
+    val host = sourceHost?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    return if (host == null) {
+        if (tokenStore.currentToken() == null) {
+            Result.success(emptyList())
+        } else {
+            networkRunner
+                .runGithubResult(
+                    owner = SESSION_SOCIAL_OWNER,
+                    operationId = "session-user-$endpoint:$page",
+                    source = NetworkSource.Auth,
+                    trafficClass = NetworkTrafficClass.InteractiveUi,
+                    demand = TaskDemand.ForegroundNeeded,
+                    isSignedInOverride = true,
+                ) {
+                    httpClient.executeRequest<List<GithubOwnerNetworkModel>> {
+                        get("/user/$endpoint") {
+                            header(HttpHeaders.Accept, GITHUB_ACCEPT_HEADER)
+                            parameter("per_page", perPage)
+                            parameter("page", page)
+                        }
+                    }
+                }.map { list -> list.map(GithubOwnerNetworkModel::toGithubUser) }
+        }
+    } else {
+        val registry = forgejoClientRegistry ?: return Result.success(emptyList())
+        networkRunner
+            .runForgejoResult(
+                host = host,
+                owner = SESSION_SOCIAL_OWNER,
+                operationId = "session-forgejo-$endpoint:$host:$page",
+                source = NetworkSource.Auth,
+                trafficClass = NetworkTrafficClass.InteractiveUi,
+                demand = TaskDemand.ForegroundNeeded,
+            ) {
+                val client = registry.clientFor(host)
+                if (endpoint == "followers") {
+                    client.getUserFollowers(page = page, limit = perPage)
+                } else {
+                    client.getUserFollowing(page = page, limit = perPage)
+                }
+            }.map { list -> list.map(GithubOwnerNetworkModel::toGithubUser) }
     }
 }

@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.rounded.Sort
+import zed.rainxch.core.presentation.icons.automirrored.filled.Sort
+import zed.rainxch.core.presentation.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.FileDownload
-import androidx.compose.material.icons.rounded.FileUpload
+import zed.rainxch.core.presentation.icons.rounded.FileDownload
+import zed.rainxch.core.presentation.icons.rounded.FileUpload
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
@@ -33,6 +33,8 @@ import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiDropdown
+import zed.rainxch.core.presentation.components.overlays.KomiMenuDivider
+import zed.rainxch.core.presentation.components.overlays.KomiMenuEntry
 import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
@@ -75,33 +77,36 @@ fun AppsTopbar(
     val onSortSelected: (KomiMenuItem) -> Unit = { item ->
         onAction(AppsAction.OnSortRuleSelected(AppSortRule.fromName(item.id)))
     }
-    val moreEntries = persistentListOf(
-        KomiMenuItem(
-            id = "export_apps",
-            label = stringResource(Res.string.export_apps),
-            icon = Icons.Rounded.FileUpload,
-        ),
-        KomiMenuItem(
-            id = "export_obtainium",
-            label = stringResource(Res.string.export_apps_obtainium),
-            icon = Icons.Rounded.FileUpload,
-        ),
-        KomiMenuItem(
-            id = "import_apps",
-            label = stringResource(Res.string.import_apps),
-            icon = Icons.Rounded.FileDownload,
-        ),
-        KomiMenuItem(
-            id = "rescan",
-            label = stringResource(Res.string.external_import_rescan_menu),
-            icon = Icons.Rounded.Search,
-        ),
-        KomiMenuItem(
-            id = "add_from_starred",
-            label = stringResource(Res.string.add_from_starred_title),
-            icon = Icons.Rounded.Star,
-        ),
-    )
+    // High-frequency discovery/import actions first; backup import/export grouped at bottom (UI-07).
+    val moreEntries =
+        persistentListOf<KomiMenuEntry>(
+            KomiMenuItem(
+                id = "rescan",
+                label = stringResource(Res.string.external_import_rescan_menu),
+                icon = Icons.Rounded.Search,
+            ),
+            KomiMenuItem(
+                id = "add_from_starred",
+                label = stringResource(Res.string.add_from_starred_title),
+                icon = Icons.Rounded.Star,
+            ),
+            KomiMenuDivider,
+            KomiMenuItem(
+                id = "import_apps",
+                label = stringResource(Res.string.import_apps),
+                icon = Icons.Rounded.FileDownload,
+            ),
+            KomiMenuItem(
+                id = "export_apps",
+                label = stringResource(Res.string.export_apps),
+                icon = Icons.Rounded.FileUpload,
+            ),
+            KomiMenuItem(
+                id = "export_obtainium",
+                label = stringResource(Res.string.export_apps_obtainium),
+                icon = Icons.Rounded.FileUpload,
+            ),
+        )
     val onMoreSelected: (KomiMenuItem) -> Unit = { item ->
         when (item.id) {
             "export_apps" -> onAction(AppsAction.OnExportApps)

@@ -5,12 +5,16 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -47,6 +51,7 @@ import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
 import zed.rainxch.core.domain.scheduling.shouldAutoClearOn
+import zed.rainxch.core.domain.translation.TranslationRepository
 import zed.rainxch.core.domain.use_cases.SyncInstalledAppsUseCase
 import zed.rainxch.core.presentation.model.DiscoveryRepositoryUi
 import zed.rainxch.core.presentation.utils.toUi
@@ -67,6 +72,7 @@ import zed.rainxch.search.presentation.model.SortByUi
 import zed.rainxch.search.presentation.utils.isEntirelyGithubUrls
 import zed.rainxch.search.presentation.utils.parseGithubUrls
 
+@Suppress("LongParameterList")
 class SearchViewModel(
     private val searchRepository: SearchRepository,
     private val installedAppsRepository: InstalledAppsRepository,
@@ -86,10 +92,14 @@ class SearchViewModel(
     private val initialPlatform: DiscoveryPlatform? = null,
     private val gatewayStatusObserver: GatewayStatusObserver? = null,
     private val sceneRegistry: SceneRegistry? = null,
+    private val translationRepository: TranslationRepository? = null,
 ) : ViewModel() {
     private var hasLoadedInitialData = false
     private var currentSearchJob: Job? = null
     private var exploreJob: Job? = null
+    private val visibleRepoIdsFlow = MutableStateFlow<Set<Long>>(emptySet())
+    private var isAutoTranslateCardsEnabled = false
+    private val translatedCache = LinkedHashMap<Long, String>()
     val sceneTicket = SceneTicket(SceneSlot.SearchTab, "search")
     private val sceneScope: CoroutineScope
         get() = CoroutineScope(viewModelScope.coroutineContext + RequestResidencyElement(RequestResidency.SceneBound(sceneTicket)))
@@ -114,6 +124,7 @@ class SearchViewModel(
 
     companion object {
         private const val MIN_QUERY_LENGTH = 2
+        private const val AUTO_TRANSLATE_DEBOUNCE_MS = 250L
     }
 
     private val _state = MutableStateFlow(SearchState())
@@ -135,6 +146,7 @@ class SearchViewModel(
                     observeHiddenRepos()
                     observeHideSeenEnabled()
                     observeRepoGridLayout()
+                    observeAutoTranslateCards()
                     observeCustomForgeHosts()
                     observeClipboardSetting()
                     observeSearchHistory()
@@ -938,6 +950,57 @@ class SearchViewModel(
                     }
                 }
             }
+
+            is SearchAction.OnVisibleRepoIdsChanged -> {
+                visibleRepoIdsFlow.value = action.repoIds
+            }
+        }
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun observeAutoTranslateCards() {
+        sceneScope.launch {
+            tweaksRepository.getAutoTranslateRepoCards().collect { enabled ->
+                isAutoTranslateCardsEnabled = enabled
+                if (!enabled) {
+                    translatedCache.clear()
+                    _state.update { it.copy(translatedDescriptions = emptyMap<Long, String>().toImmutableMap()) }
+                }
+            }
+        }
+        val repo = translationRepository ?: return
+        sceneScope.launch {
+            visibleRepoIdsFlow
+                .debounce(AUTO_TRANSLATE_DEBOUNCE_MS)
+                .collect { visibleIds ->
+                    if (!isAutoTranslateCardsEnabled || visibleIds.isEmpty()) return@collect
+                    val targetLang =
+                        tweaksRepository
+                            .getAutoTranslateTargetLang()
+                            .first()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: repo.getDeviceLanguageCode()
+                    val pending =
+                        _state.value.visibleRepos
+                            .filter {
+                                it.repository.id in visibleIds &&
+                                    it.repository.id !in translatedCache &&
+                                    !it.repository.description.isNullOrBlank()
+                            }.associate { it.repository.id.toString() to it.repository.description.orEmpty() }
+                    if (pending.isEmpty()) return@collect
+                    val translated =
+                        repo.translateShortBatch(
+                            textsByKey = pending,
+                            targetLanguage = targetLang,
+                            residency = RequestResidency.SceneBound(sceneTicket),
+                        )
+                    if (translated.isNotEmpty() && isAutoTranslateCardsEnabled) {
+                        translated.forEach { (key, value) ->
+                            key.toLongOrNull()?.let { id -> translatedCache[id] = value }
+                        }
+                        _state.update { it.copy(translatedDescriptions = translatedCache.toImmutableMap()) }
+                    }
+                }
         }
     }
 

@@ -8,6 +8,7 @@ import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.bars.KomiBottomBar
 import zed.rainxch.core.presentation.components.bars.KomiNavItem
 import zed.rainxch.core.presentation.components.bars.KomiTabCardState
+import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 
 @Composable
@@ -18,6 +19,7 @@ fun BottomNavigation(
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
     hasUnreadAnnouncements: Boolean = false,
+    unreadInboxCount: Int = 0,
     tabCard: KomiTabCardState? = null,
 ) {
     val allowedScreens = BottomNavigationUtils.allowedScreens()
@@ -33,9 +35,17 @@ fun BottomNavigation(
                     selectedIcon = item.iconFilled,
                     badgeCount =
                         when {
-                            item.screen == GithubStoreGraph.AppsScreen && isUpdateAvailable -> 1
-                            item.screen == GithubStoreGraph.ProfileGraph.ProfileScreen && hasUnreadAnnouncements -> 1
-                            else -> 0
+                            item.screen == GithubStoreGraph.AppsScreen && isUpdateAvailable -> {
+                                1
+                            }
+
+                            item.screen == GithubStoreGraph.ProfileGraph.ProfileScreen -> {
+                                unreadInboxCount + if (hasUnreadAnnouncements) 1 else 0
+                            }
+
+                            else -> {
+                                0
+                            }
                         },
                 )
             }.toImmutableList()

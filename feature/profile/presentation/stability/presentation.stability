@@ -5,7 +5,23 @@
 //   ./gradlew :presentation:stabilityDump
 
 @Composable
-public fun zed.rainxch.profile.presentation.ProfileRoot(onNavigateToDevProfile: kotlin.Function1<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, onNavigateToStarredRepos: kotlin.Function0<kotlin.Unit>, onNavigateToFavouriteRepos: kotlin.Function0<kotlin.Unit>, onNavigateToRecentlyViewed: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>, onNavigateToAnnouncements: kotlin.Function0<kotlin.Unit>, onNavigateToTweaks: kotlin.Function0<kotlin.Unit>, onNavigateToAbout: kotlin.Function0<kotlin.Unit>, hasUnreadAnnouncements: kotlin.Boolean, viewModel: zed.rainxch.profile.presentation.ProfileViewModel): kotlin.Unit
+private fun zed.rainxch.profile.presentation.ProfileDialogs(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, onNavigateToHostTokens: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>, onNavigateToAbout: kotlin.Function0<kotlin.Unit>, onNavigateToLicenses: kotlin.Function0<kotlin.Unit>, onNavigateToFeedback: kotlin.Function0<kotlin.Unit>, onNavigateToRepository: kotlin.Function3<@[ParameterName(name = \, onNavigateToDevProfile: kotlin.Function1<@[ParameterName(name = \): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onAction: STABLE (function type)
+    - onNavigateToAuthentication: STABLE (function type)
+    - onNavigateToHostTokens: STABLE (function type)
+    - onNavigateToWhatsNew: STABLE (function type)
+    - onNavigateToAbout: STABLE (function type)
+    - onNavigateToLicenses: STABLE (function type)
+    - onNavigateToFeedback: STABLE (function type)
+    - onNavigateToRepository: STABLE (function type)
+    - onNavigateToDevProfile: STABLE (function type)
+
+@Composable
+public fun zed.rainxch.profile.presentation.ProfileRoot(onNavigateToDevProfile: kotlin.Function1<@[ParameterName(name = \, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>, onNavigateToStarredRepos: kotlin.Function0<kotlin.Unit>, onNavigateToFavouriteRepos: kotlin.Function0<kotlin.Unit>, onNavigateToRecentlyViewed: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>, onNavigateToAnnouncements: kotlin.Function0<kotlin.Unit>, onNavigateToTweaks: kotlin.Function0<kotlin.Unit>, onNavigateToAbout: kotlin.Function0<kotlin.Unit>, hasUnreadAnnouncements: kotlin.Boolean, onNavigateToHostTokens: kotlin.Function0<kotlin.Unit>, onNavigateToInbox: kotlin.Function0<kotlin.Unit>, onNavigateToRepository: kotlin.Function3<@[ParameterName(name = \, onNavigateToLicenses: kotlin.Function0<kotlin.Unit>, onNavigateToFeedback: kotlin.Function0<kotlin.Unit>, unreadInboxCount: kotlin.Int, workspaceContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction1<zed.rainxch.profile.presentation.ProfileWorkspaceSection, kotlin.Unit>?, viewModel: zed.rainxch.profile.presentation.ProfileViewModel): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -19,10 +35,17 @@ public fun zed.rainxch.profile.presentation.ProfileRoot(onNavigateToDevProfile: 
     - onNavigateToTweaks: STABLE (function type)
     - onNavigateToAbout: STABLE (function type)
     - hasUnreadAnnouncements: STABLE (primitive type)
+    - onNavigateToHostTokens: STABLE (function type)
+    - onNavigateToInbox: STABLE (function type)
+    - onNavigateToRepository: STABLE (function type)
+    - onNavigateToLicenses: STABLE (function type)
+    - onNavigateToFeedback: STABLE (function type)
+    - unreadInboxCount: STABLE (primitive type)
+    - workspaceContent: STABLE (composable function type)
     - viewModel: UNSTABLE (has mutable properties or unstable members)
 
 @Composable
-public fun zed.rainxch.profile.presentation.ProfileScreen(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, hasUnreadAnnouncements: kotlin.Boolean): kotlin.Unit
+public fun zed.rainxch.profile.presentation.ProfileScreen(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, hasUnreadAnnouncements: kotlin.Boolean, unreadInboxCount: kotlin.Int, workspaceContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction1<zed.rainxch.profile.presentation.ProfileWorkspaceSection, kotlin.Unit>?, onNavigateToInbox: kotlin.Function0<kotlin.Unit>, onNavigateToStarredRepos: kotlin.Function0<kotlin.Unit>, onNavigateToFavouriteRepos: kotlin.Function0<kotlin.Unit>, onNavigateToRecentlyViewed: kotlin.Function0<kotlin.Unit>, onNavigateToAnnouncements: kotlin.Function0<kotlin.Unit>, onNavigateToWhatsNew: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -30,6 +53,14 @@ public fun zed.rainxch.profile.presentation.ProfileScreen(state: zed.rainxch.pro
     - onAction: STABLE (function type)
     - toastState: STABLE (marked @Stable or @Immutable)
     - hasUnreadAnnouncements: STABLE (primitive type)
+    - unreadInboxCount: STABLE (primitive type)
+    - workspaceContent: STABLE (composable function type)
+    - onNavigateToInbox: STABLE (function type)
+    - onNavigateToStarredRepos: STABLE (function type)
+    - onNavigateToFavouriteRepos: STABLE (function type)
+    - onNavigateToRecentlyViewed: STABLE (function type)
+    - onNavigateToAnnouncements: STABLE (function type)
+    - onNavigateToWhatsNew: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.profile.presentation.announcements.ActionRow(announcement: zed.rainxch.core.domain.model.announcement.Announcement, isAcknowledged: kotlin.Boolean, onCtaClick: kotlin.Function0<kotlin.Unit>, onDismissClick: kotlin.Function0<kotlin.Unit>, onAcknowledgeClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
@@ -57,13 +88,14 @@ public fun zed.rainxch.profile.presentation.announcements.AnnouncementCard(annou
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
-public fun zed.rainxch.profile.presentation.announcements.AnnouncementsScreen(state: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, onNavigateBack: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.profile.presentation.announcements.AnnouncementsScreen(state: zed.rainxch.profile.presentation.announcements.AnnouncementsState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.announcements.AnnouncementsAction, kotlin.Unit>, onNavigateBack: kotlin.Function0<kotlin.Unit>, showBackButton: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
     - onAction: STABLE (function type)
     - onNavigateBack: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
 
 @Composable
 private fun zed.rainxch.profile.presentation.announcements.CategoryChip(category: zed.rainxch.core.domain.model.announcement.AnnouncementCategory): kotlin.Unit
@@ -120,6 +152,21 @@ private fun zed.rainxch.profile.presentation.announcements.severityAccent(severi
     - severity: STABLE (class with no mutable properties)
 
 @Composable
+internal fun zed.rainxch.profile.presentation.components.AboutAndFeedbackSheet(onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onAction: STABLE (function type)
+
+@Composable
+internal fun zed.rainxch.profile.presentation.components.AccountCredentialsSheet(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onAction: STABLE (function type)
+
+@Composable
 private fun zed.rainxch.profile.presentation.components.HeroIdentityCard(state: zed.rainxch.profile.presentation.ProfileState, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -151,14 +198,14 @@ private fun zed.rainxch.profile.presentation.components.MetricDivider(): kotlin.
   params:
 
 @Composable
-private fun zed.rainxch.profile.presentation.components.MetricsStrip(repos: kotlin.Int?, followers: kotlin.Int?, following: kotlin.Int?, onReposClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.profile.presentation.components.MetricsStrip(repos: kotlin.Int?, followers: kotlin.Int?, following: kotlin.Int?, onMetricClick: kotlin.Function1<zed.rainxch.profile.presentation.ProfileSocialTab, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - repos: STABLE (class with no mutable properties)
     - followers: STABLE (class with no mutable properties)
     - following: STABLE (class with no mutable properties)
-    - onReposClick: STABLE (function type)
+    - onMetricClick: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.profile.presentation.components.PlaceholderLine(widthFraction: kotlin.Float, height: androidx.compose.ui.unit.Dp): kotlin.Unit
@@ -182,6 +229,116 @@ private fun zed.rainxch.profile.presentation.components.SignedOutContent(onActio
   restartable: true
   params:
     - onAction: STABLE (function type)
+
+@Composable
+internal fun zed.rainxch.profile.presentation.components.SocialListSheet(state: zed.rainxch.profile.presentation.ProfileState, tab: zed.rainxch.profile.presentation.ProfileSocialTab, onDismiss: kotlin.Function0<kotlin.Unit>, onRepoClick: kotlin.Function3<@[ParameterName(name = \, onUserClick: kotlin.Function1<@[ParameterName(name = \): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - tab: STABLE (class with no mutable properties)
+    - onDismiss: STABLE (function type)
+    - onRepoClick: STABLE (function type)
+    - onUserClick: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.profile.presentation.components.buildLibraryItems(state: zed.rainxch.profile.presentation.ProfileState, unreadInboxCount: kotlin.Int, isTwoPane: kotlin.Boolean, onAction: kotlin.Function1<zed.rainxch.profile.presentation.ProfileAction, kotlin.Unit>): kotlinx.collections.immutable.ImmutableList<zed.rainxch.core.presentation.components.lists.KomiListItem>
+  skippable: false
+  restartable: false
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - unreadInboxCount: STABLE (primitive type)
+    - isTwoPane: STABLE (primitive type)
+    - onAction: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.InboxContent(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>, onArchiveLocally: kotlin.Function2<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Boolean, kotlin.Unit>, onToggleUnread: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onTogglePin: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMarkDoneRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onMuteRemotely: kotlin.Function1<zed.rainxch.core.domain.inbox.InboxThread, kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onSelectTab: STABLE (function type)
+    - onRefresh: STABLE (function type)
+    - onArchiveLocally: STABLE (function type)
+    - onToggleUnread: STABLE (function type)
+    - onTogglePin: STABLE (function type)
+    - onMarkDoneRemotely: STABLE (function type)
+    - onMuteRemotely: STABLE (function type)
+    - onOpenTarget: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
+public fun zed.rainxch.profile.presentation.inbox.InboxRoot(onNavigateBack: kotlin.Function0<kotlin.Unit>, onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, viewModel: zed.rainxch.profile.presentation.inbox.InboxViewModel): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onNavigateBack: STABLE (function type)
+    - onOpenTarget: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - viewModel: UNSTABLE (has mutable properties or unstable members)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.InboxStatusBanner(state: zed.rainxch.profile.presentation.inbox.InboxState): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.InboxTabStrip(state: zed.rainxch.profile.presentation.inbox.InboxState, onSelectTab: kotlin.Function1<zed.rainxch.profile.presentation.inbox.InboxTab, kotlin.Unit>, onRefresh: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - state: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onSelectTab: STABLE (function type)
+    - onRefresh: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.InboxThreadMenu(isArchivedTab: kotlin.Boolean, isUnread: kotlin.Boolean, isPinned: kotlin.Boolean, showRemoteMute: kotlin.Boolean, onArchiveLocally: kotlin.Function0<kotlin.Unit>, onToggleUnread: kotlin.Function0<kotlin.Unit>, onTogglePin: kotlin.Function0<kotlin.Unit>, onMarkDoneRemotely: kotlin.Function0<kotlin.Unit>, onMuteRemotely: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - isArchivedTab: STABLE (primitive type)
+    - isUnread: STABLE (primitive type)
+    - isPinned: STABLE (primitive type)
+    - showRemoteMute: STABLE (primitive type)
+    - onArchiveLocally: STABLE (function type)
+    - onToggleUnread: STABLE (function type)
+    - onTogglePin: STABLE (function type)
+    - onMarkDoneRemotely: STABLE (function type)
+    - onMuteRemotely: STABLE (function type)
+
+@Composable
+public fun zed.rainxch.profile.presentation.inbox.InboxWorkspacePane(onOpenTarget: kotlin.Function1<zed.rainxch.core.domain.navigation.KomiResolvedTarget, kotlin.Unit>, modifier: androidx.compose.ui.Modifier, viewModel: zed.rainxch.profile.presentation.inbox.InboxViewModel): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onOpenTarget: STABLE (function type)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - viewModel: UNSTABLE (has mutable properties or unstable members)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.SwipeableInboxThreadRow(thread: zed.rainxch.core.domain.inbox.InboxThread, isArchivedTab: kotlin.Boolean, showInlineArchive: kotlin.Boolean, onOpen: kotlin.Function0<kotlin.Unit>, onArchiveLocally: kotlin.Function0<kotlin.Unit>, onToggleUnread: kotlin.Function0<kotlin.Unit>, onTogglePin: kotlin.Function0<kotlin.Unit>, onMarkDoneRemotely: kotlin.Function0<kotlin.Unit>, onMuteRemotely: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - thread: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - isArchivedTab: STABLE (primitive type)
+    - showInlineArchive: STABLE (primitive type)
+    - onOpen: STABLE (function type)
+    - onArchiveLocally: STABLE (function type)
+    - onToggleUnread: STABLE (function type)
+    - onTogglePin: STABLE (function type)
+    - onMarkDoneRemotely: STABLE (function type)
+    - onMuteRemotely: STABLE (function type)
+
+@Composable
+private fun zed.rainxch.profile.presentation.inbox.WorkItemRow(item: zed.rainxch.core.domain.inbox.CrossRepoWorkItem, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - item: UNSTABLE (cross-module type without @Stable/@Immutable)
+    - onClick: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.profile.presentation.whatsnew.BulletRow(text: kotlin.String): kotlin.Unit
@@ -212,10 +369,11 @@ public fun zed.rainxch.profile.presentation.whatsnew.WhatsNewEntryCard(entry: ze
     - entry: UNSTABLE (cross-module type without @Stable/@Immutable)
 
 @Composable
-public fun zed.rainxch.profile.presentation.whatsnew.WhatsNewHistoryScreen(entries: kotlin.collections.List<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>, onNavigateBack: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+public fun zed.rainxch.profile.presentation.whatsnew.WhatsNewHistoryScreen(entries: kotlin.collections.List<zed.rainxch.core.domain.model.announcement.WhatsNewEntry>, onNavigateBack: kotlin.Function0<kotlin.Unit>, showBackButton: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - entries: RUNTIME (requires runtime check)
     - onNavigateBack: STABLE (function type)
+    - showBackButton: STABLE (primitive type)
 

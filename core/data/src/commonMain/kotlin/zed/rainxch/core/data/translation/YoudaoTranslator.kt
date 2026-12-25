@@ -1,0 +1,108 @@
+package zed.rainxch.core.data.translation
+
+import io.ktor.client.HttpClient
+import io.ktor.client.request.forms.submitForm
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.Parameters
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import zed.rainxch.core.domain.translation.TranslationResult
+import kotlin.time.Clock
+import kotlin.uuid.Uuid
+
+internal class YoudaoTranslator(
+    private val httpClient: () -> HttpClient,
+    private val json: Json,
+    private val appKey: String,
+    private val appSecret: String,
+) : Translator {
+    override val maxChunkSize: Int = MAX_CHUNK_SIZE
+
+    override suspend fun translate(
+        text: String,
+        targetLanguage: String,
+        sourceLanguage: String,
+    ): TranslationResult {
+        if (appKey.isBlank() || appSecret.isBlank()) {
+            throw TranslationProviderNotConfiguredException("Youdao appKey/appSecret not configured")
+        }
+
+        val salt = Uuid.random().toString()
+        val curtime = (Clock.System.now().toEpochMilliseconds() / MILLIS_PER_SECOND).toString()
+        val sign = sha256Hex(appKey + buildSignInput(text) + salt + curtime + appSecret)
+
+        val response =
+            httpClient().submitForm(
+                url = ENDPOINT_URL,
+                formParameters =
+                    Parameters.build {
+                        append("q", text)
+                        append("from", mapLanguageCode(sourceLanguage))
+                        append("to", mapLanguageCode(targetLanguage))
+                        append("appKey", appKey)
+                        append("salt", salt)
+                        append("sign", sign)
+                        append("signType", "v3")
+                        append("curtime", curtime)
+                    },
+            )
+
+        val body = response.bodyAsText()
+        val root = json.parseToJsonElement(body).jsonObject
+        val errorCode = root["errorCode"]?.jsonPrimitive?.content
+        if (errorCode != "0") {
+            throw TranslationRequestException("Youdao translate error: $errorCode")
+        }
+
+        val translation =
+            root["translation"]
+                ?.jsonArray
+                ?.joinToString("\n") { it.jsonPrimitive.content }
+                .orEmpty()
+
+        val detected =
+            root["l"]
+                ?.jsonPrimitive
+                ?.content
+                ?.substringBefore('2')
+                ?.takeIf { it.isNotBlank() }
+                ?.let(::reverseMapLanguageCode)
+
+        return TranslationResult(
+            translatedText = translation,
+            detectedSourceLanguage = detected,
+        )
+    }
+
+    private fun buildSignInput(q: String): String =
+        if (q.length <= SIGN_SHORT_LIMIT) {
+            q
+        } else {
+            q.substring(0, SIGN_EDGE_LENGTH) + q.length.toString() + q.substring(q.length - SIGN_EDGE_LENGTH)
+        }
+
+    private fun mapLanguageCode(code: String): String =
+        when (code.lowercase()) {
+            "auto", "" -> "auto"
+            "zh", "zh-cn", "zh-hans" -> "zh-CHS"
+            "zh-tw", "zh-hant" -> "zh-CHT"
+            else -> code
+        }
+
+    private fun reverseMapLanguageCode(code: String): String =
+        when (code) {
+            "zh-CHS" -> "zh"
+            "zh-CHT" -> "zh-TW"
+            else -> code
+        }
+
+    private companion object {
+        const val MAX_CHUNK_SIZE = 4_500
+        const val MILLIS_PER_SECOND = 1_000L
+        const val SIGN_SHORT_LIMIT = 20
+        const val SIGN_EDGE_LENGTH = 10
+        const val ENDPOINT_URL = "https://openapi.youdao.com/api"
+    }
+}

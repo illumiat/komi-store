@@ -1,6 +1,7 @@
 package zed.rainxch.githubstore
 
 import zed.rainxch.core.domain.model.appearance.AccentId
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
@@ -19,6 +20,7 @@ data class MainState(
     val isScrollbarEnabled: Boolean = false,
     val contentWidth: ContentWidth = ContentWidth.COMPACT,
     val appLanguageTag: String? = null,
+    val motionPreference: AppMotionPreference = AppMotionPreference.SYSTEM,
     val signedInAvatarUrl: String? = null,
     val isAppearanceLoaded: Boolean = false,
 )

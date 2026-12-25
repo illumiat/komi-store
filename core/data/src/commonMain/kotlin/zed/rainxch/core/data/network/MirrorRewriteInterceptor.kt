@@ -21,10 +21,11 @@ private const val HTTP_SERVER_ERROR_MAX = 599
 fun HttpClient.installMirrorRewrite() {
     plugin(HttpSend).intercept { request ->
         val rewritten = rewriteRequestIfEligible(request)
-        // Physical egress credential isolation: strip GitHub auth headers for every non-official host,
-        // even when NO_MIRROR_REWRITE is set and DefaultRequest ran after the caller's builder.
-        if (request.url.host.lowercase() !in OFFICIAL_GITHUB_HOSTS) {
+        // Physical egress credential isolation: strip GitHub auth and cookie headers on every hop
+        // outside exact official bearer hosts or carrying presigned query parameters.
+        if (!GithubAssetAuth.shouldAttachGithubBearer(request.url.build())) {
             request.headers.remove(HttpHeaders.Authorization)
+            request.headers.remove(HttpHeaders.Cookie)
             request.headers.remove(GITHUB_API_VERSION_HEADER)
         }
         val call = execute(request)

@@ -16,6 +16,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import zed.rainxch.core.data.services.LocalizationManager
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.appearance.AccentId
+import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.repository.RateLimitRepository
@@ -114,6 +115,8 @@ class MainViewModel(
                     Appearance(personality, accent, paper, amoled, isDark)
                 }.combine(tweaksRepository.getAppLanguage()) { appearance, appLanguageTag ->
                     appearance.copy(appLanguageTag = appLanguageTag)
+                }.combine(tweaksRepository.getMotionPreference()) { appearance, motionPref ->
+                    appearance.copy(motionPreference = motionPref)
                 }.collect { snapshot ->
                     localizationManager.setActiveLanguageTag(snapshot.appLanguageTag)
                     _state.update { it.withAppearance(snapshot).copy(isAppearanceLoaded = true) }
@@ -183,6 +186,7 @@ private data class Appearance(
     val isAmoledTheme: Boolean,
     val isDarkTheme: Boolean?,
     val appLanguageTag: String? = null,
+    val motionPreference: AppMotionPreference = AppMotionPreference.SYSTEM,
 )
 
 private fun MainState.withAppearance(snapshot: Appearance): MainState =
@@ -193,4 +197,5 @@ private fun MainState.withAppearance(snapshot: Appearance): MainState =
         isAmoledTheme = snapshot.isAmoledTheme,
         isDarkTheme = snapshot.isDarkTheme,
         appLanguageTag = snapshot.appLanguageTag,
+        motionPreference = snapshot.motionPreference,
     )

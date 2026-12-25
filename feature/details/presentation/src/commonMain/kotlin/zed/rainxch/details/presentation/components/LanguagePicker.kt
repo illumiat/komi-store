@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Smartphone
+import zed.rainxch.core.presentation.icons.filled.Smartphone
 import zed.rainxch.core.presentation.components.dividers.KomiHorizontalDivider
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
@@ -38,25 +38,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import org.jetbrains.compose.resources.stringResource
-import zed.rainxch.details.domain.model.SupportedLanguage
-import zed.rainxch.details.presentation.model.SupportedLanguages
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguage
+import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.githubstore.core.presentation.res.*
 
 @Composable
 fun LanguagePicker(
     isVisible: Boolean,
     query: String,
-    languages: ImmutableList<SupportedLanguage>,
+    languages: ImmutableList<SupportedTranslationLanguage>,
     selectedLanguageCode: String?,
     deviceLanguageCode: String,
     onQueryChange: (String) -> Unit,
-    onLanguageSelected: (SupportedLanguage) -> Unit,
+    onLanguageSelected: (SupportedTranslationLanguage) -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (!isVisible) return
 
     val deviceLanguage = remember(deviceLanguageCode) {
-        SupportedLanguages.all.find { it.code == deviceLanguageCode }
+        SupportedTranslationLanguages.all.find { it.code == deviceLanguageCode }
     }
 
     val colors = LocalPersonality.current.colors
@@ -149,7 +149,7 @@ fun LanguagePicker(
 
 @Composable
 private fun LanguageListItem(
-    language: SupportedLanguage,
+    language: SupportedTranslationLanguage,
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {

@@ -7,7 +7,7 @@ import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
+import zed.rainxch.core.presentation.icons.outlined.DeleteOutline
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.custom_forges_count
 import zed.rainxch.githubstore.core.presentation.res.custom_forges_entry_label
@@ -33,7 +33,7 @@ fun SourcesSectionContent(
     SettingsGroup(modifier = modifier) {
         SettingsDrillRow(
             title = stringResource(Res.string.tweaks_sources_github_mirror_title),
-            subtitle = stringResource(Res.string.tweaks_sources_mirror_default),
+            subtitle = state.activeMirrorSummary.ifBlank { stringResource(Res.string.tweaks_sources_mirror_default) },
             onClick = onNavigateToMirrorPicker,
         )
         SettingsDrillRow(

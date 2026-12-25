@@ -13,9 +13,9 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Sort
+import zed.rainxch.core.presentation.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.rounded.PersonAdd
+import zed.rainxch.core.presentation.icons.rounded.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,12 +53,14 @@ fun FavouritesRoot(
     onNavigateToDetails: (repoId: Long, owner: String, repo: String, sourceHost: String?) -> Unit,
     onNavigateToDeveloperProfile: (username: String) -> Unit,
     onNavigateToImportStars: () -> Unit,
+    showBackButton: Boolean = true,
     viewModel: FavouritesViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     FavouritesScreen(
         state = state,
+        showBackButton = showBackButton,
         onAction = { action ->
             when (action) {
                 FavouritesAction.OnNavigateBackClick -> {
@@ -95,12 +97,14 @@ fun FavouritesRoot(
 fun FavouritesScreen(
     state: FavouritesState,
     onAction: (FavouritesAction) -> Unit,
+    showBackButton: Boolean = true,
 ) {
     KomiScaffold(
         topBar = {
             FavouritesTopbar(
                 sortRule = state.sortRule,
                 hasRepos = state.favouriteRepositories.isNotEmpty(),
+                showBackButton = showBackButton,
                 onAction = onAction,
             )
         },
@@ -173,12 +177,13 @@ fun FavouritesScreen(
 private fun FavouritesTopbar(
     sortRule: FavouritesSortRule,
     hasRepos: Boolean,
+    showBackButton: Boolean = true,
     onAction: (FavouritesAction) -> Unit,
 ) {
     KomiTopBar(
         title = stringResource(Res.string.favourites),
         size = KomiTopBarSize.Compact,
-        onBack = { onAction(FavouritesAction.OnNavigateBackClick) },
+        onBack = if (showBackButton) ({ onAction(FavouritesAction.OnNavigateBackClick) }) else null,
         actions = {
             KomiIconButton(
                 icon = Icons.Rounded.PersonAdd,
