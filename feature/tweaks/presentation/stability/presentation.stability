@@ -5,36 +5,25 @@
 //   ./gradlew :presentation:stabilityDump
 
 @Composable
-private fun zed.rainxch.tweaks.presentation.CompactCategoryHome(state: zed.rainxch.tweaks.presentation.TweaksState, currentLanguageLabel: kotlin.String, matchingSections: kotlin.collections.List<zed.rainxch.tweaks.presentation.components.desktop.DesktopSection>, onNavigateBack: kotlin.Function0<kotlin.Unit>, onSearchChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onSelectCategory: kotlin.Function1<zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, kotlin.Unit>, renderSection: @[Composable] @[ExtensionFunctionType] androidx.compose.runtime.internal.ComposableFunction2<androidx.compose.foundation.layout.ColumnScope, zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.tweaks.presentation.DirectoryRow(section: zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, title: kotlin.String, subtitle: kotlin.String, active: kotlin.Boolean, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
-    - state: UNSTABLE (has mutable properties or unstable members)
-    - currentLanguageLabel: STABLE (String is immutable)
-    - matchingSections: RUNTIME (requires runtime check)
-    - onNavigateBack: STABLE (function type)
-    - onSearchChange: STABLE (function type)
-    - onSelectCategory: STABLE (function type)
-    - renderSection: STABLE (composable function type)
-
-@Composable
-private fun zed.rainxch.tweaks.presentation.DirectoryRow(title: kotlin.String, subtitle: kotlin.String, active: kotlin.Boolean, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
+    - section: STABLE (class with no mutable properties)
     - title: STABLE (String is immutable)
     - subtitle: STABLE (String is immutable)
     - active: STABLE (primitive type)
     - onClick: STABLE (function type)
 
 @Composable
-internal fun zed.rainxch.tweaks.presentation.ObserveTweaksEvents(viewModel: zed.rainxch.tweaks.presentation.TweaksViewModel, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, coroutineScope: kotlinx.coroutines.CoroutineScope): kotlin.Unit
+internal fun zed.rainxch.tweaks.presentation.ObserveTweaksEvents(viewModel: zed.rainxch.tweaks.presentation.TweaksViewModel, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, coroutineScope: kotlinx.coroutines.CoroutineScope, onScrollToConnectivity: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - viewModel: UNSTABLE (has mutable properties or unstable members)
     - toastState: STABLE (marked @Stable or @Immutable)
     - coroutineScope: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - onScrollToConnectivity: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.tweaks.presentation.RenderTweaksSection(section: zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, state: zed.rainxch.tweaks.presentation.TweaksState, currentLanguageLabel: kotlin.String, onAction: kotlin.Function1<zed.rainxch.tweaks.presentation.TweaksAction, kotlin.Unit>, onNavigateToMirrorPicker: kotlin.Function0<kotlin.Unit>, onNavigateToHostTokens: kotlin.Function0<kotlin.Unit>, onNavigateToSkippedUpdates: kotlin.Function0<kotlin.Unit>, onNavigateToHiddenRepositories: kotlin.Function0<kotlin.Unit>, onNavigateToDiagnostics: kotlin.Function0<kotlin.Unit>, showHead: kotlin.Boolean): kotlin.Unit
@@ -53,15 +42,13 @@ private fun zed.rainxch.tweaks.presentation.RenderTweaksSection(section: zed.rai
     - showHead: STABLE (primitive type)
 
 @Composable
-private fun zed.rainxch.tweaks.presentation.TweaksDetailPane(isTwoPane: kotlin.Boolean, selectedSection: zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, query: kotlin.String, matchingSections: kotlin.collections.List<zed.rainxch.tweaks.presentation.components.desktop.DesktopSection>, onBack: kotlin.Function0<kotlin.Unit>, renderSection: @[Composable] @[ExtensionFunctionType] androidx.compose.runtime.internal.ComposableFunction3<androidx.compose.foundation.layout.ColumnScope, zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, kotlin.Boolean, kotlin.Unit>): kotlin.Unit
+private fun zed.rainxch.tweaks.presentation.TweaksDetailPane(selectedSection: zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, query: kotlin.String, matchingSections: kotlin.collections.List<zed.rainxch.tweaks.presentation.components.desktop.DesktopSection>, renderSection: @[Composable] @[ExtensionFunctionType] androidx.compose.runtime.internal.ComposableFunction3<androidx.compose.foundation.layout.ColumnScope, zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, kotlin.Boolean, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
-    - isTwoPane: STABLE (primitive type)
     - selectedSection: STABLE (class with no mutable properties)
     - query: STABLE (String is immutable)
     - matchingSections: RUNTIME (requires runtime check)
-    - onBack: STABLE (function type)
     - renderSection: STABLE (composable function type)
 
 @Composable
@@ -785,13 +772,27 @@ public fun zed.rainxch.tweaks.presentation.components.shell.SettingsRow(title: k
     - trailing: STABLE (composable function type)
 
 @Composable
-public fun zed.rainxch.tweaks.presentation.components.shell.SettingsSectionHead(label: kotlin.String, slot: zed.rainxch.tweaks.presentation.components.shell.TweaksDecorSlot, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+public fun zed.rainxch.tweaks.presentation.components.shell.SettingsSectionHead(label: kotlin.String, slot: zed.rainxch.tweaks.presentation.components.shell.TweaksDecorSlot, modifier: androidx.compose.ui.Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector?): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - label: STABLE (String is immutable)
     - slot: STABLE (class with no mutable properties)
     - modifier: STABLE (marked @Stable or @Immutable)
+    - icon: STABLE (marked @Stable or @Immutable)
+
+@Composable
+public fun zed.rainxch.tweaks.presentation.components.shell.SettingsStackedRow(title: kotlin.String, modifier: androidx.compose.ui.Modifier, subtitle: kotlin.String?, enabled: kotlin.Boolean, last: kotlin.Boolean, trailingBadge: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>?, control: @[Composable] @[ExtensionFunctionType] androidx.compose.runtime.internal.ComposableFunction1<androidx.compose.foundation.layout.ColumnScope, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - title: STABLE (String is immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - subtitle: STABLE (class with no mutable properties)
+    - enabled: STABLE (primitive type)
+    - last: STABLE (primitive type)
+    - trailingBadge: STABLE (composable function type)
+    - control: STABLE (composable function type)
 
 @Composable
 public fun zed.rainxch.tweaks.presentation.components.shell.SettingsValuePill(value: kotlin.String, onClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
@@ -1173,4 +1174,20 @@ public fun zed.rainxch.tweaks.presentation.skipped.SkippedUpdatesRoot(onNavigate
   params:
     - onNavigateBack: STABLE (function type)
     - viewModel: UNSTABLE (has mutable properties or unstable members)
+
+@Composable
+internal fun zed.rainxch.tweaks.presentation.tweaksSectionSummary(section: zed.rainxch.tweaks.presentation.components.desktop.DesktopSection, state: zed.rainxch.tweaks.presentation.TweaksState, currentLanguageLabel: kotlin.String): kotlin.String
+  skippable: false
+  restartable: false
+  params:
+    - section: STABLE (class with no mutable properties)
+    - state: UNSTABLE (has mutable properties or unstable members)
+    - currentLanguageLabel: STABLE (String is immutable)
+
+@Composable
+internal fun zed.rainxch.tweaks.presentation.tweaksSectionTitle(section: zed.rainxch.tweaks.presentation.components.desktop.DesktopSection): kotlin.String
+  skippable: false
+  restartable: false
+  params:
+    - section: STABLE (class with no mutable properties)
 

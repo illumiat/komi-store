@@ -1,17 +1,32 @@
 package zed.rainxch.tweaks.presentation.components.sections
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.domain.model.appearance.AppPersonality
+import zed.rainxch.core.presentation.icons.outlined.InstallMobile
+import zed.rainxch.core.presentation.icons.outlined.Inventory2
+import zed.rainxch.core.presentation.icons.outlined.Language
+import zed.rainxch.core.presentation.icons.outlined.Translate
+import zed.rainxch.core.presentation.icons.outlined.Wallpaper
 import zed.rainxch.core.presentation.utils.formatFileSize
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.feedback_hub_subtitle
 import zed.rainxch.githubstore.core.presentation.res.select_language
+import zed.rainxch.githubstore.core.presentation.res.tweaks_diagnostics_capture_default
+import zed.rainxch.githubstore.core.presentation.res.tweaks_diagnostics_capture_verbose
+import zed.rainxch.githubstore.core.presentation.res.tweaks_diagnostics_entry_title
+import zed.rainxch.githubstore.core.presentation.res.tweaks_diagnostics_summary_used
 import zed.rainxch.githubstore.core.presentation.res.tweaks_entry_access_tokens
 import zed.rainxch.githubstore.core.presentation.res.tweaks_entry_feedback
 import zed.rainxch.githubstore.core.presentation.res.tweaks_entry_subtitle_tap
+import zed.rainxch.githubstore.core.presentation.res.tweaks_section_connectivity
+import zed.rainxch.githubstore.core.presentation.res.tweaks_section_installs
+import zed.rainxch.githubstore.core.presentation.res.tweaks_section_look
+import zed.rainxch.githubstore.core.presentation.res.tweaks_section_storage
+import zed.rainxch.githubstore.core.presentation.res.tweaks_section_translation
 import zed.rainxch.tweaks.presentation.TweaksAction
 import zed.rainxch.tweaks.presentation.TweaksState
 import zed.rainxch.tweaks.presentation.components.appearance.AppearanceHeadline
@@ -35,7 +50,13 @@ fun ColumnScope.lookAndFeelSection(
     onNavigateToHiddenRepositories: () -> Unit = {},
     showHead: Boolean = true,
 ) {
-    if (showHead) SettingsSectionHead("外观与浏览", TweaksDecorSlot.LookAndFeel)
+    if (showHead) {
+        SettingsSectionHead(
+            label = stringResource(Res.string.tweaks_section_look),
+            slot = TweaksDecorSlot.LookAndFeel,
+            icon = Icons.Outlined.Wallpaper,
+        )
+    }
     AppearanceHeadline(
         personality = personality,
         accent = accent,
@@ -67,7 +88,13 @@ fun ColumnScope.connectivitySection(
     onNavigateToHostTokens: () -> Unit = {},
     showHead: Boolean = true,
 ) {
-    if (showHead) SettingsSectionHead("网络、镜像与源站", TweaksDecorSlot.Connectivity)
+    if (showHead) {
+        SettingsSectionHead(
+            label = stringResource(Res.string.tweaks_section_connectivity),
+            slot = TweaksDecorSlot.Connectivity,
+            icon = Icons.Outlined.Language,
+        )
+    }
     SourcesSectionContent(
         state = state,
         onAction = onAction,
@@ -91,7 +118,13 @@ fun ColumnScope.installsSection(
     onNavigateToSkippedUpdates: () -> Unit,
     showHead: Boolean = true,
 ) {
-    if (showHead) SettingsSectionHead("安装与更新", TweaksDecorSlot.InstallsUpdates)
+    if (showHead) {
+        SettingsSectionHead(
+            label = stringResource(Res.string.tweaks_section_installs),
+            slot = TweaksDecorSlot.InstallsUpdates,
+            icon = Icons.Outlined.InstallMobile,
+        )
+    }
     installSectionContent(state = state, onAction = onAction)
     updatesSectionContent(
         state = state,
@@ -106,7 +139,13 @@ fun ColumnScope.translationSection(
     onAction: (TweaksAction) -> Unit,
     showHead: Boolean = true,
 ) {
-    if (showHead) SettingsSectionHead("翻译与内容辅助", TweaksDecorSlot.Connectivity)
+    if (showHead) {
+        SettingsSectionHead(
+            label = stringResource(Res.string.tweaks_section_translation),
+            slot = TweaksDecorSlot.Connectivity,
+            icon = Icons.Outlined.Translate,
+        )
+    }
     translationSectionContent(state = state, onAction = onAction)
 }
 
@@ -118,23 +157,29 @@ fun ColumnScope.storageAndDiagnosticsSection(
     onOpenFeedback: () -> Unit,
     showHead: Boolean = true,
 ) {
-    if (showHead) SettingsSectionHead("存储、备份与诊断", TweaksDecorSlot.Diagnostics)
+    if (showHead) {
+        SettingsSectionHead(
+            label = stringResource(Res.string.tweaks_section_storage),
+            slot = TweaksDecorSlot.Diagnostics,
+            icon = Icons.Outlined.Inventory2,
+        )
+    }
     storageSectionContent(state = state, onAction = onAction)
     val captureLabel =
         if (state.diagnosticVerboseUntilEpochMs != null) {
-            "临时详细采集 (INFO + DEBUG)"
+            stringResource(Res.string.tweaks_diagnostics_capture_verbose)
         } else {
-            "默认门槛 (${state.diagnosticCaptureThreshold.name}+)"
+            stringResource(Res.string.tweaks_diagnostics_capture_default, state.diagnosticCaptureThreshold.name)
         }
     val usedSummary =
         if (state.diagnosticUsedBytes > 0L) {
-            "${formatFileSize(state.diagnosticUsedBytes)} · $captureLabel"
+            stringResource(Res.string.tweaks_diagnostics_summary_used, formatFileSize(state.diagnosticUsedBytes), captureLabel)
         } else {
             captureLabel
         }
     SettingsGroup {
         SettingsDrillRow(
-            title = "运行诊断与网络日志",
+            title = stringResource(Res.string.tweaks_diagnostics_entry_title),
             subtitle = usedSummary,
             onClick = onNavigateToDiagnostics,
         )

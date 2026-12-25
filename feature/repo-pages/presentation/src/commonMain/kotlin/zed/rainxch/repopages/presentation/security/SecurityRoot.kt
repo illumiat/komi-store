@@ -1,48 +1,40 @@
 package zed.rainxch.repopages.presentation.security
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.stringResource
+import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
-import zed.rainxch.core.presentation.components.surfaces.KomiSurface
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
-import zed.rainxch.core.presentation.locals.LocalStatusColors
-import zed.rainxch.core.presentation.utils.formatIsoDateOrRaw
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_security_advisories_header
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_security_no_advisories
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_security_no_policy
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_security_policy_header
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_security_title
-import zed.rainxch.githubstore.core.presentation.res.repo_pages_severity_critical
-import zed.rainxch.githubstore.core.presentation.res.repo_pages_severity_high
-import zed.rainxch.githubstore.core.presentation.res.repo_pages_severity_low
-import zed.rainxch.githubstore.core.presentation.res.repo_pages_severity_medium
-import zed.rainxch.githubstore.core.presentation.res.repo_pages_severity_unknown
-import zed.rainxch.repopages.domain.model.AdvisorySeverity
-import zed.rainxch.repopages.domain.model.SecurityAdvisory
 import zed.rainxch.repopages.domain.model.SecurityOverview
 import zed.rainxch.repopages.presentation.components.RepoMarkdown
 import zed.rainxch.repopages.presentation.components.RepoPagesError
 import zed.rainxch.repopages.presentation.components.RepoPagesLoading
 import zed.rainxch.repopages.presentation.components.RepoPagesTopBar
+import zed.rainxch.repopages.presentation.components.SecurityAdvisoryTileCard
+import zed.rainxch.repopages.presentation.components.SegmentedCollabTile
+
+private val SECURITY_STAGE_MAX_WIDTH = 880.dp
 
 @Composable
 fun SecurityRoot(
@@ -102,6 +94,7 @@ private fun SecurityScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SecurityContent(
     overview: SecurityOverview,
@@ -111,42 +104,50 @@ private fun SecurityContent(
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         item(key = "advisories_header") {
-            SectionHeader(stringResource(Res.string.repo_pages_security_advisories_header))
+            KomiStageRail(maxWidth = SECURITY_STAGE_MAX_WIDTH) {
+                SectionHeader(stringResource(Res.string.repo_pages_security_advisories_header))
+            }
         }
 
         if (overview.advisories.isEmpty()) {
             item(key = "advisories_empty") {
-                KomiText(
-                    text = stringResource(Res.string.repo_pages_security_no_advisories),
-                    role = KomiTextRole.Body,
-                    color = colors.onSurfaceVariant,
-                )
+                KomiStageRail(maxWidth = SECURITY_STAGE_MAX_WIDTH) {
+                    KomiText(
+                        text = stringResource(Res.string.repo_pages_security_no_advisories),
+                        role = KomiTextRole.Body,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         } else {
-            items(overview.advisories, key = { it.ghsaId }) { advisory ->
-                AdvisoryCard(advisory)
+            itemsIndexed(overview.advisories, key = { _, advisory -> advisory.ghsaId }) { index, advisory ->
+                KomiStageRail(maxWidth = SECURITY_STAGE_MAX_WIDTH) {
+                    SecurityAdvisoryTileCard(advisory = advisory, index = index, count = overview.advisories.size)
+                }
             }
         }
 
         item(key = "policy_header") {
-            SectionHeader(stringResource(Res.string.repo_pages_security_policy_header))
+            KomiStageRail(maxWidth = SECURITY_STAGE_MAX_WIDTH) {
+                SectionHeader(stringResource(Res.string.repo_pages_security_policy_header))
+            }
         }
         item(key = "policy_body") {
-            val policy = overview.securityPolicyMarkdown
-            if (policy.isNullOrBlank()) {
-                KomiText(
-                    text = stringResource(Res.string.repo_pages_security_no_policy),
-                    role = KomiTextRole.Body,
-                    color = colors.onSurfaceVariant,
-                )
-            } else {
-                KomiSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    RepoMarkdown(content = policy, modifier = Modifier.fillMaxWidth().padding(14.dp))
+            KomiStageRail(maxWidth = SECURITY_STAGE_MAX_WIDTH) {
+                val policy = overview.securityPolicyMarkdown
+                if (policy.isNullOrBlank()) {
+                    KomiText(
+                        text = stringResource(Res.string.repo_pages_security_no_policy),
+                        role = KomiTextRole.Body,
+                        color = colors.onSurfaceVariant,
+                    )
+                } else {
+                    SegmentedCollabTile(index = 0, count = 1) {
+                        RepoMarkdown(content = policy, modifier = Modifier.fillMaxWidth().padding(14.dp))
+                    }
                 }
             }
         }
@@ -158,86 +159,8 @@ private fun SectionHeader(text: String) {
     val colors = LocalPersonality.current.colors
     KomiText(
         text = text,
-        role = KomiTextRole.CardTitle,
-        color = colors.onBackground,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-}
-
-@Composable
-private fun AdvisoryCard(advisory: SecurityAdvisory) {
-    val colors = LocalPersonality.current.colors
-    val publishedDate =
-        remember(advisory.publishedAt) {
-            advisory.publishedAt?.let { formatIsoDateOrRaw(it) }
-        }
-    KomiSurface(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            KomiText(
-                text = advisory.summary,
-                role = KomiTextRole.ItemTitle,
-                color = colors.onSurface,
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SeverityBadge(advisory.severity)
-
-                val meta =
-                    buildString {
-                        advisory.cveId?.let { append(it) }
-                        publishedDate?.let {
-                            if (isNotEmpty()) append(" · ")
-                            append(it)
-                        }
-                    }
-                if (meta.isNotEmpty()) {
-                    KomiText(
-                        text = meta,
-                        role = KomiTextRole.Caption,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-            }
-
-            advisory.description?.takeIf { it.isNotBlank() }?.let { description ->
-                RepoMarkdown(content = description, modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
-}
-
-@Composable
-private fun SeverityBadge(severity: AdvisorySeverity) {
-    val statusColors = LocalStatusColors.current
-    val shape = LocalPersonality.current.shape
-    val color =
-        when (severity) {
-            AdvisorySeverity.CRITICAL -> statusColors.severityCritical
-            AdvisorySeverity.HIGH -> statusColors.severityHigh
-            AdvisorySeverity.MEDIUM -> statusColors.severityMedium
-            AdvisorySeverity.LOW -> statusColors.severityLow
-            AdvisorySeverity.UNKNOWN -> statusColors.severityUnknown
-        }
-    val label =
-        when (severity) {
-            AdvisorySeverity.CRITICAL -> stringResource(Res.string.repo_pages_severity_critical)
-            AdvisorySeverity.HIGH -> stringResource(Res.string.repo_pages_severity_high)
-            AdvisorySeverity.MEDIUM -> stringResource(Res.string.repo_pages_severity_medium)
-            AdvisorySeverity.LOW -> stringResource(Res.string.repo_pages_severity_low)
-            AdvisorySeverity.UNKNOWN -> stringResource(Res.string.repo_pages_severity_unknown)
-        }
-    KomiText(
-        text = label,
-        role = KomiTextRole.LabelSmall,
-        color = color,
-        modifier =
-            Modifier
-                .background(color.copy(alpha = 0.16f), RoundedCornerShape(shape.cornerSmall))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+        role = KomiTextRole.SectionTitle,
+        color = colors.primary,
+        modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
     )
 }

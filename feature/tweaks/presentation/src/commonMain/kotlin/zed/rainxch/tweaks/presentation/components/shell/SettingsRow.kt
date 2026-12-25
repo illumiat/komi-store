@@ -1,12 +1,19 @@
 package zed.rainxch.tweaks.presentation.components.shell
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import zed.rainxch.core.presentation.components.lists.KomiListRow
+import zed.rainxch.core.presentation.locals.LocalPersonality
+import zed.rainxch.core.presentation.personality.ClassicPersonality
+
+internal val SETTINGS_TILE_INNER_CORNER = 4.dp
 
 fun Modifier.settingsRowDivider(
     color: Color,
@@ -37,13 +44,23 @@ fun SettingsRow(
     onClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
+    val personality = LocalPersonality.current
+    val isClassic = personality is ClassicPersonality
+    val tileModifier =
+        if (isClassic) {
+            Modifier
+                .clip(RoundedCornerShape(SETTINGS_TILE_INNER_CORNER))
+                .background(personality.colors.surfaceContainer)
+        } else {
+            Modifier
+        }
     KomiListRow(
         title = title,
-        modifier = modifier,
+        modifier = modifier.then(tileModifier),
         subtitle = subtitle,
         strong = strong,
         enabled = enabled,
-        showDivider = !last,
+        showDivider = !isClassic && !last,
         onClick = onClick,
         trailing = trailing,
     )

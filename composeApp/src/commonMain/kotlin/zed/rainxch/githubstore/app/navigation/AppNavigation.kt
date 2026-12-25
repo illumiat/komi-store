@@ -570,19 +570,21 @@ private fun AppNavHost(
                                     initialCompareHead = codeArgs.compareHeadTag,
                                 )
                             },
-                            issuesAndPullsTabContent = { owner, repo, sourceHost ->
+                            issuesAndPullsTabContent = { owner, repo, sourceHost, openIssuesCount ->
                                 RepoIssuesAndPullsPane(
                                     owner = owner,
                                     repo = repo,
                                     sourceHost = sourceHost,
-                                    onOpenIssues = { o, r, h ->
-                                        navigateFromShell(GithubStoreGraph.RepoIssuesScreen(owner = o, repo = r, sourceHost = h))
-                                    },
-                                    onOpenPulls = { o, r, h ->
-                                        navigateFromShell(GithubStoreGraph.RepoPullsScreen(owner = o, repo = r, sourceHost = h))
-                                    },
-                                    onOpenSecurity = { o, r, h ->
-                                        navigateFromShell(GithubStoreGraph.RepoSecurityScreen(owner = o, repo = r, sourceHost = h))
+                                    openIssuesCount = openIssuesCount,
+                                    onOpenIssueDetail = { o, r, number, h ->
+                                        navigateFromShell(
+                                            GithubStoreGraph.RepoIssueDetailScreen(
+                                                owner = o,
+                                                repo = r,
+                                                issueNumber = number,
+                                                sourceHost = h,
+                                            ),
+                                        )
                                     },
                                 )
                             },

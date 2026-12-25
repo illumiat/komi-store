@@ -57,8 +57,13 @@ import zed.rainxch.githubstore.core.presentation.res.announcements_title
 import zed.rainxch.githubstore.core.presentation.res.favourites
 import zed.rainxch.githubstore.core.presentation.res.followers
 import zed.rainxch.githubstore.core.presentation.res.following
+import zed.rainxch.githubstore.core.presentation.res.profile_about_feedback_subtitle
+import zed.rainxch.githubstore.core.presentation.res.profile_about_feedback_title
 import zed.rainxch.githubstore.core.presentation.res.profile_favourites_description
 import zed.rainxch.githubstore.core.presentation.res.profile_host_tokens
+import zed.rainxch.githubstore.core.presentation.res.profile_inbox_subtitle
+import zed.rainxch.githubstore.core.presentation.res.profile_inbox_title
+import zed.rainxch.githubstore.core.presentation.res.profile_inbox_unread_count
 import zed.rainxch.githubstore.core.presentation.res.profile_login
 import zed.rainxch.githubstore.core.presentation.res.profile_recently_viewed_description
 import zed.rainxch.githubstore.core.presentation.res.profile_repos
@@ -160,8 +165,8 @@ private fun LazyListScope.profileSecondarySections(
                         onClick = { onAction(ProfileAction.OnTweaksClick) },
                     ),
                     KomiListItem(
-                        title = "关于与反馈",
-                        subtitle = "版本新特性、开源许可证与反馈",
+                        title = stringResource(Res.string.profile_about_feedback_title),
+                        subtitle = stringResource(Res.string.profile_about_feedback_subtitle),
                         icon = Icons.Outlined.Info,
                         onClick = { onAction(ProfileAction.OnAboutSheetOpen) },
                     ),
@@ -179,8 +184,13 @@ private fun buildLibraryItems(
 ) = buildList {
     add(
         KomiListItem(
-            title = "收件箱",
-            subtitle = if (unreadInboxCount > 0) "$unreadInboxCount 条未读通知" else "通知与 My Issues / PRs",
+            title = stringResource(Res.string.profile_inbox_title),
+            subtitle =
+                if (unreadInboxCount > 0) {
+                    stringResource(Res.string.profile_inbox_unread_count, unreadInboxCount)
+                } else {
+                    stringResource(Res.string.profile_inbox_subtitle)
+                },
             icon = Icons.Outlined.Email,
             selected = isTwoPane && state.activeWorkspace == ProfileWorkspaceSection.INBOX,
             trailing = if (unreadInboxCount > 0) KomiListTrailing.UnreadDot else KomiListTrailing.Chevron,

@@ -58,6 +58,7 @@ import zed.rainxch.tweaks.presentation.TweaksState
 import zed.rainxch.tweaks.presentation.components.shell.SettingsExpandableRow
 import zed.rainxch.tweaks.presentation.components.shell.SettingsGroup
 import zed.rainxch.tweaks.presentation.components.shell.SettingsRow
+import zed.rainxch.tweaks.presentation.components.shell.SettingsStackedRow
 import zed.rainxch.tweaks.presentation.connection.PasteProxyUrlSheet
 import zed.rainxch.tweaks.presentation.model.ProxyScopeFormState
 import zed.rainxch.tweaks.presentation.model.ProxyType
@@ -131,16 +132,17 @@ fun connectionSectionContent(
                 expanded = state.expandedProxyScope == scope,
                 onToggle = { onAction(TweaksAction.OnProxyScopeExpandToggle(scope)) },
             ) {
-                KomiSegmented(
-                    selected = useMain,
-                    onSelect = { onAction(TweaksAction.OnScopeUseMainToggled(scope, it)) },
-                    size = KomiIconButtonSize.Sm,
-                    items =
-                        persistentListOf(
-                            KomiSegmentedItem(value = true, title = stringResource(Res.string.tweaks_connection_use_main)),
-                            KomiSegmentedItem(value = false, title = stringResource(Res.string.tweaks_connection_custom)),
-                        ),
-                )
+                    KomiSegmented(
+                        selected = useMain,
+                        onSelect = { onAction(TweaksAction.OnScopeUseMainToggled(scope, it)) },
+                        size = KomiIconButtonSize.Sm,
+                        fullWidth = true,
+                        items =
+                            persistentListOf(
+                                KomiSegmentedItem(value = true, title = stringResource(Res.string.tweaks_connection_use_main)),
+                                KomiSegmentedItem(value = false, title = stringResource(Res.string.tweaks_connection_custom)),
+                            ),
+                    )
                 AnimatedVisibility(visible = !useMain) {
                     Column {
                         Spacer(Modifier.height(10.dp))
@@ -203,19 +205,18 @@ fun connectionSectionContent(
                     )
                 },
             )
-            SettingsRow(
+            SettingsStackedRow(
                 title = stringResource(Res.string.tweaks_connection_max_threads_title),
                 subtitle = stringResource(Res.string.tweaks_connection_max_threads_description),
                 last = true,
-                trailing = {
+                trailingBadge = {
                     KomiText(
                         text = state.maxConcurrentRequests.toString(),
                         role = KomiTextRole.CardTitle,
                         color = colors.primary,
                     )
                 },
-            )
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            ) {
                 KomiSlider(
                     value = state.maxConcurrentRequests.toFloat(),
                     onValueChange = { value ->
@@ -273,6 +274,7 @@ private fun ProxyTypeSegmented(
         selected = selected,
         onSelect = onSelected,
         size = KomiIconButtonSize.Sm,
+        fullWidth = true,
         items =
             persistentListOf(
                 KomiSegmentedItem(value = ProxyType.NONE, title = stringResource(Res.string.tweaks_connection_mode_no_proxy)),

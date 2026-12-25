@@ -1,52 +1,49 @@
 package zed.rainxch.repopages.presentation.pulls
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.ObserveLazyLoadMore
-import zed.rainxch.core.presentation.components.chips.KomiChip
-import zed.rainxch.core.presentation.components.chips.KomiChipKind
+import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
+import zed.rainxch.core.presentation.components.buttons.KomiSegmented
+import zed.rainxch.core.presentation.components.buttons.KomiSegmentedItem
+import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
-import zed.rainxch.core.presentation.components.surfaces.KomiSurface
-import zed.rainxch.core.presentation.components.text.KomiText
-import zed.rainxch.core.presentation.components.text.KomiTextRole
-import zed.rainxch.core.presentation.locals.LocalPersonality
-import zed.rainxch.core.presentation.locals.LocalStatusColors
 import zed.rainxch.githubstore.core.presentation.res.Res
-import zed.rainxch.githubstore.core.presentation.res.repo_pages_issue_opened_by
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issues_filter_closed
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issues_filter_open
-import zed.rainxch.githubstore.core.presentation.res.repo_pages_pr_draft
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_pulls_empty_closed
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_pulls_empty_open
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_pulls_title
 import zed.rainxch.repopages.domain.model.IssueState
-import zed.rainxch.repopages.domain.model.PullRequestState
-import zed.rainxch.repopages.domain.model.RepoPullRequest
+import zed.rainxch.repopages.presentation.components.PullTileRow
 import zed.rainxch.repopages.presentation.components.RepoPagesEmpty
 import zed.rainxch.repopages.presentation.components.RepoPagesError
 import zed.rainxch.repopages.presentation.components.RepoPagesLoading
 import zed.rainxch.repopages.presentation.components.RepoPagesTopBar
+
+private val PULLS_STAGE_MAX_WIDTH = 880.dp
 
 @Composable
 fun PullsRoot(
@@ -87,25 +84,20 @@ private fun PullsScreen(
                     .fillMaxSize()
                     .padding(innerPadding),
         ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                KomiChip(
-                    label = stringResource(Res.string.repo_pages_issues_filter_open),
-                    kind = KomiChipKind.Filter,
-                    selected = state.filter == IssueState.OPEN,
-                    onClick = { onAction(PullsAction.OnFilterChange(IssueState.OPEN)) },
-                )
-
-                KomiChip(
-                    label = stringResource(Res.string.repo_pages_issues_filter_closed),
-                    kind = KomiChipKind.Filter,
-                    selected = state.filter == IssueState.CLOSED,
-                    onClick = { onAction(PullsAction.OnFilterChange(IssueState.CLOSED)) },
+            KomiStageRail(maxWidth = PULLS_STAGE_MAX_WIDTH, horizontalPadding = 16.dp) {
+                KomiSegmented(
+                    selected = state.filter,
+                    onSelect = { onAction(PullsAction.OnFilterChange(it)) },
+                    size = KomiIconButtonSize.Sm,
+                    items =
+                        persistentListOf(
+                            KomiSegmentedItem(value = IssueState.OPEN, title = stringResource(Res.string.repo_pages_issues_filter_open)),
+                            KomiSegmentedItem(
+                                value = IssueState.CLOSED,
+                                title = stringResource(Res.string.repo_pages_issues_filter_closed),
+                            ),
+                        ),
+                    modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
 
@@ -143,6 +135,7 @@ private fun PullsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PullsList(
     state: PullsUiState,
@@ -160,91 +153,23 @@ private fun PullsList(
         state = listState,
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        items(state.pulls, key = { it.number }) { pull ->
-            PullRow(pull = pull, onClick = { onOpenPull(pull.number) })
+        itemsIndexed(state.pulls, key = { _, pull -> pull.number }) { index, pull ->
+            KomiStageRail(maxWidth = PULLS_STAGE_MAX_WIDTH) {
+                PullTileRow(pull = pull, index = index, count = state.pulls.size, onClick = { onOpenPull(pull.number) })
+            }
         }
 
         if (state.isLoadingMore) {
             item(key = "loading_more") {
+                Spacer(Modifier.height(10.dp))
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     KomiCircularProgress(modifier = Modifier.size(24.dp))
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PullRow(
-    pull: RepoPullRequest,
-    onClick: () -> Unit,
-) {
-    val colors = LocalPersonality.current.colors
-    val shape = LocalPersonality.current.shape
-    KomiSurface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val statusColors = LocalStatusColors.current
-            val pullStateColor =
-                when (pull.state) {
-                    PullRequestState.OPEN -> statusColors.pullOpen
-                    PullRequestState.MERGED -> statusColors.pullMerged
-                    PullRequestState.CLOSED -> statusColors.pullClosed
-                }
-
-            Box(
-                modifier =
-                    Modifier
-                        .padding(top = 5.dp)
-                        .size(10.dp)
-                        .background(color = pullStateColor, shape = RoundedCornerShape(shape.cornerSmall)),
-            )
-
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (pull.isDraft) {
-                        KomiText(
-                            text = stringResource(Res.string.repo_pages_pr_draft),
-                            role = KomiTextRole.Caption,
-                            color = colors.onSurfaceVariant,
-                            modifier =
-                                Modifier
-                                    .background(colors.surfaceContainerHigh, RoundedCornerShape(shape.cornerSmall))
-                                    .padding(horizontal = 6.dp, vertical = 1.dp),
-                        )
-                    }
-
-                    KomiText(
-                        text = pull.title,
-                        role = KomiTextRole.ItemTitle,
-                        color = colors.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                KomiText(
-                    text =
-                        "#${pull.number} · " +
-                            stringResource(Res.string.repo_pages_issue_opened_by, pull.authorLogin),
-                    role = KomiTextRole.Body,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

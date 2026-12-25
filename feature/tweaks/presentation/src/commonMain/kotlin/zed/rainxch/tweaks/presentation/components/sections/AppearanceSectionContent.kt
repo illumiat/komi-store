@@ -20,6 +20,7 @@ import zed.rainxch.tweaks.presentation.TweaksAction
 import zed.rainxch.tweaks.presentation.TweaksState
 import zed.rainxch.tweaks.presentation.components.shell.SettingsGroup
 import zed.rainxch.tweaks.presentation.components.shell.SettingsRow
+import zed.rainxch.tweaks.presentation.components.shell.SettingsStackedRow
 import zed.rainxch.tweaks.presentation.components.shell.SettingsValuePill
 import kotlin.math.roundToInt
 import kotlinx.collections.immutable.persistentListOf
@@ -71,41 +72,41 @@ fun appearanceSectionContent(
     SettingsGroup(modifier = modifier) {
         when (state.selectedPersonality) {
             AppPersonality.MANGA -> {
-                SettingsRow(
+                SettingsStackedRow(
                     title = stringResource(Res.string.appearance_section_paper),
-                    trailing = {
-                        KomiSegmented(
-                            selected = state.mangaPaper,
-                            onSelect = { onAction(TweaksAction.OnMangaPaperSelected(it)) },
-                            size = KomiIconButtonSize.Sm,
-                            items =
-                                persistentListOf(
-                                    KomiSegmentedItem(value = MangaPaperId.DAY, title = stringResource(Res.string.paper_day)),
-                                    KomiSegmentedItem(value = MangaPaperId.NIGHT, title = stringResource(Res.string.paper_night)),
-                                    KomiSegmentedItem(value = MangaPaperId.NORD, title = stringResource(Res.string.paper_nord)),
-                                ),
-                        )
-                    },
-                )
+                ) {
+                    KomiSegmented(
+                        selected = state.mangaPaper,
+                        onSelect = { onAction(TweaksAction.OnMangaPaperSelected(it)) },
+                        size = KomiIconButtonSize.Sm,
+                        fullWidth = true,
+                        items =
+                            persistentListOf(
+                                KomiSegmentedItem(value = MangaPaperId.DAY, title = stringResource(Res.string.paper_day)),
+                                KomiSegmentedItem(value = MangaPaperId.NIGHT, title = stringResource(Res.string.paper_night)),
+                                KomiSegmentedItem(value = MangaPaperId.NORD, title = stringResource(Res.string.paper_nord)),
+                            ),
+                    )
+                }
             }
 
             AppPersonality.CLASSIC -> {
-                SettingsRow(
+                SettingsStackedRow(
                     title = stringResource(Res.string.appearance_section_mode),
-                    trailing = {
-                        KomiSegmented(
-                            selected = isDarkToChoice(state.isDarkTheme),
-                            onSelect = { onAction(TweaksAction.OnDarkThemeChange(choiceToIsDark(it))) },
-                            size = KomiIconButtonSize.Sm,
-                            items =
-                                persistentListOf(
-                                    KomiSegmentedItem(value = ModeChoice.LIGHT, title = stringResource(Res.string.theme_light)),
-                                    KomiSegmentedItem(value = ModeChoice.DARK, title = stringResource(Res.string.theme_dark)),
-                                    KomiSegmentedItem(value = ModeChoice.SYSTEM, title = stringResource(Res.string.theme_system)),
-                                ),
-                        )
-                    },
-                )
+                ) {
+                    KomiSegmented(
+                        selected = isDarkToChoice(state.isDarkTheme),
+                        onSelect = { onAction(TweaksAction.OnDarkThemeChange(choiceToIsDark(it))) },
+                        size = KomiIconButtonSize.Sm,
+                        fullWidth = true,
+                        items =
+                            persistentListOf(
+                                KomiSegmentedItem(value = ModeChoice.LIGHT, title = stringResource(Res.string.theme_light)),
+                                KomiSegmentedItem(value = ModeChoice.DARK, title = stringResource(Res.string.theme_dark)),
+                                KomiSegmentedItem(value = ModeChoice.SYSTEM, title = stringResource(Res.string.theme_system)),
+                            ),
+                    )
+                }
 
                 if (amoledVisible) {
                     SettingsRow(
@@ -123,22 +124,22 @@ fun appearanceSectionContent(
         }
 
         // How Explore, Top Charts and Search lay out repositories.
-        SettingsRow(
+        SettingsStackedRow(
             title = stringResource(Res.string.repo_layout_title),
             last = !desktop && displayModes.isEmpty(),
-            trailing = {
-                KomiSegmented(
-                    selected = state.isRepoGridLayout,
-                    onSelect = { onAction(TweaksAction.OnRepoLayoutSelected(it)) },
-                    size = KomiIconButtonSize.Sm,
-                    items =
-                        persistentListOf(
-                            KomiSegmentedItem(value = false, title = stringResource(Res.string.repo_layout_list)),
-                            KomiSegmentedItem(value = true, title = stringResource(Res.string.repo_layout_grid)),
-                        ),
-                )
-            },
-        )
+        ) {
+            KomiSegmented(
+                selected = state.isRepoGridLayout,
+                onSelect = { onAction(TweaksAction.OnRepoLayoutSelected(it)) },
+                size = KomiIconButtonSize.Sm,
+                fullWidth = true,
+                items =
+                    persistentListOf(
+                        KomiSegmentedItem(value = false, title = stringResource(Res.string.repo_layout_list)),
+                        KomiSegmentedItem(value = true, title = stringResource(Res.string.repo_layout_grid)),
+                    ),
+            )
+        }
 
         if (displayModes.isNotEmpty()) {
             val displayModeEntries =
@@ -193,64 +194,64 @@ fun appearanceSectionContent(
                 },
             )
 
-            SettingsRow(
+            SettingsStackedRow(
                 title = stringResource(Res.string.content_width_title),
                 subtitle = stringResource(Res.string.content_width_description),
-                trailing = {
-                    KomiSegmented(
-                        selected = state.contentWidth,
-                        onSelect = { onAction(TweaksAction.OnContentWidthSelected(it)) },
-                        size = KomiIconButtonSize.Sm,
-                        items = ContentWidth.entries.map { KomiSegmentedItem(value = it, title = it.displayName) }.toImmutableList(),
-                    )
-                },
+            ) {
+                KomiSegmented(
+                    selected = state.contentWidth,
+                    onSelect = { onAction(TweaksAction.OnContentWidthSelected(it)) },
+                    size = KomiIconButtonSize.Sm,
+                    fullWidth = true,
+                    items = ContentWidth.entries.map { KomiSegmentedItem(value = it, title = it.displayName) }.toImmutableList(),
+                )
+            }
+        }
+
+        SettingsStackedRow(
+            title = stringResource(Res.string.tweaks_motion_title),
+            subtitle = stringResource(Res.string.tweaks_motion_subtitle),
+            last = desktop,
+        ) {
+            KomiSegmented(
+                selected = state.motionPreference,
+                onSelect = { onAction(TweaksAction.OnMotionPreferenceSelected(it)) },
+                size = KomiIconButtonSize.Sm,
+                fullWidth = true,
+                items =
+                    persistentListOf(
+                        KomiSegmentedItem(value = AppMotionPreference.SYSTEM, title = stringResource(Res.string.tweaks_motion_system)),
+                        KomiSegmentedItem(value = AppMotionPreference.FULL, title = stringResource(Res.string.tweaks_motion_full)),
+                        KomiSegmentedItem(value = AppMotionPreference.SUBTLE, title = stringResource(Res.string.tweaks_motion_subtle)),
+                        KomiSegmentedItem(value = AppMotionPreference.OFF, title = stringResource(Res.string.tweaks_motion_off)),
+                    ),
             )
         }
 
-        SettingsRow(
-            title = "动画与动效强度",
-            subtitle = "调整页面过渡、弹性反馈与进度动效档位",
-            last = desktop,
-            trailing = {
-                KomiSegmented(
-                    selected = state.motionPreference,
-                    onSelect = { onAction(TweaksAction.OnMotionPreferenceSelected(it)) },
-                    size = KomiIconButtonSize.Sm,
-                    items =
-                        persistentListOf(
-                            KomiSegmentedItem(value = AppMotionPreference.SYSTEM, title = "系统"),
-                            KomiSegmentedItem(value = AppMotionPreference.FULL, title = "标准"),
-                            KomiSegmentedItem(value = AppMotionPreference.SUBTLE, title = "克制"),
-                            KomiSegmentedItem(value = AppMotionPreference.OFF, title = "关闭"),
-                        ),
-                )
-            },
-        )
-
         if (!desktop) {
-            SettingsRow(
+            SettingsStackedRow(
                 title = stringResource(Res.string.tweaks_chrome_placement_title),
                 subtitle = stringResource(Res.string.tweaks_chrome_placement_subtitle),
                 last = true,
-                trailing = {
-                    KomiSegmented(
-                        selected = state.chromePlacement,
-                        onSelect = { onAction(TweaksAction.OnChromePlacementSelected(it)) },
-                        size = KomiIconButtonSize.Sm,
-                        items =
-                            persistentListOf(
-                                KomiSegmentedItem(
-                                    value = ChromePlacement.BOTTOM,
-                                    title = stringResource(Res.string.tweaks_chrome_placement_bottom),
-                                ),
-                                KomiSegmentedItem(
-                                    value = ChromePlacement.TOP,
-                                    title = stringResource(Res.string.tweaks_chrome_placement_top),
-                                ),
+            ) {
+                KomiSegmented(
+                    selected = state.chromePlacement,
+                    onSelect = { onAction(TweaksAction.OnChromePlacementSelected(it)) },
+                    size = KomiIconButtonSize.Sm,
+                    fullWidth = true,
+                    items =
+                        persistentListOf(
+                            KomiSegmentedItem(
+                                value = ChromePlacement.BOTTOM,
+                                title = stringResource(Res.string.tweaks_chrome_placement_bottom),
                             ),
-                    )
-                },
-            )
+                            KomiSegmentedItem(
+                                value = ChromePlacement.TOP,
+                                title = stringResource(Res.string.tweaks_chrome_placement_top),
+                            ),
+                        ),
+                )
+            }
         }
     }
 }

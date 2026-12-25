@@ -3,6 +3,7 @@ package zed.rainxch.details.presentation
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -153,7 +154,9 @@ fun DetailsRoot(
     onNavigateToIssuesWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
     onNavigateToSecurityWithHost: ((owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
     codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
-    issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
+    issuesAndPullsTabContent: (
+        @Composable (owner: String, repo: String, sourceHost: String?, openIssuesCount: Int?) -> Unit
+    )? = null,
     viewModel: DetailsViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -652,7 +655,9 @@ fun DetailsScreen(
     onNavigateToAuthentication: (() -> Unit)? = null,
     onOpenRoutingSettings: (() -> Unit)? = null,
     codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
-    issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
+    issuesAndPullsTabContent: (
+        @Composable (owner: String, repo: String, sourceHost: String?, openIssuesCount: Int?) -> Unit
+    )? = null,
 ) {
     val activeReadme =
         if (state.aboutTranslation.isShowingTranslation && !state.aboutTranslation.translatedText.isNullOrBlank()) {
@@ -776,6 +781,61 @@ fun DetailsScreen(
                         showExpandRail = isWideDetail && state.isMasterRailCollapsed && state.repository != null,
                         onExpandRail = { onAction(DetailsAction.ToggleMasterRail) },
                     )
+                    val repoForTab = state.repository
+                    if (repoForTab != null && state.selectedTab == DetailsTab.ISSUES) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (issuesAndPullsTabContent != null) {
+                                issuesAndPullsTabContent(
+                                    repoForTab.owner.login,
+                                    repoForTab.name,
+                                    repoForTab.sourceHost,
+                                    state.stats?.openIssues,
+                                )
+                            } else {
+                                KomiStageRail(maxWidth = readingWidthDp, modifier = Modifier.padding(16.dp)) {
+                                    KomiButton(
+                                        onClick = { onOpenIssues?.invoke() },
+                                        label = stringResource(Res.string.details_open_issues_fallback),
+                                        variant = KomiButtonVariant.Tonal,
+                                        enabled = onOpenIssues != null,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (repoForTab != null && state.selectedTab == DetailsTab.CODE) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        ) {
+                            if (codeTabContent != null) {
+                                codeTabContent(
+                                    DetailsCodeTabArgs(
+                                        owner = repoForTab.owner.login,
+                                        repo = repoForTab.name,
+                                        sourceHost = repoForTab.sourceHost,
+                                        defaultBranch = repoForTab.defaultBranch.ifBlank { "main" },
+                                        installedVersionTag =
+                                            state.installedApp
+                                                ?.takeIf { it.isReallyInstalled() }
+                                                ?.installedVersion,
+                                        compareBaseTag = state.compareBaseTag,
+                                        compareHeadTag = state.compareHeadTag,
+                                    ),
+                                )
+                            } else {
+                                KomiStageRail(maxWidth = readingWidthDp, modifier = Modifier.padding(16.dp)) {
+                                    KomiButton(
+                                        onClick = { onAction(DetailsAction.OpenRepoInBrowser) },
+                                        label = stringResource(Res.string.details_browse_code_fallback),
+                                        variant = KomiButtonVariant.Outline,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
                     val isDesktopPlatform = remember { isDesktop() }
                     Box(
                         modifier =
@@ -901,58 +961,17 @@ fun DetailsScreen(
                                                 }
                                             }
 
-                                            DetailsTab.ISSUES -> {
-                                                item(key = "issues_slot") {
-                                                    val repo = state.repository
-                                                    if (issuesAndPullsTabContent != null) {
-                                                        issuesAndPullsTabContent(repo.owner.login, repo.name, repo.sourceHost)
-                                                    } else {
-                                                        KomiStageRail(maxWidth = readingWidthDp) {
-                                                            KomiButton(
-                                                                onClick = { onOpenIssues?.invoke() },
-                                                                label = "查看议题与 Pull Requests",
-                                                                variant = KomiButtonVariant.Tonal,
-                                                                enabled = onOpenIssues != null,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-
-                                            DetailsTab.CODE -> {
-                                                item(key = "code_slot") {
-                                                    val repo = state.repository
-                                                    if (codeTabContent != null) {
-                                                        codeTabContent(
-                                                            DetailsCodeTabArgs(
-                                                                owner = repo.owner.login,
-                                                                repo = repo.name,
-                                                                sourceHost = repo.sourceHost,
-                                                                defaultBranch = repo.defaultBranch.ifBlank { "main" },
-                                                                installedVersionTag =
-                                                                    state.installedApp
-                                                                        ?.takeIf { it.isReallyInstalled() }
-                                                                        ?.installedVersion,
-                                                                compareBaseTag = state.compareBaseTag,
-                                                                compareHeadTag = state.compareHeadTag,
-                                                            ),
-                                                        )
-                                                    } else {
-                                                        KomiStageRail(maxWidth = readingWidthDp) {
-                                                            KomiButton(
-                                                                onClick = { onAction(DetailsAction.OpenRepoInBrowser) },
-                                                                label = "在浏览器浏览仓库源码",
-                                                                variant = KomiButtonVariant.Outline,
-                                                            )
-                                                        }
-                                                    }
-                                                }
+                                            DetailsTab.ISSUES,
+                                            DetailsTab.CODE,
+                                            -> {
+                                                // Rendered in dedicated full-height viewports above to avoid nested LazyColumns.
                                             }
                                         }
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
             }
