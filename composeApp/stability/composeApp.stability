@@ -75,11 +75,15 @@ public fun zed.rainxch.githubstore.app.navigation.BottomNavigation(currentScreen
     - tabCard: STABLE (marked @Stable or @Immutable)
 
 @Composable
-private fun zed.rainxch.githubstore.app.navigation.ExploreHubBody(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, feedState: zed.rainxch.feed.presentation.FeedState, homeState: zed.rainxch.home.presentation.HomeState, discoverGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, chartsGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, followingListState: androidx.compose.foundation.lazy.LazyListState, bottomInset: androidx.compose.ui.unit.Dp, onNavigateToDetails: kotlin.Function1<kotlin.Long, kotlin.Unit>, onNavigateToSearch: kotlin.Function0<kotlin.Unit>, onNavigateToProfile: kotlin.Function0<kotlin.Unit>, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, onFeedAction: kotlin.Function1<zed.rainxch.feed.presentation.FeedAction, kotlin.Unit>, onHomeAction: kotlin.Function1<zed.rainxch.home.presentation.HomeAction, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+private fun zed.rainxch.githubstore.app.navigation.ExploreHubBody(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, onSelectTab: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, activePlatform: zed.rainxch.core.domain.model.repository.DiscoveryPlatform, showSearchButton: kotlin.Boolean, onOpenPlatformPicker: kotlin.Function0<kotlin.Unit>, feedState: zed.rainxch.feed.presentation.FeedState, homeState: zed.rainxch.home.presentation.HomeState, discoverGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, chartsGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, followingListState: androidx.compose.foundation.lazy.LazyListState, bottomInset: androidx.compose.ui.unit.Dp, onNavigateToDetails: kotlin.Function1<kotlin.Long, kotlin.Unit>, onNavigateToSearch: kotlin.Function0<kotlin.Unit>, onNavigateToProfile: kotlin.Function0<kotlin.Unit>, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, onFeedAction: kotlin.Function1<zed.rainxch.feed.presentation.FeedAction, kotlin.Unit>, onHomeAction: kotlin.Function1<zed.rainxch.home.presentation.HomeAction, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - selectedTab: STABLE (class with no mutable properties)
+    - onSelectTab: STABLE (function type)
+    - activePlatform: STABLE (class with no mutable properties)
+    - showSearchButton: STABLE (primitive type)
+    - onOpenPlatformPicker: STABLE (function type)
     - feedState: STABLE (marked @Stable or @Immutable)
     - homeState: STABLE (marked @Stable or @Immutable)
     - discoverGridState: STABLE (marked @Stable or @Immutable)
@@ -96,6 +100,18 @@ private fun zed.rainxch.githubstore.app.navigation.ExploreHubBody(selectedTab: z
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
+private fun zed.rainxch.githubstore.app.navigation.ExploreHubHeaderRow(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, onSelectTab: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, activePlatform: zed.rainxch.core.domain.model.repository.DiscoveryPlatform, showSearchButton: kotlin.Boolean, onOpenPlatformPicker: kotlin.Function0<kotlin.Unit>, onNavigateToSearch: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - selectedTab: STABLE (class with no mutable properties)
+    - onSelectTab: STABLE (function type)
+    - activePlatform: STABLE (class with no mutable properties)
+    - showSearchButton: STABLE (primitive type)
+    - onOpenPlatformPicker: STABLE (function type)
+    - onNavigateToSearch: STABLE (function type)
+
+@Composable
 public fun zed.rainxch.githubstore.app.navigation.ExploreHubRoot(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, onSelectTab: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, onNavigateToDetails: kotlin.Function1<@[ParameterName(name = \, onNavigateToSearch: kotlin.Function0<kotlin.Unit>, onNavigateToProfile: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, onNavigateToAuthentication: kotlin.Function0<kotlin.Unit>?, onOpenRoutingSettings: kotlin.Function0<kotlin.Unit>?, feedViewModel: zed.rainxch.feed.presentation.FeedViewModel, homeViewModel: zed.rainxch.home.presentation.HomeViewModel): kotlin.Unit
   skippable: true
   restartable: true
@@ -110,19 +126,6 @@ public fun zed.rainxch.githubstore.app.navigation.ExploreHubRoot(selectedTab: ze
     - onOpenRoutingSettings: STABLE (function type)
     - feedViewModel: UNSTABLE (has mutable properties or unstable members)
     - homeViewModel: UNSTABLE (has mutable properties or unstable members)
-
-@Composable
-private fun zed.rainxch.githubstore.app.navigation.ExploreHubTopBar(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, onSelectTab: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, activePlatform: zed.rainxch.core.domain.model.repository.DiscoveryPlatform, isWideShell: kotlin.Boolean, isBottomTabCard: kotlin.Boolean, onOpenPlatformPicker: kotlin.Function0<kotlin.Unit>, onNavigateToSearch: kotlin.Function0<kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - selectedTab: STABLE (class with no mutable properties)
-    - onSelectTab: STABLE (function type)
-    - activePlatform: STABLE (class with no mutable properties)
-    - isWideShell: STABLE (primitive type)
-    - isBottomTabCard: STABLE (primitive type)
-    - onOpenPlatformPicker: STABLE (function type)
-    - onNavigateToSearch: STABLE (function type)
 
 @Composable
 private fun zed.rainxch.githubstore.app.navigation.ObserveExploreHubEffects(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab, feedEvents: kotlinx.coroutines.flow.Flow<zed.rainxch.feed.presentation.FeedEvent>, homeEvents: kotlinx.coroutines.flow.Flow<zed.rainxch.home.presentation.HomeEvent>, discoverGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, chartsGridState: androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState, toastState: zed.rainxch.core.presentation.components.overlays.KomiToastState, onFeedAction: kotlin.Function1<zed.rainxch.feed.presentation.FeedAction, kotlin.Unit>, onSetVisibleScene: kotlin.Function1<zed.rainxch.githubstore.app.navigation.ExploreHubTab, kotlin.Unit>, onScenesInvisible: kotlin.Function0<kotlin.Unit>): kotlin.Unit

@@ -434,7 +434,7 @@ private fun ClassicBottomSheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
         sheetState = sheetState,
-        containerColor = colors.surface,
+        containerColor = colors.surfaceContainerHigh,
         contentColor = colors.onSurface,
     ) {
         Column(

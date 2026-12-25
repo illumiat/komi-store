@@ -1753,4 +1753,5 @@
     <string name="tweaks_chrome_placement_bottom">Bottom</string>
     <string name="tweaks_chrome_placement_top">Top</string>
     <string name="tweaks_connection_concurrency_section">Concurrency &amp; loading</string>
+    <string name="repo_card_read">Read</string>
 </resources>

@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +25,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.presentation.components.adaptive.rememberIsWideShell
@@ -75,11 +79,12 @@ fun KomiScaffold(
     val inkDividers = isManga && dividers
     val isCompactBottomClassic = !isManga && !isWideShell && chromePlacement == ChromePlacement.BOTTOM
     val tabCard = LocalTabCardSlot.current?.takeIf { isCompactBottomClassic }
-    val useBottomChrome = isCompactBottomClassic && tabCard == null
+    val useBottomChrome = isCompactBottomClassic && tabCard == null && bottomBar == null
     val chrome = rememberScaffoldChrome(enabled = useBottomChrome)
     val scaffoldTopBar = topBar.takeIf { tabCard == null }
     val scaffoldFab = floatingActionButton.takeIf { tabCard == null }
     val fabInBar = chrome?.hasActionBar == true
+    val layoutDirection = LocalLayoutDirection.current
 
     Box(modifier = modifier.fillMaxSize().scrollsChrome(chrome).foldsTabCard(tabCard)) {
         HandTopBarToTabCard(slot = tabCard, topBar = topBar)
@@ -106,11 +111,12 @@ fun KomiScaffold(
                 },
                 floatingActionButton = { if (!fabInBar) scaffoldFab?.invoke() },
             ) { innerPadding ->
+                val contentPadding = resolveContentPadding(innerPadding, fabInBar, layoutDirection)
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (isManga) {
                         MangaScaffoldDecorations(grid = grid, screentone = screentone)
                     }
-                    content(innerPadding)
+                    content(contentPadding)
                     chrome?.let {
                         FloatingActionBar(
                             chrome = it,
@@ -181,6 +187,24 @@ private fun BoxScope.FloatingActionBar(
         )
     }
 }
+
+private val ActionBarClearance = 76.dp
+
+private fun resolveContentPadding(
+    innerPadding: PaddingValues,
+    fabInBar: Boolean,
+    layoutDirection: LayoutDirection,
+): PaddingValues =
+    if (fabInBar) {
+        PaddingValues(
+            start = innerPadding.calculateStartPadding(layoutDirection),
+            top = innerPadding.calculateTopPadding(),
+            end = innerPadding.calculateEndPadding(layoutDirection),
+            bottom = innerPadding.calculateBottomPadding() + ActionBarClearance,
+        )
+    } else {
+        innerPadding
+    }
 
 @Composable
 private fun PreviewScaffold() {

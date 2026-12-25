@@ -1653,4 +1653,5 @@
     <string name="tweaks_chrome_placement_bottom">底部单手</string>
     <string name="tweaks_chrome_placement_top">顶部标准</string>
     <string name="tweaks_connection_concurrency_section">并发与加载</string>
+    <string name="repo_card_read">查看</string>
 </resources>

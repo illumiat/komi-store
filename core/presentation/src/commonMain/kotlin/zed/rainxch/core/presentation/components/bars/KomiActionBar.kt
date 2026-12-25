@@ -1,5 +1,6 @@
 package zed.rainxch.core.presentation.components.bars
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -105,8 +107,15 @@ fun KomiActionBar(
 @Composable
 private fun ClassicActions(content: @Composable RowScope.() -> Unit) {
     val colors = LocalPersonality.current.colors
+    val amoledBorder =
+        if (colors.background == Color.Black) {
+            Modifier.border(1.dp, colors.outlineVariant, FloatingToolbarDefaults.ContainerShape)
+        } else {
+            Modifier
+        }
     HorizontalFloatingToolbar(
         expanded = true,
+        modifier = amoledBorder,
         colors =
             FloatingToolbarDefaults.standardFloatingToolbarColors(
                 toolbarContainerColor = colors.surfaceContainerHigh,

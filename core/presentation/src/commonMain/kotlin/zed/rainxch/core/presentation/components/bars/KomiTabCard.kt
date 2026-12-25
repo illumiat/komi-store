@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,7 +155,12 @@ internal fun HandTopBarToTabCard(
     slot: KomiTabCardSlot?,
     topBar: (@Composable () -> Unit)?,
 ) {
-    if (slot != null) topBar?.invoke()
+    if (slot == null) return
+    if (topBar != null) {
+        topBar()
+    } else {
+        HandToTabCard(slot = slot, search = null, actions = null)
+    }
 }
 
 internal fun Modifier.foldsTabCard(slot: KomiTabCardSlot?): Modifier = if (slot == null) this else nestedScroll(slot.state.foldConnection)
@@ -271,9 +277,17 @@ private fun CardSurface(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val colors = LocalPersonality.current.colors
+    val border =
+        if (colors.background == Color.Black) {
+            BorderStroke(1.dp, colors.outlineVariant)
+        } else {
+            null
+        }
     Surface(
         shape = RoundedCornerShape(CardCorner),
-        color = LocalPersonality.current.colors.elevatedCard,
+        color = colors.surfaceContainerHigh,
+        border = border,
         shadowElevation = CardElevation,
         modifier = modifier.fillMaxWidth(),
         content = content,
@@ -309,7 +323,13 @@ private fun TabToggle(
 private fun SearchPill(onClick: () -> Unit) {
     val personality = LocalPersonality.current
     val colors = personality.colors
-    val container = (personality as? ClassicPersonality)?.colorScheme?.surfaceContainerHighest ?: colors.surfaceContainer
+    val colorScheme = (personality as? ClassicPersonality)?.colorScheme
+    val container =
+        when {
+            colorScheme == null -> colors.surfaceContainer
+            colors.isDark -> colorScheme.surfaceContainerHighest
+            else -> colorScheme.surfaceContainerLowest
+        }
     Surface(
         onClick = onClick,
         shape = CircleShape,

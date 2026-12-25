@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,6 +67,7 @@ fun <T> KomiSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     size: KomiIconButtonSize = KomiIconButtonSize.Md,
+    fullWidth: Boolean = false,
 ) {
     when (val personality = LocalPersonality.current) {
         is MangaPersonality -> {
@@ -76,6 +78,7 @@ fun <T> KomiSegmented(
                 onSelect = onSelect,
                 modifier = modifier,
                 size = size,
+                fullWidth = fullWidth,
             )
         }
 
@@ -86,6 +89,7 @@ fun <T> KomiSegmented(
                 onSelect = onSelect,
                 modifier = modifier,
                 size = size,
+                fullWidth = fullWidth,
             )
         }
     }
@@ -99,6 +103,7 @@ private fun <T> MangaSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     size: KomiIconButtonSize,
+    fullWidth: Boolean,
 ) {
     val colors = personality.colors
     val metrics = size.metrics
@@ -107,6 +112,7 @@ private fun <T> MangaSegmented(
     Row(
         modifier =
             modifier
+                .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
                 .height(metrics.box)
                 .hardShadow(offset = DpOffset(metrics.shadow, metrics.shadow), color = colors.shadow, shape = shape)
                 .background(colors.surface, shape)
@@ -131,6 +137,7 @@ private fun <T> MangaSegmented(
                 colors = colors,
                 metrics = metrics,
                 onSelect = onSelect,
+                modifier = if (fullWidth) Modifier.weight(1f) else Modifier,
             )
         }
     }
@@ -143,6 +150,7 @@ private fun <T> MangaSegmentCell(
     colors: zed.rainxch.core.presentation.personality.model.PersonalityColors,
     metrics: KomiIconButtonMetrics,
     onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
@@ -157,7 +165,7 @@ private fun <T> MangaSegmentCell(
 
     Box(
         modifier =
-            Modifier
+            modifier
                 .fillMaxHeight()
                 .defaultMinSize(minWidth = metrics.box)
                 .inkFocusRing(focused = { focused }, color = colors.primary)
@@ -179,6 +187,7 @@ private fun <T> ClassicSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     size: KomiIconButtonSize,
+    fullWidth: Boolean,
 ) {
     val personality = LocalPersonality.current
     val colors = personality.colors
@@ -188,7 +197,7 @@ private fun <T> ClassicSegmented(
     val visualHeight = maxOf(metrics.box, CONNECTED_SEGMENT_MIN_HEIGHT)
 
     Row(
-        modifier = modifier,
+        modifier = modifier.then(if (fullWidth) Modifier.fillMaxWidth() else Modifier),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -213,7 +222,11 @@ private fun <T> ClassicSegmented(
                         onSelect(item.value)
                     }
                 },
-                modifier = Modifier.height(visualHeight).defaultMinSize(minWidth = minWidth),
+                modifier =
+                    Modifier
+                        .then(if (fullWidth) Modifier.weight(1f) else Modifier)
+                        .height(visualHeight)
+                        .defaultMinSize(minWidth = minWidth),
                 shapes = shapes,
                 colors =
                     ToggleButtonDefaults.colors(

@@ -1,6 +1,7 @@
 package zed.rainxch.core.presentation.components.lists
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,6 +54,7 @@ import zed.rainxch.core.presentation.icons.outlined.Schedule
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
+import zed.rainxch.core.presentation.personality.classic.classicPressScale
 import zed.rainxch.core.presentation.personality.classicPersonality
 import zed.rainxch.core.presentation.personality.manga.MangaAccent
 import zed.rainxch.core.presentation.personality.manga.MangaPaper
@@ -88,12 +91,25 @@ fun KomiList(
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
                 items.forEachIndexed { index, item ->
+                    val interaction = remember { MutableInteractionSource() }
+                    val tileShape = ListItemDefaults.segmentedShapes(index, items.size).shape
                     ItemRow(
                         item = item,
                         showDivider = false,
+                        interactionSource = interaction,
+                        clipRow = false,
                         modifier =
                             Modifier
-                                .clip(ListItemDefaults.segmentedShapes(index, items.size).shape)
+                                .then(
+                                    if (item.enabled) {
+                                        Modifier.classicPressScale(
+                                            interactionSource = interaction,
+                                            motion = personality.motion,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ).clip(tileShape)
                                 .background(personality.colors.surfaceContainer),
                     )
                 }
@@ -107,18 +123,23 @@ private fun ItemRow(
     item: KomiListItem,
     showDivider: Boolean,
     modifier: Modifier = Modifier,
+    interactionSource: MutableInteractionSource? = null,
+    clipRow: Boolean = true,
 ) {
-    KomiListRow(
+    KomiListRowContent(
         title = item.title,
         modifier = modifier,
         subtitle = item.subtitle,
         icon = item.icon,
         onClick = rowClick(item),
         onLongClick = item.onLongClick,
+        strong = false,
         destructive = item.destructive,
         selected = item.selected,
         enabled = item.enabled,
         showDivider = showDivider,
+        interactionSource = interactionSource,
+        clipRow = clipRow,
         trailing = { RowTrailing(item.trailing) },
     )
 }
@@ -157,7 +178,6 @@ fun KomiListContainer(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun KomiListRow(
     title: String,
@@ -173,57 +193,92 @@ fun KomiListRow(
     showDivider: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
 ) {
+    KomiListRowContent(
+        title = title,
+        modifier = modifier,
+        subtitle = subtitle,
+        icon = icon,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        strong = strong,
+        destructive = destructive,
+        selected = selected,
+        enabled = enabled,
+        showDivider = showDivider,
+        interactionSource = null,
+        clipRow = true,
+        trailing = trailing,
+    )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun KomiListRowContent(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector?,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+    strong: Boolean,
+    destructive: Boolean,
+    selected: Boolean,
+    enabled: Boolean,
+    showDivider: Boolean,
+    interactionSource: MutableInteractionSource?,
+    clipRow: Boolean,
+    modifier: Modifier = Modifier,
+    trailing: @Composable (() -> Unit)? = null,
+) {
     val personality = LocalPersonality.current
     val colors = personality.colors
-    val shape = personality.shape
     val isManga = personality is MangaPersonality
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val titleColor =
-        when {
-            destructive -> colors.error
-            selected && !isManga -> colors.onPrimaryContainer
-            else -> colors.onSurface
+    val (titleColor, subtitleColor) = resolveRowTextColors(colors, isManga, selected, destructive)
+    val (rowPadding, rowGap) =
+        if (isManga) {
+            PaddingValues(horizontal = 14.dp, vertical = 12.dp) to 14.dp
+        } else {
+            PaddingValues(horizontal = 12.dp, vertical = 10.dp) to 16.dp
         }
-    val subtitleColor =
-        if (selected && !isManga) colors.onPrimaryContainer else colors.onSurfaceVariant
-    val clickModifier =
-        when {
-            onClick == null && onLongClick == null -> {
-                Modifier
-            }
-
-            isManga -> {
-                Modifier.combinedClickable(
-                    interactionSource = interaction,
-                    indication = null,
+    val pressable = enabled && (onClick != null || onLongClick != null)
+    val ownClassicPress = !isManga && interactionSource == null
+    val pressScale =
+        if (ownClassicPress && pressable) {
+            Modifier.classicPressScale(interactionSource = interaction, motion = personality.motion)
+        } else {
+            Modifier
+        }
+    val rowModifier =
+        modifier
+            .fillMaxWidth()
+            .then(pressScale)
+            .then(
+                listRowDecorationModifier(
+                    personality = personality,
+                    focused = focused,
+                    hovered = hovered,
+                    selected = selected,
+                    showDivider = showDivider,
+                    hasLeading = icon != null,
+                    clipRow = clipRow,
+                ),
+            ).then(
+                listRowClickModifier(
+                    isManga = isManga,
+                    interaction = interaction,
                     enabled = enabled,
+                    onClick = onClick,
                     onLongClick = onLongClick,
-                    onClick = onClick ?: {},
-                )
-            }
+                ),
+            ).padding(rowPadding)
+            .alpha(if (enabled) 1f else DISABLED_ALPHA)
 
-            else -> {
-                Modifier.combinedClickable(enabled = enabled, onLongClick = onLongClick, onClick = onClick ?: {})
-            }
-        }
     Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .then(if (isManga) Modifier.inkFocusRing(focused = { focused }, color = colors.primary) else Modifier)
-                .then(if (!isManga) Modifier.clip(RoundedCornerShape(shape.cornerSmall)) else Modifier)
-                .then(rowFill(selected, hovered, isManga, colors.surfaceVariant, colors.primaryContainer))
-                .then(rowDivider(showDivider, isManga, icon != null, colors.outline, colors.outlineVariant))
-                .then(selectionBar(selected && isManga, colors.primary))
-                .then(clickModifier)
-                .padding(
-                    horizontal = if (isManga) 14.dp else 12.dp,
-                    vertical = if (isManga) 12.dp else 10.dp,
-                ).alpha(if (enabled) 1f else DISABLED_ALPHA),
+        modifier = rowModifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (isManga) 14.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(rowGap),
     ) {
         if (icon != null) {
             RowLeadingIcon(
@@ -232,7 +287,7 @@ fun KomiListRow(
                 selected = selected,
                 destructive = destructive,
                 colors = colors,
-                borderWidth = shape.borderChip,
+                borderWidth = personality.shape.borderChip,
             )
         }
 
@@ -257,6 +312,91 @@ fun KomiListRow(
         }
 
         trailing?.invoke()
+    }
+}
+
+private fun resolveRowTextColors(
+    colors: zed.rainxch.core.presentation.personality.model.PersonalityColors,
+    isManga: Boolean,
+    selected: Boolean,
+    destructive: Boolean,
+): Pair<androidx.compose.ui.graphics.Color, androidx.compose.ui.graphics.Color> {
+    val selectedClassic = selected && !isManga
+    val titleColor =
+        when {
+            destructive -> colors.error
+            selectedClassic -> colors.onPrimaryContainer
+            else -> colors.onSurface
+        }
+    val subtitleColor = if (selectedClassic) colors.onPrimaryContainer else colors.onSurfaceVariant
+    return titleColor to subtitleColor
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun listRowClickModifier(
+    isManga: Boolean,
+    interaction: MutableInteractionSource,
+    enabled: Boolean,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)?,
+): Modifier {
+    if (onClick == null && onLongClick == null) return Modifier
+    val indication = if (isManga) null else LocalIndication.current
+    return Modifier.combinedClickable(
+        interactionSource = interaction,
+        indication = indication,
+        enabled = enabled,
+        onLongClick = onLongClick,
+        onClick = onClick ?: {},
+    )
+}
+
+@Suppress("LongParameterList")
+private fun listRowDecorationModifier(
+    personality: zed.rainxch.core.presentation.personality.Personality,
+    focused: Boolean,
+    hovered: Boolean,
+    selected: Boolean,
+    showDivider: Boolean,
+    hasLeading: Boolean,
+    clipRow: Boolean,
+): Modifier {
+    val colors = personality.colors
+    val base =
+        when (personality) {
+            is MangaPersonality -> {
+                val fill = if (selected || hovered) Modifier.background(colors.surfaceVariant) else Modifier
+                val bar =
+                    if (selected) {
+                        Modifier.drawBehind {
+                            drawRect(color = colors.primary, size = Size(SelectionBarWidth.toPx(), size.height))
+                        }
+                    } else {
+                        Modifier
+                    }
+                Modifier.inkFocusRing(focused = { focused }, color = colors.primary).then(fill).then(bar)
+            }
+
+            is ClassicPersonality -> {
+                val clip = if (clipRow) Modifier.clip(RoundedCornerShape(personality.shape.cornerSmall)) else Modifier
+                val fill = if (selected) Modifier.background(colors.primaryContainer) else Modifier
+                clip.then(fill)
+            }
+        }
+    if (!showDivider) return base
+    val isManga = personality is MangaPersonality
+    val (strokeDp, lineColor) = if (isManga) 2.dp to colors.outline else 1.dp to colors.outlineVariant
+    val startDp = if (!isManga && hasLeading) ClassicDividerInset else 0.dp
+    return base.drawBehind {
+        val stroke = strokeDp.toPx()
+        val y = size.height - stroke / 2f
+        drawLine(
+            color = lineColor,
+            start = Offset(startDp.toPx(), y),
+            end = Offset(size.width, y),
+            strokeWidth = stroke,
+        )
     }
 }
 
@@ -309,54 +449,6 @@ private fun RowLeadingIcon(
     }
 }
 
-private fun rowFill(
-    selected: Boolean,
-    hovered: Boolean,
-    isManga: Boolean,
-    mangaFill: androidx.compose.ui.graphics.Color,
-    classicFill: androidx.compose.ui.graphics.Color,
-): Modifier =
-    when {
-        selected -> Modifier.background(if (isManga) mangaFill else classicFill)
-        hovered && isManga -> Modifier.background(mangaFill)
-        else -> Modifier
-    }
-
-private fun rowDivider(
-    show: Boolean,
-    isManga: Boolean,
-    hasLeading: Boolean,
-    mangaColor: androidx.compose.ui.graphics.Color,
-    classicColor: androidx.compose.ui.graphics.Color,
-): Modifier =
-    if (!show) {
-        Modifier
-    } else {
-        Modifier.drawBehind {
-            val stroke = (if (isManga) 2.dp else 1.dp).toPx()
-            val startX = if (!isManga && hasLeading) ClassicDividerInset.toPx() else 0f
-            val y = size.height - stroke / 2f
-            drawLine(
-                color = if (isManga) mangaColor else classicColor,
-                start = Offset(startX, y),
-                end = Offset(size.width, y),
-                strokeWidth = stroke,
-            )
-        }
-    }
-
-private fun selectionBar(
-    show: Boolean,
-    color: androidx.compose.ui.graphics.Color,
-): Modifier =
-    if (!show) {
-        Modifier
-    } else {
-        Modifier.drawBehind {
-            drawRect(color = color, size = Size(SelectionBarWidth.toPx(), size.height))
-        }
-    }
-
 @Composable
 private fun RowTrailing(trailing: KomiListTrailing) {
     val colors = LocalPersonality.current.colors
@@ -369,13 +461,23 @@ private fun RowTrailing(trailing: KomiListTrailing) {
             KomiListTrailing.None -> {}
 
             KomiListTrailing.Chevron -> {
-                Chevron()
+                KomiIcon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
             is KomiListTrailing.Value -> {
                 KomiText(text = trailing.text, role = KomiTextRole.Mono, color = colors.onSurfaceVariant, maxLines = 1)
 
-                Chevron()
+                KomiIcon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
             is KomiListTrailing.Badge -> {
@@ -395,7 +497,12 @@ private fun RowTrailing(trailing: KomiListTrailing) {
                     )
                 }
 
-                Chevron()
+                KomiIcon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
             KomiListTrailing.UnreadDot -> {
@@ -407,7 +514,12 @@ private fun RowTrailing(trailing: KomiListTrailing) {
                             .background(colors.error),
                 )
 
-                Chevron()
+                KomiIcon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
             is KomiListTrailing.Toggle -> {
@@ -415,16 +527,6 @@ private fun RowTrailing(trailing: KomiListTrailing) {
             }
         }
     }
-}
-
-@Composable
-private fun Chevron() {
-    KomiIcon(
-        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-        contentDescription = null,
-        tint = LocalPersonality.current.colors.onSurfaceVariant,
-        modifier = Modifier.size(20.dp),
-    )
 }
 
 private fun rowClick(item: KomiListItem): () -> Unit {

@@ -3,6 +3,13 @@ package zed.rainxch.core.presentation.personality.manga
 import androidx.compose.ui.graphics.Color
 import zed.rainxch.core.presentation.personality.model.PersonalityColors
 
+private val DayErrorContainer = Color(0xFFF9DEDC)
+private val DayOnErrorContainer = Color(0xFF410E0B)
+private val NightErrorContainer = Color(0xFF531B16)
+private val NightOnErrorContainer = Color(0xFFFFDAD6)
+private val NordErrorContainer = Color(0xFF52282F)
+private val NordOnErrorContainer = Color(0xFFFAD8DB)
+
 private data class PaperInk(
     val page: Color,
     val panel: Color,
@@ -12,6 +19,8 @@ private data class PaperInk(
     val shadow: Color,
     val error: Color,
     val onError: Color,
+    val errorContainer: Color,
+    val onErrorContainer: Color,
     val screentoneOpacity: Float,
     val gridOpacity: Float,
 )
@@ -28,6 +37,8 @@ private fun paperInk(paper: MangaPaper): PaperInk =
                 shadow = Color(0xFF1B150D),
                 error = Color(0xFFB3261E),
                 onError = Color(0xFFFFFFFF),
+                errorContainer = DayErrorContainer,
+                onErrorContainer = DayOnErrorContainer,
                 screentoneOpacity = 0.16f,
                 gridOpacity = 0.05f,
             )
@@ -43,6 +54,8 @@ private fun paperInk(paper: MangaPaper): PaperInk =
                 shadow = Color(0xFF000000),
                 error = Color(0xFFFF6B5E),
                 onError = Color(0xFF1B150D),
+                errorContainer = NightErrorContainer,
+                onErrorContainer = NightOnErrorContainer,
                 screentoneOpacity = 0.20f,
                 gridOpacity = 0.06f,
             )
@@ -58,6 +71,8 @@ private fun paperInk(paper: MangaPaper): PaperInk =
                 shadow = Color(0xFF20242E),
                 error = Color(0xFFE5818A),
                 onError = Color(0xFF20242E),
+                errorContainer = NordErrorContainer,
+                onErrorContainer = NordOnErrorContainer,
                 screentoneOpacity = 0.16f,
                 gridOpacity = 0.05f,
             )
@@ -88,6 +103,8 @@ fun mangaColors(
         divider = ink.ink.copy(alpha = 0.4f),
         error = ink.error,
         onError = ink.onError,
+        errorContainer = ink.errorContainer,
+        onErrorContainer = ink.onErrorContainer,
         shadow = ink.shadow,
         scrim = ink.shadow,
         screentoneOpacity = ink.screentoneOpacity,

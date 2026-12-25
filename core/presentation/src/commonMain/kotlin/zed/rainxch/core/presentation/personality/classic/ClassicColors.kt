@@ -4,12 +4,12 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.materialkolor.PaletteStyle
-import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.material3.dynamicColorScheme
 import zed.rainxch.core.domain.model.appearance.AccentId
 import zed.rainxch.core.presentation.personality.model.PersonalityColors
 
-// Material's 2025 color spec, TonalSpot: the seed's hue drives primary, secondary and
+// Material's 2026 color spec, TonalSpot: the seed's hue drives primary, secondary and
 // tertiary stay near it, and the neutrals carry a trace of it, as wallpaper colors do.
 fun classicColorScheme(
     accent: AccentId,
@@ -23,7 +23,7 @@ fun classicColorScheme(
                 seedColor = accent.seed,
                 isDark = dark,
                 style = if (accent == AccentId.MONO) PaletteStyle.Monochrome else PaletteStyle.TonalSpot,
-                specVersion = ColorSpec.SpecVersion.SPEC_2025,
+                specVersion = ColorSpec.SpecVersion.SPEC_2026,
             )
     return if (dark && amoled) scheme.amoled() else scheme
 }
@@ -39,7 +39,7 @@ fun classicSeedScheme(
             seedColor = seed,
             isDark = dark,
             style = PaletteStyle.TonalSpot,
-            specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            specVersion = ColorSpec.SpecVersion.SPEC_2026,
         )
     return if (dark && amoled) scheme.amoled() else scheme
 }
@@ -71,7 +71,10 @@ private fun ColorScheme.amoled(): ColorScheme =
 
 private const val DARK_LUMINANCE_THRESHOLD = 0.5f
 
-// Komi's surface is the card fill, which Material calls surfaceContainerLow.
+// 4-tier MD 3E tonal hierarchy across light, dark, and AMOLED:
+// L0 canvas = background (T98/T6/Black), rail = surfaceContainerLow/Lowest/Black;
+// L1 cards & segmented tiles = surfaceContainer (T94/T12/T12), flat inset = surfaceContainerLow;
+// L2 floating chrome & modals = surfaceContainerHigh (T92/T17/T17).
 internal fun ColorScheme.toClassicColors(): PersonalityColors {
     val isAmoledDark = background == Color.Black
     val isDark = background.luminance() < DARK_LUMINANCE_THRESHOLD
@@ -79,19 +82,9 @@ internal fun ColorScheme.toClassicColors(): PersonalityColors {
         when {
             isAmoledDark -> Color.Black
             isDark -> surfaceContainerLowest
-            else -> surfaceContainer
+            else -> surfaceContainerLow
         }
-    val canvas =
-        when {
-            isAmoledDark -> surfaceContainerLowest
-            else -> background
-        }
-    val card =
-        when {
-            isAmoledDark -> surfaceContainer
-            isDark -> surfaceContainerLow
-            else -> surfaceContainerLowest
-        }
+    val canvas = if (isAmoledDark) Color.Black else background
     return PersonalityColors(
         primary = primary,
         onPrimary = onPrimary,
@@ -110,12 +103,14 @@ internal fun ColorScheme.toClassicColors(): PersonalityColors {
         divider = outlineVariant,
         error = error,
         onError = onError,
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer,
         shadow = Color.Black,
         scrim = scrim,
         screentoneOpacity = 0f,
         gridOpacity = 0f,
         shellTray = tray,
         stageCanvas = canvas,
-        elevatedCard = card,
+        elevatedCard = surfaceContainer,
     )
 }

@@ -2,13 +2,13 @@ package zed.rainxch.githubstore.app.navigation
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -130,25 +130,25 @@ fun ExploreHubRoot(
         }
     }
     val activeTicket = if (selectedTab == ExploreHubTab.CHARTS) homeViewModel.sceneTicket else feedViewModel.sceneTicket
+    val showHeaderSearchButton = !isWideShell && !isBottomTabCard
 
     CompositionLocalProvider(LocalSceneTicket provides activeTicket) {
         KomiScaffold(
             modifier = modifier.testTag(KomiTestTags.SCREEN_EXPLORE),
-            topBar = {
-                ExploreHubTopBar(
-                    selectedTab = selectedTab,
-                    onSelectTab = onSelectTab,
-                    activePlatform = activePlatform,
-                    isWideShell = isWideShell,
-                    isBottomTabCard = isBottomTabCard,
-                    onOpenPlatformPicker = onOpenPlatformPicker,
-                    onNavigateToSearch = onNavigateToSearch,
-                )
-            },
+            topBar =
+                if (isBottomTabCard) {
+                    { KomiTopBar(title = "") }
+                } else {
+                    null
+                },
             toastState = toastState,
         ) { innerPadding ->
             ExploreHubBody(
                 selectedTab = selectedTab,
+                onSelectTab = onSelectTab,
+                activePlatform = activePlatform,
+                showSearchButton = showHeaderSearchButton,
+                onOpenPlatformPicker = onOpenPlatformPicker,
                 feedState = feedState,
                 homeState = homeState,
                 discoverGridState = discoverGridState,
@@ -227,12 +227,11 @@ private fun ObserveExploreHubEffects(
 
 @Suppress("LongParameterList")
 @Composable
-private fun ExploreHubTopBar(
+private fun ExploreHubHeaderRow(
     selectedTab: ExploreHubTab,
     onSelectTab: (ExploreHubTab) -> Unit,
     activePlatform: DiscoveryPlatform,
-    isWideShell: Boolean,
-    isBottomTabCard: Boolean,
+    showSearchButton: Boolean,
     onOpenPlatformPicker: () -> Unit,
     onNavigateToSearch: () -> Unit,
 ) {
@@ -242,52 +241,29 @@ private fun ExploreHubTopBar(
             KomiSegmentedItem(value = ExploreHubTab.CHARTS, title = stringResource(Res.string.explore_tab_charts)),
             KomiSegmentedItem(value = ExploreHubTab.FOLLOWING, title = stringResource(Res.string.explore_tab_following)),
         )
-    if (isBottomTabCard) {
-        KomiTopBar(
-            title = "",
-            search = {
-                KomiSegmented(
-                    selected = selectedTab,
-                    items = segments,
-                    size = KomiIconButtonSize.Sm,
-                    onSelect = onSelectTab,
-                )
-            },
-            actions = {
-                DiscoveryPlatformButton(
-                    platform = activePlatform,
-                    onClick = onOpenPlatformPicker,
-                    compact = true,
-                )
-                DiscoverySearchButton(onClick = onNavigateToSearch)
-            },
-        )
-    } else {
-        KomiStageRail(
-            maxWidth = EXPLORE_STAGE_MAX_WIDTH,
-            horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD,
-            modifier = Modifier.statusBarsPadding(),
+    KomiStageRail(
+        maxWidth = EXPLORE_STAGE_MAX_WIDTH,
+        horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                KomiSegmented(
-                    selected = selectedTab,
-                    items = segments,
-                    size = KomiIconButtonSize.Sm,
-                    onSelect = onSelectTab,
-                )
-                Spacer(Modifier.weight(1f))
-                if (!isWideShell) {
-                    DiscoverySearchButton(onClick = onNavigateToSearch)
-                }
-                DiscoveryPlatformButton(
-                    platform = activePlatform,
-                    onClick = onOpenPlatformPicker,
-                )
+            KomiSegmented(
+                selected = selectedTab,
+                items = segments,
+                size = KomiIconButtonSize.Sm,
+                onSelect = onSelectTab,
+            )
+            Spacer(Modifier.weight(1f))
+            if (showSearchButton) {
+                DiscoverySearchButton(onClick = onNavigateToSearch)
             }
+            DiscoveryPlatformButton(
+                platform = activePlatform,
+                onClick = onOpenPlatformPicker,
+            )
         }
     }
 }
@@ -296,6 +272,10 @@ private fun ExploreHubTopBar(
 @Composable
 private fun ExploreHubBody(
     selectedTab: ExploreHubTab,
+    onSelectTab: (ExploreHubTab) -> Unit,
+    activePlatform: DiscoveryPlatform,
+    showSearchButton: Boolean,
+    onOpenPlatformPicker: () -> Unit,
     feedState: FeedState,
     homeState: HomeState,
     discoverGridState: LazyStaggeredGridState,
@@ -329,54 +309,64 @@ private fun ExploreHubBody(
         }
     }
 
-    AnimatedContent(
-        targetState = selectedTab,
-        modifier = modifier,
-        transitionSpec = {
-            KomiMotionSpecs.segmentedSwitch(
-                motion = motion,
-                forward = targetState.ordinal >= initialState.ordinal,
-                resizing = isResizing,
-            )
-        },
-        label = "explore-hub-segment",
-    ) { tab ->
-        when (tab) {
-            ExploreHubTab.DISCOVER -> {
-                FeedPaneContent(
-                    state = feedState,
-                    mode = FeedMode.DISCOVER,
-                    listState = discoverGridState,
-                    followingListState = followingListState,
-                    bottomInset = bottomInset,
-                    onNavigateToAuthentication = onNavigateToAuthentication,
-                    onOpenRoutingSettings = onOpenRoutingSettings,
-                    onAction = dispatchFeedAction,
+    Column(modifier = modifier) {
+        ExploreHubHeaderRow(
+            selectedTab = selectedTab,
+            onSelectTab = onSelectTab,
+            activePlatform = activePlatform,
+            showSearchButton = showSearchButton,
+            onOpenPlatformPicker = onOpenPlatformPicker,
+            onNavigateToSearch = onNavigateToSearch,
+        )
+        AnimatedContent(
+            targetState = selectedTab,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                KomiMotionSpecs.segmentedSwitch(
+                    motion = motion,
+                    forward = targetState.ordinal >= initialState.ordinal,
+                    resizing = isResizing,
                 )
-            }
+            },
+            label = "explore-hub-segment",
+        ) { tab ->
+            when (tab) {
+                ExploreHubTab.DISCOVER -> {
+                    FeedPaneContent(
+                        state = feedState,
+                        mode = FeedMode.DISCOVER,
+                        listState = discoverGridState,
+                        followingListState = followingListState,
+                        bottomInset = bottomInset,
+                        onNavigateToAuthentication = onNavigateToAuthentication,
+                        onOpenRoutingSettings = onOpenRoutingSettings,
+                        onAction = dispatchFeedAction,
+                    )
+                }
 
-            ExploreHubTab.CHARTS -> {
-                ChartsPaneContent(
-                    state = homeState,
-                    listState = chartsGridState,
-                    bottomInset = bottomInset,
-                    onNavigateToAuthentication = onNavigateToAuthentication,
-                    onOpenRoutingSettings = onOpenRoutingSettings,
-                    onAction = dispatchHomeAction,
-                )
-            }
+                ExploreHubTab.CHARTS -> {
+                    ChartsPaneContent(
+                        state = homeState,
+                        listState = chartsGridState,
+                        bottomInset = bottomInset,
+                        onNavigateToAuthentication = onNavigateToAuthentication,
+                        onOpenRoutingSettings = onOpenRoutingSettings,
+                        onAction = dispatchHomeAction,
+                    )
+                }
 
-            ExploreHubTab.FOLLOWING -> {
-                FeedPaneContent(
-                    state = feedState,
-                    mode = FeedMode.FOLLOWING,
-                    listState = discoverGridState,
-                    followingListState = followingListState,
-                    bottomInset = bottomInset,
-                    onNavigateToAuthentication = onNavigateToAuthentication,
-                    onOpenRoutingSettings = onOpenRoutingSettings,
-                    onAction = dispatchFeedAction,
-                )
+                ExploreHubTab.FOLLOWING -> {
+                    FeedPaneContent(
+                        state = feedState,
+                        mode = FeedMode.FOLLOWING,
+                        listState = discoverGridState,
+                        followingListState = followingListState,
+                        bottomInset = bottomInset,
+                        onNavigateToAuthentication = onNavigateToAuthentication,
+                        onOpenRoutingSettings = onOpenRoutingSettings,
+                        onAction = dispatchFeedAction,
+                    )
+                }
             }
         }
     }
