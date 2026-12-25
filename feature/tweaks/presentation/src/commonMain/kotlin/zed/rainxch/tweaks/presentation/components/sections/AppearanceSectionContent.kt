@@ -6,6 +6,7 @@ import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.domain.model.appearance.AppMotionPreference
 import zed.rainxch.core.domain.model.appearance.AppPersonality
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.appearance.ContentWidth
 import zed.rainxch.core.domain.model.appearance.MangaPaperId
 import zed.rainxch.core.domain.repository.SYSTEM_DEFAULT_DISPLAY_MODE_ID
@@ -209,7 +210,7 @@ fun appearanceSectionContent(
         SettingsRow(
             title = "动画与动效强度",
             subtitle = "调整页面过渡、弹性反馈与进度动效档位",
-            last = true,
+            last = desktop,
             trailing = {
                 KomiSegmented(
                     selected = state.motionPreference,
@@ -225,5 +226,25 @@ fun appearanceSectionContent(
                 )
             },
         )
+
+        if (!desktop) {
+            SettingsRow(
+                title = "导航与工具栏位置",
+                subtitle = "仅对手机等窄屏设备生效，宽屏固定顶栏与左轨",
+                last = true,
+                trailing = {
+                    KomiSegmented(
+                        selected = state.chromePlacement,
+                        onSelect = { onAction(TweaksAction.OnChromePlacementSelected(it)) },
+                        size = KomiIconButtonSize.Sm,
+                        items =
+                            persistentListOf(
+                                KomiSegmentedItem(value = ChromePlacement.BOTTOM, title = "底部单手"),
+                                KomiSegmentedItem(value = ChromePlacement.TOP, title = "顶部标准"),
+                            ),
+                    )
+                },
+            )
+        }
     }
 }

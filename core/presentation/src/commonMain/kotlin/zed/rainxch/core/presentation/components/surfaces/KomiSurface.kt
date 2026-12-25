@@ -3,6 +3,7 @@ package zed.rainxch.core.presentation.components.surfaces
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -29,6 +30,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -38,6 +41,7 @@ import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
+import zed.rainxch.core.presentation.personality.classic.classicPressScale
 import zed.rainxch.core.presentation.personality.classicPersonality
 import zed.rainxch.core.presentation.personality.manga.MangaAccent
 import zed.rainxch.core.presentation.personality.manga.MangaPaper
@@ -261,14 +265,34 @@ private fun ClassicSurface(
             KomiSurfaceElevation.Modal -> 6.dp
         }
 
+    val pressable = onClick != null || onLongClick != null
+    val interactionSource = if (pressable) remember { MutableInteractionSource() } else null
+    val haptics = LocalHapticFeedback.current
+    val scaleModifier =
+        if (interactionSource != null) {
+            Modifier.classicPressScale(interactionSource = interactionSource, motion = personality.motion)
+        } else {
+            Modifier
+        }
     val clickModifier =
-        if (onClick != null || onLongClick != null) {
-            Modifier.combinedClickable(onClick = onClick ?: {}, onLongClick = onLongClick)
+        if (interactionSource != null) {
+            Modifier.combinedClickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick ?: {},
+                onLongClick =
+                    onLongClick?.let { longClick ->
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            longClick()
+                        }
+                    },
+            )
         } else {
             Modifier
         }
     Surface(
-        modifier = modifier,
+        modifier = modifier.then(scaleModifier),
         shape = shape,
         color = fill,
         contentColor = if (paper == KomiSurfacePaper.Tinted) personality.colorScheme.onSecondaryContainer else colors.onSurface,

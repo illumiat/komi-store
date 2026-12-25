@@ -24,10 +24,11 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -166,6 +170,8 @@ private fun <T> MangaSegmentCell(
     }
 }
 
+// MD 3E Connected Button Group using native ToggleButton shape morphing and 2dp inter-item gaps.
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun <T> ClassicSegmented(
     selected: T,
@@ -174,34 +180,51 @@ private fun <T> ClassicSegmented(
     modifier: Modifier = Modifier,
     size: KomiIconButtonSize,
 ) {
-    val colors = LocalPersonality.current.colors
+    val personality = LocalPersonality.current
+    val colors = personality.colors
+    val colorScheme = (personality as? ClassicPersonality)?.colorScheme
     val metrics = size.metrics
+    val haptics = LocalHapticFeedback.current
+    val visualHeight = maxOf(metrics.box, CONNECTED_SEGMENT_MIN_HEIGHT)
 
-    SingleChoiceSegmentedButtonRow(
-        modifier = modifier.height(metrics.box),
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { index, item ->
             val active = selected == item.value
-            SegmentedButton(
-                selected = active,
-                onClick = { onSelect(item.value) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = items.size),
-                modifier = Modifier.fillMaxHeight().defaultMinSize(minWidth = metrics.box),
+            val shapes =
+                when {
+                    items.size == 1 -> ToggleButtonDefaults.shapesFor(visualHeight)
+                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    index == items.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                }
+            val activeContainer = colorScheme?.secondaryContainer ?: colors.primaryContainer
+            val activeContent = colorScheme?.onSecondaryContainer ?: colors.onPrimaryContainer
+            ToggleButton(
+                checked = active,
+                onCheckedChange = {
+                    if (!active) {
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSelect(item.value)
+                    }
+                },
+                modifier = Modifier.height(visualHeight).defaultMinSize(minWidth = metrics.box),
+                shapes = shapes,
                 colors =
-                    SegmentedButtonDefaults.colors(
-                        activeContainerColor = colors.primary,
-                        activeContentColor = colors.onPrimary,
-                        activeBorderColor = colors.primary,
-                        inactiveContainerColor = colors.surfaceVariant,
-                        inactiveContentColor = colors.onSurfaceVariant,
-                        inactiveBorderColor = colors.outlineVariant,
+                    ToggleButtonDefaults.colors(
+                        containerColor = colors.surfaceContainerHigh,
+                        contentColor = colors.onSurfaceVariant,
+                        checkedContainerColor = activeContainer,
+                        checkedContentColor = activeContent,
                     ),
-                contentPadding = PaddingValues(horizontal = Spacing.md),
-                icon = {},
+                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp),
             ) {
                 SegmentContent(
                     item = item,
-                    contentColor = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                    contentColor = if (active) activeContent else colors.onSurfaceVariant,
                     iconSize = metrics.icon,
                     textRole = KomiTextRole.Label,
                 )
@@ -209,6 +232,8 @@ private fun <T> ClassicSegmented(
         }
     }
 }
+
+private val CONNECTED_SEGMENT_MIN_HEIGHT = 40.dp
 
 @Composable
 private fun SegmentContent(
@@ -236,6 +261,7 @@ private fun SegmentContent(
                 role = textRole,
                 color = contentColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -20,20 +22,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.presentation.components.adaptive.KomiMasterDetailLayout
 import zed.rainxch.core.presentation.components.adaptive.defaultMasterColumnWidth
+import zed.rainxch.core.presentation.components.adaptive.rememberIsWideShell
 import zed.rainxch.core.presentation.components.bars.KomiTopBar
+import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.overlays.KomiToastState
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.layout.withoutBottom
+import zed.rainxch.core.presentation.locals.LocalChromePlacement
+import zed.rainxch.core.presentation.locals.LocalPersonality
+import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.core.presentation.utils.arrowKeyScroll
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.logout_success
 import zed.rainxch.githubstore.core.presentation.res.profile_title
+import zed.rainxch.githubstore.core.presentation.res.tweaks_title
 import zed.rainxch.profile.presentation.components.AboutAndFeedbackSheet
 import zed.rainxch.profile.presentation.components.AccountCredentialsSheet
 import zed.rainxch.profile.presentation.components.LogoutDialog
@@ -248,10 +257,18 @@ fun ProfileScreen(
     onNavigateToAnnouncements: () -> Unit = {},
     onNavigateToWhatsNew: () -> Unit = {},
 ) {
+    val isWideShell = rememberIsWideShell()
     KomiScaffold(
-        topBar = {
-            KomiTopBar(title = stringResource(Res.string.profile_title))
-        },
+        topBar =
+            if (isWideShell) {
+                null
+            } else {
+                {
+                    ProfileCompactTopBar(
+                        onTweaksClick = { onAction(ProfileAction.OnTweaksClick) },
+                    )
+                }
+            },
         toastState = toastState,
     ) { innerPadding ->
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
@@ -334,6 +351,23 @@ fun ProfileScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ProfileCompactTopBar(onTweaksClick: () -> Unit) {
+    val isCompactBottomClassic =
+        LocalPersonality.current is ClassicPersonality &&
+            LocalChromePlacement.current == ChromePlacement.BOTTOM
+    KomiTopBar(
+        title = if (isCompactBottomClassic) "" else stringResource(Res.string.profile_title),
+        actions = {
+            KomiIconButton(
+                icon = Icons.Outlined.Settings,
+                contentDescription = stringResource(Res.string.tweaks_title),
+                onClick = onTweaksClick,
+            )
+        },
+    )
 }
 
 @Preview

@@ -15,6 +15,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -27,7 +28,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -35,7 +38,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
@@ -74,15 +79,25 @@ import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 import zed.rainxch.core.presentation.status.StatusColors
 
 private val ToastMaxWidth = 440.dp
+private val ToastDismissSwipeThreshold = 36.dp
+private val ToastPillElevation = 6.dp
 
 @Composable
 fun KomiToastHost(
     state: KomiToastState,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    val isClassic = LocalPersonality.current is ClassicPersonality
+    val hostAlignment = if (isClassic) Alignment.TopCenter else Alignment.BottomCenter
+    val hostInsets =
+        if (isClassic) {
+            Modifier.statusBarsPadding().padding(top = 8.dp, start = 16.dp, end = 16.dp)
+        } else {
+            Modifier.padding(16.dp)
+        }
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = hostAlignment) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth().then(hostInsets),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -135,17 +150,23 @@ private fun KomiToastItem(
         }
     }
 
+    val isClassic = personality is ClassicPersonality
     AnimatedVisibility(
         visibleState = visibleState,
         enter =
             if (motionOff) {
                 EnterTransition.None
             } else {
-                slideInVertically(personality.motion.defaultSpatial()) { it } +
-                    fadeIn() +
-                    scaleIn(initialScale = 0.96f)
+                slideInVertically(personality.motion.defaultSpatial()) { if (isClassic) -it else it } +
+                    fadeIn(personality.motion.fastEffects()) +
+                    scaleIn(initialScale = if (isClassic) 0.94f else 0.96f)
             },
-        exit = if (motionOff) ExitTransition.None else slideOutVertically { it / 3 } + fadeOut(),
+        exit =
+            if (motionOff) {
+                ExitTransition.None
+            } else {
+                slideOutVertically { if (isClassic) -it else it / 3 } + fadeOut(personality.motion.fastEffects())
+            },
     ) {
         KomiToastSurface(
             data = data,
@@ -327,54 +348,101 @@ private fun SfxKicker(
     )
 }
 
+// MD 3E Top Floating Pill that clears bottom KomiTabCard and floating action bar.
+// Vertical drag consumes only upward motion so action taps remain unobstructed.
 @Composable
 private fun ClassicToastPanel(
     data: KomiToastData,
     interaction: MutableInteractionSource,
     onClose: () -> Unit,
 ) {
+    val personality = LocalPersonality.current
+    val colors = personality.colors
     val status = LocalStatusColors.current
     val hasAction = data.actionLabel != null
     val showX = data.dismissible ?: !hasAction
-    val toneTint = toneTintOrNull(data.tone, status)
+    val toneTint = toneTintOrNull(data.tone, status) ?: colors.primary
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { ToastDismissSwipeThreshold.toPx() }
+    val dragOffsetY = remember(data.id) { Animatable(0f) }
 
-    Snackbar(
-        modifier = Modifier.hoverable(interaction).widthIn(max = ToastMaxWidth),
-        action =
-            if (hasAction) {
-                {
-                    TextButton(onClick = {
-                        data.onAction?.invoke()
-                        onClose()
-                    }) { Text(data.actionLabel) }
-                }
-            } else {
-                null
-            },
-        dismissAction =
-            if (showX) {
-                {
-                    IconButton(onClick = onClose) {
-                        Icon(Icons.Default.Close, contentDescription = "Dismiss")
-                    }
-                }
-            } else {
-                null
-            },
+    Surface(
+        modifier =
+            Modifier
+                .hoverable(interaction)
+                .widthIn(max = ToastMaxWidth)
+                .graphicsLayer { translationY = dragOffsetY.value }
+                .pointerInput(data.id) {
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            if (dragOffsetY.value <= -dismissThresholdPx) {
+                                onClose()
+                            } else {
+                                scope.launch { dragOffsetY.animateTo(0f, personality.motion.fastSpatial()) }
+                            }
+                        },
+                        onDragCancel = {
+                            scope.launch { dragOffsetY.animateTo(0f, personality.motion.fastSpatial()) }
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            if (dragAmount < 0f || dragOffsetY.value < 0f) {
+                                change.consume()
+                                val next = (dragOffsetY.value + dragAmount).coerceAtMost(0f)
+                                scope.launch { dragOffsetY.snapTo(next) }
+                            }
+                        },
+                    )
+                },
+        shape = CircleShape,
+        color = colors.surfaceContainerHigh,
+        contentColor = colors.onSurface,
+        shadowElevation = ToastPillElevation,
     ) {
         Row(
+            modifier = Modifier.padding(start = 16.dp, end = if (hasAction || showX) 6.dp else 16.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (toneTint != null) {
-                Icon(
-                    imageVector = toneIcon(data.tone),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = toneTint,
-                )
+            Icon(
+                imageVector = toneIcon(data.tone),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = toneTint,
+            )
+            KomiText(
+                text = data.message,
+                role = KomiTextRole.Body,
+                color = colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (hasAction) {
+                TextButton(
+                    onClick = {
+                        data.onAction?.invoke()
+                        onClose()
+                    },
+                ) {
+                    KomiText(
+                        text = data.actionLabel,
+                        role = KomiTextRole.LabelLarge,
+                        color = colors.primary,
+                        maxLines = 1,
+                    )
+                }
             }
-            Text(text = data.message)
+            if (showX) {
+                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Dismiss",
+                        modifier = Modifier.size(16.dp),
+                        tint = colors.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

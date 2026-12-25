@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Favorite
@@ -37,18 +36,15 @@ import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
-import zed.rainxch.core.presentation.components.InstalledAppIcon
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
-import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiDropdown
 import zed.rainxch.core.presentation.components.overlays.KomiMenuDivider
 import zed.rainxch.core.presentation.components.overlays.KomiMenuItem
 import zed.rainxch.core.presentation.components.overlays.KomiMenuTone
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
-import zed.rainxch.core.presentation.icons.automirrored.outlined.MenuOpen
 import zed.rainxch.core.presentation.icons.automirrored.outlined.ViewSidebar
 import zed.rainxch.core.presentation.icons.rounded.DeleteOutline
 import zed.rainxch.core.presentation.icons.rounded.LinkOff
@@ -77,44 +73,20 @@ import kotlin.time.Duration.Companion.milliseconds
 import zed.rainxch.details.presentation.res.Res as DetailsRes
 
 private const val MENU_TRANSLATE = "translate_page"
-private const val MENU_SHARE = "share"
-private const val MENU_REFRESH = "refresh"
 private const val MENU_OPEN_BROWSER = "open_browser"
 private const val MENU_POLICY = "update_policy"
 private const val MENU_INSPECT_APK = "inspect_apk"
 private const val MENU_REMOVE_LIBRARY = "remove_library"
 private const val MENU_UNINSTALL = "uninstall"
 
-// Top bar actions: L0 exposes only Star and Bookmark; overflow menu holds L1-L3 groups (UI-06).
+// Primary L0 actions across all 3 chrome modes: Star, Favorite, Share, Refresh, More.
+// The 500ms cooldown ticker is isolated inside DetailsRefreshIconButton to avoid recomposing siblings.
 @Composable
 internal fun DetailsTopBarActions(
     state: DetailsState,
     onAction: (DetailsAction) -> Unit,
 ) {
-    val cooldownUntilMs = state.refreshCooldownUntilEpochMs
-    var nowMs by remember { mutableLongStateOf(Clock.System.now().toEpochMilliseconds()) }
-
-    LaunchedEffect(cooldownUntilMs) {
-        if (cooldownUntilMs == null) return@LaunchedEffect
-        while (Clock.System.now().toEpochMilliseconds() < cooldownUntilMs) {
-            nowMs = Clock.System.now().toEpochMilliseconds()
-            delay(500L.milliseconds)
-        }
-        nowMs = Clock.System.now().toEpochMilliseconds()
-    }
-
-    val cooldownSeconds =
-        cooldownUntilMs?.let { until ->
-            ((until - nowMs + 999) / 1000).coerceAtLeast(0L).toInt()
-        } ?: 0
-    val refreshDisabled = cooldownSeconds > 0 || state.isRefreshing
-    val refreshLabel =
-        if (cooldownSeconds > 0) {
-            stringResource(Res.string.details_refresh_cooldown, cooldownSeconds)
-        } else {
-            stringResource(Res.string.details_refresh)
-        }
-    val entries = buildDetailsMenuEntries(state = state, refreshLabel = refreshLabel, refreshDisabled = refreshDisabled)
+    val entries = buildDetailsMenuEntries(state = state)
 
     KomiIconButton(
         icon = if (state.isStarred) Icons.Rounded.Star else Icons.Rounded.StarBorder,
@@ -127,6 +99,19 @@ internal fun DetailsTopBarActions(
         contentDescription = stringResource(if (state.isFavourite) Res.string.remove_from_favourites else Res.string.add_to_favourites),
         onClick = { onAction(DetailsAction.OnToggleFavorite) },
         variant = KomiButtonVariant.Text,
+    )
+    if (state.repository?.htmlUrl != null) {
+        KomiIconButton(
+            icon = Icons.Rounded.Share,
+            contentDescription = stringResource(Res.string.share_repository),
+            onClick = { onAction(DetailsAction.OnShareClick) },
+            variant = KomiButtonVariant.Text,
+        )
+    }
+    DetailsRefreshIconButton(
+        cooldownUntilEpochMs = state.refreshCooldownUntilEpochMs,
+        isRefreshing = state.isRefreshing,
+        onClick = { onAction(DetailsAction.Refresh) },
     )
     KomiDropdown(
         entries = entries,
@@ -143,26 +128,46 @@ internal fun DetailsTopBarActions(
 }
 
 @Composable
-private fun buildDetailsMenuEntries(
-    state: DetailsState,
-    refreshLabel: String,
-    refreshDisabled: Boolean,
-): ImmutableList<zed.rainxch.core.presentation.components.overlays.KomiMenuEntry> {
+private fun DetailsRefreshIconButton(
+    cooldownUntilEpochMs: Long?,
+    isRefreshing: Boolean,
+    onClick: () -> Unit,
+) {
+    var nowMs by remember { mutableLongStateOf(Clock.System.now().toEpochMilliseconds()) }
+    LaunchedEffect(cooldownUntilEpochMs) {
+        if (cooldownUntilEpochMs == null) return@LaunchedEffect
+        while (Clock.System.now().toEpochMilliseconds() < cooldownUntilEpochMs) {
+            nowMs = Clock.System.now().toEpochMilliseconds()
+            delay(500L.milliseconds)
+        }
+        nowMs = Clock.System.now().toEpochMilliseconds()
+    }
+    val cooldownSeconds =
+        cooldownUntilEpochMs?.let { until ->
+            ((until - nowMs + 999) / 1000).coerceAtLeast(0L).toInt()
+        } ?: 0
+    val disabled = cooldownSeconds > 0 || isRefreshing
+    val label =
+        if (cooldownSeconds > 0) {
+            stringResource(Res.string.details_refresh_cooldown, cooldownSeconds)
+        } else {
+            stringResource(Res.string.details_refresh)
+        }
+    KomiIconButton(
+        icon = Icons.Rounded.Refresh,
+        contentDescription = label,
+        onClick = onClick,
+        enabled = !disabled,
+        variant = KomiButtonVariant.Text,
+    )
+}
+
+@Composable
+private fun buildDetailsMenuEntries(state: DetailsState): ImmutableList<zed.rainxch.core.presentation.components.overlays.KomiMenuEntry> {
     val translateLabel = if (state.isTranslatingPage || state.isPageTranslated) "显示原文" else "翻译此页"
     val isInstalled = state.installedApp?.isReallyInstalled() == true
     return buildList {
         add(KomiMenuItem(id = MENU_TRANSLATE, label = translateLabel))
-        if (state.repository?.htmlUrl != null) {
-            add(KomiMenuItem(id = MENU_SHARE, label = stringResource(Res.string.share_repository), icon = Icons.Rounded.Share))
-        }
-        add(
-            KomiMenuItem(
-                id = MENU_REFRESH,
-                label = refreshLabel,
-                icon = Icons.Rounded.Refresh,
-                enabled = !refreshDisabled,
-            ),
-        )
         add(
             KomiMenuItem(
                 id = MENU_OPEN_BROWSER,
@@ -197,8 +202,6 @@ private fun buildDetailsMenuEntries(
 private fun detailsMenuAction(id: String): DetailsAction? =
     when (id) {
         MENU_TRANSLATE -> DetailsAction.TogglePageTranslation
-        MENU_SHARE -> DetailsAction.OnShareClick
-        MENU_REFRESH -> DetailsAction.Refresh
         MENU_OPEN_BROWSER -> DetailsAction.OpenRepoInBrowser
         MENU_POLICY -> DetailsAction.OpenPolicySheet
         MENU_INSPECT_APK -> DetailsAction.OnInspectApk
@@ -236,52 +239,15 @@ internal fun DetailsRailHeader(
     }
 }
 
-@Composable
-internal fun DetailsCollapsedLeadingPill(
-    appName: String,
-    packageName: String?,
-    onExpand: () -> Unit,
-) {
-    val colors = LocalPersonality.current.colors
-    Row(
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(colors.surfaceContainer)
-                .clickable(onClick = onExpand)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        KomiIcon(
-            imageVector = Icons.AutoMirrored.Outlined.MenuOpen,
-            contentDescription = "展开安装包列",
-            tint = colors.onSurface,
-            modifier = Modifier.size(16.dp),
-        )
-        if (!packageName.isNullOrBlank()) {
-            InstalledAppIcon(
-                packageName = packageName,
-                appName = appName,
-                modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)),
-            )
-        }
-        KomiText(
-            text = appName,
-            role = KomiTextRole.Label,
-            color = colors.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
 // Aligned 42dp tab strip sharing the bottom rule with DetailsRailHeader (VG-03 / VG-06).
+// When the wide left rail is collapsed, an in-place expand icon sits at start without obscuring tabs.
 @Composable
 internal fun DetailsTabBar(
     selectedTab: DetailsTab,
     onSelectTab: (DetailsTab) -> Unit,
     modifier: Modifier = Modifier,
+    showExpandRail: Boolean = false,
+    onExpandRail: () -> Unit = {},
 ) {
     val colors = LocalPersonality.current.colors
     val tabs =
@@ -297,6 +263,15 @@ internal fun DetailsTabBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (showExpandRail) {
+                KomiIconButton(
+                    icon = Icons.AutoMirrored.Outlined.ViewSidebar,
+                    contentDescription = "展开安装包列",
+                    onClick = onExpandRail,
+                    variant = KomiButtonVariant.Text,
+                    size = KomiIconButtonSize.Sm,
+                )
+            }
             tabs.forEach { (tab, label) ->
                 val active = tab == selectedTab
                 Box(

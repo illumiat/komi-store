@@ -9,7 +9,7 @@ class AdaptiveShellRulesTest {
 
     @Test
     fun no_removed_legacy_shell_or_placeholder_symbols() {
-        val forbidden = listOf("EmptyDetailPlaceholder")
+        val forbidden = listOf("EmptyDetailPlaceholder", "DetailsCollapsedLeadingPill")
         val violations = mutableListOf<String>()
         production.files
             .filter { it.relativePath.endsWith(".kt") }

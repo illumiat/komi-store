@@ -38,8 +38,6 @@ import zed.rainxch.core.presentation.components.GitHubStoreImage
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
-import zed.rainxch.core.presentation.components.buttons.KomiIconButton
-import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.lists.KomiList
 import zed.rainxch.core.presentation.components.lists.KomiListItem
@@ -219,6 +217,8 @@ private fun buildLibraryItems(
     )
 }.toImmutableList()
 
+private val PROFILE_COMPACT_AVATAR_SIZE = 48.dp
+
 @Composable
 private fun HeroIdentityCard(
     state: ProfileState,
@@ -228,23 +228,22 @@ private fun HeroIdentityCard(
         modifier = Modifier.fillMaxWidth(),
         elevation = KomiSurfaceElevation.Card,
     ) {
-        Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (state.isUserLoggedIn) {
-                    SignedInContent(state = state, onAction = onAction)
-                } else {
-                    SignedOutContent(onAction = onAction)
-                }
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (state.isUserLoggedIn) {
+                SignedInContent(state = state, onAction = onAction)
+            } else {
+                SignedOutContent(onAction = onAction)
             }
-            KomiIconButton(
-                icon = Icons.Filled.VpnKey,
-                contentDescription = "账号与源站凭证",
+            KomiButton(
                 onClick = { onAction(ProfileAction.OnAccountSheetOpen) },
-                size = KomiIconButtonSize.Sm,
-                modifier = Modifier.align(Alignment.TopEnd),
+                label = "主机凭证",
+                leadingIcon = Icons.Filled.VpnKey,
+                variant = KomiButtonVariant.Outline,
+                size = KomiButtonSize.Sm,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -305,14 +304,14 @@ private fun SignedInContent(
     val shape = LocalPersonality.current.shape
     val profile = state.userProfile
     Row(
-        modifier = Modifier.fillMaxWidth().padding(end = 36.dp),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             modifier =
                 Modifier
-                    .size(ProfileAvatarSpec.Size)
+                    .size(PROFILE_COMPACT_AVATAR_SIZE)
                     .clip(RoundedCornerShape(shape.cornerSmall))
                     .background(colors.surfaceContainerHigh),
             contentAlignment = Alignment.Center,
@@ -321,7 +320,7 @@ private fun SignedInContent(
                 KomiIcon(
                     imageVector = Icons.Filled.AccountCircle,
                     contentDescription = null,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(32.dp),
                     tint = colors.onSurfaceVariant,
                 )
             } else {
@@ -346,7 +345,7 @@ private fun SignedInContent(
                     text = displayName,
                     role = KomiTextRole.CardTitle,
                     color = colors.onSurface,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 KomiText(

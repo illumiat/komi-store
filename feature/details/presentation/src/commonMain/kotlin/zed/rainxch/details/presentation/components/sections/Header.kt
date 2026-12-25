@@ -131,52 +131,48 @@ fun LazyListScope.header(
 
         if (state.allReleases.isNotEmpty() || state.installableAssets.isNotEmpty()) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val crossPlatformAssets =
-                        remember(state.selectedRelease) {
-                            state.selectedRelease
-                                ?.assets
-                                ?.filter {
-                                    assetPlatformOf(it.name) != null
-                                }.orEmpty()
-                        }.toImmutableList()
+                val crossPlatformAssets =
+                    remember(state.selectedRelease) {
+                        state.selectedRelease
+                            ?.assets
+                            ?.filter {
+                                assetPlatformOf(it.name) != null
+                            }.orEmpty()
+                    }.toImmutableList()
 
-                    val pinnedVariantLabel =
-                        state.installedApp?.preferredAssetVariant?.let { stored ->
-                            state.primaryAsset?.name?.let { name ->
-                                AssetVariant.extract(name)?.takeIf { it.isNotBlank() }
-                            } ?: stored
-                        }
-                    ReleaseAssetsPicker(
-                        assetsList = state.installableAssets,
-                        selectedAsset = state.primaryAsset,
-                        isPickerVisible = state.isReleaseSelectorVisible,
-                        pinnedVariant = pinnedVariantLabel,
-                        showAllPlatforms = state.showAllPlatforms,
-                        crossPlatformAssets = crossPlatformAssets,
-                        installedApps = state.installedApps,
-                        selectedReleaseTag = state.selectedRelease?.tagName,
-                        onAction = onAction,
-                        modifier = Modifier.weight(.65f),
-                    )
-                    VersionPicker(
-                        selectedRelease = state.selectedRelease,
-                        filteredReleases = state.filteredReleases,
-                        isPickerVisible = state.isVersionPickerVisible,
-                        onAction = onAction,
-                        modifier = Modifier.weight(.35f),
-                        devicePlatform = state.devicePlatform,
-                        releasePlatforms = state.releasePlatforms,
-                        deviceBuildReleaseIds = state.deviceBuildReleaseIds,
-                        releaseLines = state.releaseLines,
-                        selectedAppLabel = state.selectedAppLabel,
-                        repoName = state.repository?.name.orEmpty(),
-                    )
-                }
+                val pinnedVariantLabel =
+                    state.installedApp?.preferredAssetVariant?.let { stored ->
+                        state.primaryAsset?.name?.let { name ->
+                            AssetVariant.extract(name)?.takeIf { it.isNotBlank() }
+                        } ?: stored
+                    }
+                VersionPicker(
+                    selectedRelease = state.selectedRelease,
+                    filteredReleases = state.filteredReleases,
+                    isPickerVisible = state.isVersionPickerVisible,
+                    onAction = onAction,
+                    modifier = Modifier.fillMaxWidth(),
+                    devicePlatform = state.devicePlatform,
+                    releasePlatforms = state.releasePlatforms,
+                    deviceBuildReleaseIds = state.deviceBuildReleaseIds,
+                    releaseLines = state.releaseLines,
+                    selectedAppLabel = state.selectedAppLabel,
+                    repoName = state.repository?.name.orEmpty(),
+                )
+                androidx.compose.foundation.layout
+                    .Spacer(Modifier.height(6.dp))
+                ReleaseAssetsPicker(
+                    assetsList = state.installableAssets,
+                    selectedAsset = state.primaryAsset,
+                    isPickerVisible = state.isReleaseSelectorVisible,
+                    pinnedVariant = pinnedVariantLabel,
+                    showAllPlatforms = state.showAllPlatforms,
+                    crossPlatformAssets = crossPlatformAssets,
+                    installedApps = state.installedApps,
+                    selectedReleaseTag = state.selectedRelease?.tagName,
+                    onAction = onAction,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.materialkolor.ktx.toHct
 import zed.rainxch.core.presentation.locals.LocalPersonality
+import zed.rainxch.core.presentation.locals.LocalStatusColors
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.classic.classicSeedScheme
 
@@ -36,7 +37,12 @@ fun KomiSeededTheme(
                 )
             } ?: base
         }
-    CompositionLocalProvider(LocalPersonality provides personality.copy(colorScheme = scheme)) {
+    val seededPersonality = remember(personality, scheme) { personality.copy(colorScheme = scheme) }
+    val statusColors = remember(seededPersonality) { resolveStatusColors(seededPersonality) }
+    CompositionLocalProvider(
+        LocalPersonality provides seededPersonality,
+        LocalStatusColors provides statusColors,
+    ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
 }

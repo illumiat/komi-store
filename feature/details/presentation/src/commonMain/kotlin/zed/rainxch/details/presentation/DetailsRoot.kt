@@ -103,7 +103,7 @@ import zed.rainxch.details.presentation.components.sections.deferredSections
 import zed.rainxch.details.presentation.components.sections.detailsSkeleton
 import zed.rainxch.details.presentation.components.sections.header
 import zed.rainxch.details.presentation.components.sections.logs
-import zed.rainxch.core.presentation.components.adaptive.ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH
+import zed.rainxch.core.presentation.components.adaptive.ADAPTIVE_DETAILS_MIN_CANVAS_WIDTH
 import zed.rainxch.core.presentation.components.adaptive.KomiMasterDetailLayout
 import zed.rainxch.core.presentation.components.adaptive.detailsMasterColumnWidth
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
@@ -111,7 +111,6 @@ import zed.rainxch.core.presentation.components.update.UpdatePolicyCallbacks
 import zed.rainxch.core.presentation.components.update.UpdatePolicyOverlay
 import zed.rainxch.core.presentation.components.update.UpdatePolicyState
 import zed.rainxch.details.presentation.components.sections.CompactStatsStrip
-import zed.rainxch.details.presentation.components.sections.DetailsCollapsedLeadingPill
 import zed.rainxch.details.presentation.components.sections.DetailsRailHeader
 import zed.rainxch.details.presentation.components.sections.DetailsTabBar
 import zed.rainxch.details.presentation.components.sections.DetailsTopBarActions
@@ -655,7 +654,6 @@ fun DetailsScreen(
     codeTabContent: (@Composable (DetailsCodeTabArgs) -> Unit)? = null,
     issuesAndPullsTabContent: (@Composable (owner: String, repo: String, sourceHost: String?) -> Unit)? = null,
 ) {
-    var isWideDetailChrome by remember { mutableStateOf(false) }
     val activeReadme =
         if (state.aboutTranslation.isShowingTranslation && !state.aboutTranslation.translatedText.isNullOrBlank()) {
             state.aboutTranslation.translatedText
@@ -683,23 +681,6 @@ fun DetailsScreen(
                 KomiTopBar(
                     title = "",
                     onBack = { onAction(DetailsAction.OnNavigateBackClick) },
-                    leading =
-                        if (isWideDetailChrome && state.isMasterRailCollapsed && state.repository != null) {
-                            {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    DetailsCollapsedLeadingPill(
-                                        appName = state.installedApp?.appName ?: state.repository.name,
-                                        packageName = state.installedApp?.packageName,
-                                        onExpand = { onAction(DetailsAction.ToggleMasterRail) },
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
                     actions =
                         if (state.repository != null) {
                             { DetailsTopBarActions(state = state, onAction = onAction) }
@@ -776,12 +757,8 @@ fun DetailsScreen(
                     },
         ) {
             val canvasWidth = maxWidth
-            val isWideDetail = canvasWidth >= ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH
-            LaunchedEffect(isWideDetail) {
-                isWideDetailChrome = isWideDetail
-            }
-            val isTightTwoPane = canvasWidth in ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH..691.dp
-            val rightHPad = if (isTightTwoPane) 12.dp else 16.dp
+            val isWideDetail = canvasWidth >= ADAPTIVE_DETAILS_MIN_CANVAS_WIDTH
+            val rightHPad = if (isWideDetail) 16.dp else 12.dp
             val compactStats = containerHeightDp < 750.dp || detailsMasterColumnWidth(canvasWidth) < 268.dp
 
             val rightBody: @Composable () -> Unit = {
@@ -796,6 +773,8 @@ fun DetailsScreen(
                     DetailsTabBar(
                         selectedTab = state.selectedTab,
                         onSelectTab = { onAction(DetailsAction.SelectDetailsTab(it)) },
+                        showExpandRail = isWideDetail && state.isMasterRailCollapsed && state.repository != null,
+                        onExpandRail = { onAction(DetailsAction.ToggleMasterRail) },
                     )
                     val isDesktopPlatform = remember { isDesktop() }
                     Box(
@@ -981,12 +960,11 @@ fun DetailsScreen(
             val currentRightBody by rememberUpdatedState(rightBody)
             val movableRightBody = remember { movableContentOf { currentRightBody() } }
 
-            // KomiMasterDetailLayout handles the 612dp single/two-pane switch directly;
-            // activeDetailKey = Unit keeps detailPane visible in compact mode without duplicating slots.
+            // KomiMasterDetailLayout handles the 720dp single/two-pane switch directly for Details.
             KomiMasterDetailLayout(
                 activeDetailKey = Unit,
                 onBackFromDetail = { onAction(DetailsAction.OnNavigateBackClick) },
-                minCanvasWidth = ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH,
+                minCanvasWidth = ADAPTIVE_DETAILS_MIN_CANVAS_WIDTH,
                 masterWidthFor = ::detailsMasterColumnWidth,
                 masterCollapsed = state.isMasterRailCollapsed,
                 masterPane = {
