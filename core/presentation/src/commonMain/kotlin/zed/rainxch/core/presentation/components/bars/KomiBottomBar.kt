@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -57,7 +58,6 @@ import zed.rainxch.core.presentation.personality.manga.MangaPaper
 import zed.rainxch.core.presentation.personality.manga.decoration.inkFocusRing
 import zed.rainxch.core.presentation.personality.mangaPersonality
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
-import zed.rainxch.core.presentation.spacing.Spacing
 import zed.rainxch.core.presentation.testing.KomiTestTags
 
 @Composable
@@ -187,33 +187,38 @@ private fun ClassicBottomBar(
             modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            shape = RoundedCornerShape(FloatingBarCorner),
+            shape = CircleShape,
             color = colors.surfaceContainerHigh,
             border = border,
             shadowElevation = FloatingBarElevation,
             modifier = Modifier.fillMaxWidth().widthIn(max = FloatingBarMaxWidth),
         ) {
-            ClassicNavRow(
-                items = items,
-                selectedId = selectedId,
-                onSelect = { id ->
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    onSelect(id)
-                },
-                containerColor = Color.Transparent,
-                windowInsets = WindowInsets(0, 0, 0, 0),
-            )
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                propagateMinConstraints = false,
+            ) {
+                ClassicNavRow(
+                    items = items,
+                    selectedId = selectedId,
+                    onSelect = { id ->
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSelect(id)
+                    },
+                    containerColor = Color.Transparent,
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
 
-private val FloatingBarCorner = 28.dp
 private val FloatingBarElevation = 6.dp
-private val FloatingBarMaxWidth = 560.dp
+private val FloatingBarMaxWidth = 420.dp
 
 // Material's short navigation bar; the tab card puts the same row inside itself.
 @Composable

@@ -355,7 +355,7 @@ private fun SearchPill(onClick: () -> Unit) {
 
 private const val SHARED_KEY = "komi-tab-card"
 private val MaxCardWidth = 560.dp
-private val FoldedHeight = 80.dp
+private val FoldedHeight = 88.dp
 private val CardCorner = 28.dp
 private val CardElevation = 6.dp
 private val SearchRowHeight = 64.dp
