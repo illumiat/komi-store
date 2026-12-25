@@ -60,6 +60,7 @@ import zed.rainxch.details.presentation.res.details_remove_from_library_menu
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.add_to_favourites
 import zed.rainxch.githubstore.core.presentation.res.cd_more_actions
+import zed.rainxch.githubstore.core.presentation.res.details_expand_install_rail
 import zed.rainxch.githubstore.core.presentation.res.details_refresh
 import zed.rainxch.githubstore.core.presentation.res.details_refresh_cooldown
 import zed.rainxch.githubstore.core.presentation.res.open_repository
@@ -266,7 +267,7 @@ internal fun DetailsTabBar(
             if (showExpandRail) {
                 KomiIconButton(
                     icon = Icons.AutoMirrored.Outlined.ViewSidebar,
-                    contentDescription = "展开安装包列",
+                    contentDescription = stringResource(Res.string.details_expand_install_rail),
                     onClick = onExpandRail,
                     variant = KomiButtonVariant.Text,
                     size = KomiIconButtonSize.Sm,

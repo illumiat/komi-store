@@ -229,8 +229,8 @@ fun appearanceSectionContent(
 
         if (!desktop) {
             SettingsRow(
-                title = "导航与工具栏位置",
-                subtitle = "仅对手机等窄屏设备生效，宽屏固定顶栏与左轨",
+                title = stringResource(Res.string.tweaks_chrome_placement_title),
+                subtitle = stringResource(Res.string.tweaks_chrome_placement_subtitle),
                 last = true,
                 trailing = {
                     KomiSegmented(
@@ -239,8 +239,14 @@ fun appearanceSectionContent(
                         size = KomiIconButtonSize.Sm,
                         items =
                             persistentListOf(
-                                KomiSegmentedItem(value = ChromePlacement.BOTTOM, title = "底部单手"),
-                                KomiSegmentedItem(value = ChromePlacement.TOP, title = "顶部标准"),
+                                KomiSegmentedItem(
+                                    value = ChromePlacement.BOTTOM,
+                                    title = stringResource(Res.string.tweaks_chrome_placement_bottom),
+                                ),
+                                KomiSegmentedItem(
+                                    value = ChromePlacement.TOP,
+                                    title = stringResource(Res.string.tweaks_chrome_placement_top),
+                                ),
                             ),
                     )
                 },

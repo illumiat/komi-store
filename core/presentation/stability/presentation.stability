@@ -1095,13 +1095,14 @@ private fun zed.rainxch.core.presentation.components.discovery.DiscoveryOffline(
   params:
 
 @Composable
-public fun zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformButton(platform: zed.rainxch.core.domain.model.repository.DiscoveryPlatform, onClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+public fun zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformButton(platform: zed.rainxch.core.domain.model.repository.DiscoveryPlatform, onClick: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier, compact: kotlin.Boolean): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - platform: STABLE (class with no mutable properties)
     - onClick: STABLE (function type)
     - modifier: STABLE (marked @Stable or @Immutable)
+    - compact: STABLE (primitive type)
 
 @Composable
 public fun zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformPicker(selected: zed.rainxch.core.domain.model.repository.DiscoveryPlatform, onSelect: kotlin.Function1<zed.rainxch.core.domain.model.repository.DiscoveryPlatform, kotlin.Unit>, onDismiss: kotlin.Function0<kotlin.Unit>): kotlin.Unit
@@ -2257,7 +2258,7 @@ public fun zed.rainxch.core.presentation.components.text.KomiHeadline(text: kotl
     - maxLines: STABLE (primitive type)
 
 @Composable
-public fun zed.rainxch.core.presentation.components.text.KomiText(text: kotlin.String, modifier: androidx.compose.ui.Modifier, role: zed.rainxch.core.presentation.components.text.KomiTextRole, color: androidx.compose.ui.graphics.Color, maxLines: kotlin.Int, overflow: androidx.compose.ui.text.style.TextOverflow, textAlign: androidx.compose.ui.text.style.TextAlign?, autoSize: androidx.compose.foundation.text.TextAutoSize?, onTextLayout: kotlin.Function1<androidx.compose.ui.text.TextLayoutResult, kotlin.Unit>?): kotlin.Unit
+public fun zed.rainxch.core.presentation.components.text.KomiText(text: kotlin.String, modifier: androidx.compose.ui.Modifier, role: zed.rainxch.core.presentation.components.text.KomiTextRole, color: androidx.compose.ui.graphics.Color, maxLines: kotlin.Int, softWrap: kotlin.Boolean, overflow: androidx.compose.ui.text.style.TextOverflow, textAlign: androidx.compose.ui.text.style.TextAlign?, autoSize: androidx.compose.foundation.text.TextAutoSize?, onTextLayout: kotlin.Function1<androidx.compose.ui.text.TextLayoutResult, kotlin.Unit>?): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -2266,6 +2267,7 @@ public fun zed.rainxch.core.presentation.components.text.KomiText(text: kotlin.S
     - role: STABLE (class with no mutable properties)
     - color: STABLE (marked @Stable or @Immutable)
     - maxLines: STABLE (primitive type)
+    - softWrap: STABLE (primitive type)
     - overflow: STABLE (known stable type)
     - textAlign: STABLE (known stable type)
     - autoSize: UNKNOWN (interface or non-final class; concrete implementation unknown)

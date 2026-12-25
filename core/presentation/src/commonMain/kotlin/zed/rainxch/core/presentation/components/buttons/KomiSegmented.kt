@@ -203,6 +203,8 @@ private fun <T> ClassicSegmented(
                 }
             val activeContainer = colorScheme?.secondaryContainer ?: colors.primaryContainer
             val activeContent = colorScheme?.onSecondaryContainer ?: colors.onPrimaryContainer
+            val horizontalPadding = if (size == KomiIconButtonSize.Sm) Spacing.sm else Spacing.md
+            val minWidth = if (item.title != null) 0.dp else metrics.box
             ToggleButton(
                 checked = active,
                 onCheckedChange = {
@@ -211,7 +213,7 @@ private fun <T> ClassicSegmented(
                         onSelect(item.value)
                     }
                 },
-                modifier = Modifier.height(visualHeight).defaultMinSize(minWidth = metrics.box),
+                modifier = Modifier.height(visualHeight).defaultMinSize(minWidth = minWidth),
                 shapes = shapes,
                 colors =
                     ToggleButtonDefaults.colors(
@@ -220,7 +222,7 @@ private fun <T> ClassicSegmented(
                         checkedContainerColor = activeContainer,
                         checkedContentColor = activeContent,
                     ),
-                contentPadding = PaddingValues(horizontal = Spacing.md, vertical = 0.dp),
+                contentPadding = PaddingValues(horizontal = horizontalPadding, vertical = 0.dp),
             ) {
                 SegmentContent(
                     item = item,
@@ -261,6 +263,7 @@ private fun SegmentContent(
                 role = textRole,
                 color = contentColor,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
         }

@@ -82,6 +82,9 @@ import zed.rainxch.core.presentation.utils.toLabel
 import zed.rainxch.core.presentation.utils.toUi
 import zed.rainxch.feed.domain.model.ReleaseFeedItem
 import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_charts
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_discover
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_following
 import zed.rainxch.githubstore.core.presentation.res.feed_empty_reset
 import zed.rainxch.githubstore.core.presentation.res.feed_empty_subtitle
 import zed.rainxch.githubstore.core.presentation.res.feed_empty_title
@@ -293,9 +296,9 @@ private fun FeedScreen(
     val selectedSegment = if (state.mode == FeedMode.FOLLOWING) EXPLORE_SEG_FOLLOWING else EXPLORE_SEG_DISCOVER
     val segments =
         persistentListOf(
-            KomiSegmentedItem(value = EXPLORE_SEG_DISCOVER, title = "发现"),
-            KomiSegmentedItem(value = EXPLORE_SEG_CHARTS, title = "排行"),
-            KomiSegmentedItem(value = EXPLORE_SEG_FOLLOWING, title = "关注"),
+            KomiSegmentedItem(value = EXPLORE_SEG_DISCOVER, title = stringResource(Res.string.explore_tab_discover)),
+            KomiSegmentedItem(value = EXPLORE_SEG_CHARTS, title = stringResource(Res.string.explore_tab_charts)),
+            KomiSegmentedItem(value = EXPLORE_SEG_FOLLOWING, title = stringResource(Res.string.explore_tab_following)),
         )
 
     KomiScaffold(

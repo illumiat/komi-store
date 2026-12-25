@@ -54,6 +54,9 @@ import zed.rainxch.core.presentation.model.toUi
 import zed.rainxch.core.presentation.spacing.Spacing
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_charts
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_discover
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_following
 import zed.rainxch.githubstore.core.presentation.res.home_chart_popular
 import zed.rainxch.githubstore.core.presentation.res.home_chart_releases
 import zed.rainxch.githubstore.core.presentation.res.home_chart_trending
@@ -234,9 +237,9 @@ private fun HomeScreen(
     val isWideShell = rememberIsWideShell()
     val segments =
         persistentListOf(
-            KomiSegmentedItem(value = HOME_SEG_DISCOVER, title = "发现"),
-            KomiSegmentedItem(value = HOME_SEG_CHARTS, title = "排行"),
-            KomiSegmentedItem(value = HOME_SEG_FOLLOWING, title = "关注"),
+            KomiSegmentedItem(value = HOME_SEG_DISCOVER, title = stringResource(Res.string.explore_tab_discover)),
+            KomiSegmentedItem(value = HOME_SEG_CHARTS, title = stringResource(Res.string.explore_tab_charts)),
+            KomiSegmentedItem(value = HOME_SEG_FOLLOWING, title = stringResource(Res.string.explore_tab_following)),
         )
 
     KomiScaffold(

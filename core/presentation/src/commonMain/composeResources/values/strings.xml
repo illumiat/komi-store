@@ -1737,4 +1737,20 @@
     <string name="apps_local_ahead_message">The installed version on this device is newer than the latest release on the remote repository. The remote tag or package may have been removed or retracted.</string>
     <string name="apps_local_ahead_confirm">Got it</string>
     <string name="apps_local_ahead_cd">Installed version is ahead of remote</string>
+    <string name="explore_tab_discover">Discover</string>
+    <string name="explore_tab_charts">Charts</string>
+    <string name="explore_tab_following">Following</string>
+    <string name="details_expand_install_rail">Expand install pane</string>
+    <string name="profile_host_tokens">Host credentials</string>
+    <string name="inbox_action_restore">Restore</string>
+    <string name="inbox_action_archive">Archive</string>
+    <string name="inbox_swipe_mark_read">Mark read</string>
+    <string name="inbox_swipe_mark_unread">Mark unread</string>
+    <string name="inbox_swipe_unarchive">Move to inbox</string>
+    <string name="inbox_swipe_archive">Archive locally</string>
+    <string name="tweaks_chrome_placement_title">Navigation &amp; toolbar position</string>
+    <string name="tweaks_chrome_placement_subtitle">Compact phones only; wide screens keep top bar and rail</string>
+    <string name="tweaks_chrome_placement_bottom">Bottom</string>
+    <string name="tweaks_chrome_placement_top">Top</string>
+    <string name="tweaks_connection_concurrency_section">Concurrency &amp; loading</string>
 </resources>

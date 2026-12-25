@@ -58,6 +58,7 @@ import zed.rainxch.githubstore.core.presentation.res.favourites
 import zed.rainxch.githubstore.core.presentation.res.followers
 import zed.rainxch.githubstore.core.presentation.res.following
 import zed.rainxch.githubstore.core.presentation.res.profile_favourites_description
+import zed.rainxch.githubstore.core.presentation.res.profile_host_tokens
 import zed.rainxch.githubstore.core.presentation.res.profile_login
 import zed.rainxch.githubstore.core.presentation.res.profile_recently_viewed_description
 import zed.rainxch.githubstore.core.presentation.res.profile_repos
@@ -239,7 +240,7 @@ private fun HeroIdentityCard(
             }
             KomiButton(
                 onClick = { onAction(ProfileAction.OnAccountSheetOpen) },
-                label = "主机凭证",
+                label = stringResource(Res.string.profile_host_tokens),
                 leadingIcon = Icons.Filled.VpnKey,
                 variant = KomiButtonVariant.Outline,
                 size = KomiButtonSize.Sm,

@@ -35,6 +35,7 @@ import zed.rainxch.githubstore.core.presentation.res.proxy_password
 import zed.rainxch.githubstore.core.presentation.res.proxy_port
 import zed.rainxch.githubstore.core.presentation.res.proxy_save
 import zed.rainxch.githubstore.core.presentation.res.proxy_username
+import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_concurrency_section
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_custom
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_main_section
 import zed.rainxch.githubstore.core.presentation.res.tweaks_connection_max_threads_description
@@ -185,7 +186,7 @@ fun connectionSectionContent(
 
         Spacer(Modifier.height(12.dp))
         KomiText(
-            text = "并发与加载",
+            text = stringResource(Res.string.tweaks_connection_concurrency_section),
             role = KomiTextRole.SectionTitle,
             color = colors.onSurface,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),

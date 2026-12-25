@@ -36,17 +36,29 @@ fun DiscoveryPlatformButton(
     platform: DiscoveryPlatform,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val all = platform == DiscoveryPlatform.All
-    KomiButton(
-        onClick = onClick,
-        label = if (all) stringResource(Res.string.feed_platform_all) else platform.toLabel(),
-        variant = KomiButtonVariant.Primary,
-        size = KomiButtonSize.Sm,
-        leadingIcon = if (all) null else platform.toIcon(),
-        trailingIcon = Icons.Rounded.KeyboardArrowDown,
-        modifier = modifier,
-    )
+    val label = if (all) stringResource(Res.string.feed_platform_all) else platform.toLabel()
+    if (compact) {
+        KomiIconButton(
+            icon = platform.toIcon() ?: Icons.Rounded.Devices,
+            contentDescription = label,
+            onClick = onClick,
+            size = KomiIconButtonSize.Sm,
+            modifier = modifier,
+        )
+    } else {
+        KomiButton(
+            onClick = onClick,
+            label = label,
+            variant = KomiButtonVariant.Primary,
+            size = KomiButtonSize.Sm,
+            leadingIcon = if (all) null else platform.toIcon(),
+            trailingIcon = Icons.Rounded.KeyboardArrowDown,
+            modifier = modifier,
+        )
+    }
 }
 
 // Manga's way into Search from Explore and Top Charts; Classic has the tab card's search field.

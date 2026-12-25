@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import zed.rainxch.core.domain.model.appearance.ChromePlacement
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
@@ -61,18 +62,15 @@ import zed.rainxch.feed.presentation.FeedPaneContent
 import zed.rainxch.feed.presentation.FeedState
 import zed.rainxch.feed.presentation.FeedViewModel
 import zed.rainxch.feed.presentation.ObserveFeedVisibleIds
+import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_charts
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_discover
+import zed.rainxch.githubstore.core.presentation.res.explore_tab_following
 import zed.rainxch.home.presentation.ChartsPaneContent
 import zed.rainxch.home.presentation.HomeAction
 import zed.rainxch.home.presentation.HomeEvent
 import zed.rainxch.home.presentation.HomeState
 import zed.rainxch.home.presentation.HomeViewModel
-
-private val EXPLORE_HUB_SEGMENTS =
-    persistentListOf(
-        KomiSegmentedItem(value = ExploreHubTab.DISCOVER, title = "发现"),
-        KomiSegmentedItem(value = ExploreHubTab.CHARTS, title = "排行"),
-        KomiSegmentedItem(value = ExploreHubTab.FOLLOWING, title = "关注"),
-    )
 
 // Single top-level container uniting Discover, Charts, and Following under one persistent
 // KomiScaffold with three independent scroll states and zero duplicate chrome across all modes.
@@ -238,13 +236,19 @@ private fun ExploreHubTopBar(
     onOpenPlatformPicker: () -> Unit,
     onNavigateToSearch: () -> Unit,
 ) {
+    val segments =
+        persistentListOf(
+            KomiSegmentedItem(value = ExploreHubTab.DISCOVER, title = stringResource(Res.string.explore_tab_discover)),
+            KomiSegmentedItem(value = ExploreHubTab.CHARTS, title = stringResource(Res.string.explore_tab_charts)),
+            KomiSegmentedItem(value = ExploreHubTab.FOLLOWING, title = stringResource(Res.string.explore_tab_following)),
+        )
     if (isBottomTabCard) {
         KomiTopBar(
             title = "",
             search = {
                 KomiSegmented(
                     selected = selectedTab,
-                    items = EXPLORE_HUB_SEGMENTS,
+                    items = segments,
                     size = KomiIconButtonSize.Sm,
                     onSelect = onSelectTab,
                 )
@@ -253,6 +257,7 @@ private fun ExploreHubTopBar(
                 DiscoveryPlatformButton(
                     platform = activePlatform,
                     onClick = onOpenPlatformPicker,
+                    compact = true,
                 )
                 DiscoverySearchButton(onClick = onNavigateToSearch)
             },
@@ -270,7 +275,7 @@ private fun ExploreHubTopBar(
             ) {
                 KomiSegmented(
                     selected = selectedTab,
-                    items = EXPLORE_HUB_SEGMENTS,
+                    items = segments,
                     size = KomiIconButtonSize.Sm,
                     onSelect = onSelectTab,
                 )

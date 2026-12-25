@@ -1637,4 +1637,20 @@
     <string name="apps_local_ahead_message">本机安装的版本高于云端当前最新版本，可能是远端删除了版本标签（Tag）或撤回了安装包。</string>
     <string name="apps_local_ahead_confirm">知道了</string>
     <string name="apps_local_ahead_cd">当前版本高于云端记录</string>
+    <string name="explore_tab_discover">发现</string>
+    <string name="explore_tab_charts">排行</string>
+    <string name="explore_tab_following">关注</string>
+    <string name="details_expand_install_rail">展开安装包列</string>
+    <string name="profile_host_tokens">主机凭证</string>
+    <string name="inbox_action_restore">恢复</string>
+    <string name="inbox_action_archive">归档</string>
+    <string name="inbox_swipe_mark_read">标为已读</string>
+    <string name="inbox_swipe_mark_unread">标为未读</string>
+    <string name="inbox_swipe_unarchive">移回通知</string>
+    <string name="inbox_swipe_archive">本机归档</string>
+    <string name="tweaks_chrome_placement_title">导航与工具栏位置</string>
+    <string name="tweaks_chrome_placement_subtitle">仅对手机等窄屏设备生效，宽屏固定顶栏与左轨</string>
+    <string name="tweaks_chrome_placement_bottom">底部单手</string>
+    <string name="tweaks_chrome_placement_top">顶部标准</string>
+    <string name="tweaks_connection_concurrency_section">并发与加载</string>
 </resources>

@@ -25,6 +25,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
@@ -32,6 +33,11 @@ import zed.rainxch.core.presentation.icons.filled.DoneAll
 import zed.rainxch.core.presentation.icons.filled.Folder
 import zed.rainxch.core.presentation.icons.filled.Restore
 import zed.rainxch.core.presentation.personality.model.PersonalityMotion
+import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.inbox_swipe_archive
+import zed.rainxch.githubstore.core.presentation.res.inbox_swipe_mark_read
+import zed.rainxch.githubstore.core.presentation.res.inbox_swipe_mark_unread
+import zed.rainxch.githubstore.core.presentation.res.inbox_swipe_unarchive
 import kotlin.math.abs
 
 private const val SWIPE_RUBBER_BAND_FACTOR = 0.5f
@@ -86,13 +92,16 @@ internal fun InboxSwipeBackground(
     isArchivedTab: Boolean,
     dragOffsetPx: () -> Float,
     thresholdPx: Float,
-    iconScale: Float,
+    iconScale: () -> Float,
     rightContainer: Color,
     rightInk: Color,
     leftContainer: Color,
     leftInk: Color,
     modifier: Modifier = Modifier,
 ) {
+    val readLabel = stringResource(if (isUnread) Res.string.inbox_swipe_mark_read else Res.string.inbox_swipe_mark_unread)
+    val archiveLabel = stringResource(if (isArchivedTab) Res.string.inbox_swipe_unarchive else Res.string.inbox_swipe_archive)
+
     Box(
         modifier =
             modifier
@@ -104,7 +113,10 @@ internal fun InboxSwipeBackground(
                 }.padding(horizontal = 20.dp),
     ) {
         Row(
-            modifier = Modifier.align(Alignment.CenterStart),
+            modifier =
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .graphicsLayer { alpha = if (dragOffsetPx() > 0f) 1f else 0f },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -113,8 +125,9 @@ internal fun InboxSwipeBackground(
                     Modifier
                         .size(32.dp)
                         .graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
+                            val scale = iconScale()
+                            scaleX = scale
+                            scaleY = scale
                         }.clip(CircleShape)
                         .background(rightInk),
                 contentAlignment = Alignment.Center,
@@ -127,18 +140,21 @@ internal fun InboxSwipeBackground(
                 )
             }
             KomiText(
-                text = if (isUnread) "标为已读" else "标为未读",
+                text = readLabel,
                 role = KomiTextRole.Label,
                 color = rightInk,
             )
         }
         Row(
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier =
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .graphicsLayer { alpha = if (dragOffsetPx() < 0f) 1f else 0f },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             KomiText(
-                text = if (isArchivedTab) "移回通知" else "本机归档",
+                text = archiveLabel,
                 role = KomiTextRole.Label,
                 color = leftInk,
             )
@@ -147,8 +163,9 @@ internal fun InboxSwipeBackground(
                     Modifier
                         .size(32.dp)
                         .graphicsLayer {
-                            scaleX = iconScale
-                            scaleY = iconScale
+                            val scale = iconScale()
+                            scaleX = scale
+                            scaleY = scale
                         }.clip(CircleShape)
                         .background(leftInk),
                 contentAlignment = Alignment.Center,

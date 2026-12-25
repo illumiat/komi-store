@@ -951,7 +951,7 @@ private fun AppNavHost(
                         onNavigateBack = { navController.popBackStack() },
                         onOpenConnectivitySettings = {
                             TweaksDeepLinkBus.requestConnectivitySection()
-                            navigateFromShell(GithubStoreGraph.TweaksScreen)
+                            navigateToTweaks()
                         },
                     )
                 }

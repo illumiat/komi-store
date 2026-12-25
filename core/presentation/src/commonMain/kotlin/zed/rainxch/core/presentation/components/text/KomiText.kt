@@ -21,6 +21,7 @@ import zed.rainxch.core.presentation.personality.manga.MangaAccent
 import zed.rainxch.core.presentation.personality.manga.MangaPaper
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 
+@Suppress("LongParameterList")
 @Composable
 fun KomiText(
     text: String,
@@ -28,6 +29,7 @@ fun KomiText(
     role: KomiTextRole = KomiTextRole.Body,
     color: Color = Color.Unspecified,
     maxLines: Int = Int.MAX_VALUE,
+    softWrap: Boolean = true,
     overflow: TextOverflow = TextOverflow.Clip,
     textAlign: TextAlign? = null,
     autoSize: TextAutoSize? = null,
@@ -40,6 +42,7 @@ fun KomiText(
         color = if (color != Color.Unspecified) color else personality.colors.onSurface,
         autoSize = autoSize,
         maxLines = maxLines,
+        softWrap = softWrap,
         overflow = overflow,
         textAlign = textAlign,
         onTextLayout = onTextLayout ?: {},

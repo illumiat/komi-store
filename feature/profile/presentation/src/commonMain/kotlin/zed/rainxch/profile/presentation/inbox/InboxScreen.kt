@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import zed.rainxch.core.domain.inbox.CrossRepoWorkItem
 import zed.rainxch.core.domain.inbox.InboxSyncStatus
@@ -73,6 +74,9 @@ import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
+import zed.rainxch.githubstore.core.presentation.res.Res
+import zed.rainxch.githubstore.core.presentation.res.inbox_action_archive
+import zed.rainxch.githubstore.core.presentation.res.inbox_action_restore
 import kotlin.math.roundToInt
 
 private val INBOX_STAGE_MAX_WIDTH = 840.dp
@@ -414,11 +418,12 @@ private fun SwipeableInboxThreadRow(
         val thresholdPx = with(density) { maxWidth.toPx() * SWIPE_ARCHIVE_THRESHOLD_FRACTION }
         val maxDragPx = thresholdPx * SWIPE_MAX_RESISTANCE_FACTOR
         val isGithub = thread.host.equals("github.com", ignoreCase = true)
-        val iconScale by animateFloatAsState(
-            targetValue = if (triggeredHaptic) SWIPE_TRIGGERED_ICON_SCALE else 1f,
-            animationSpec = motion.fastSpatial(),
-            label = "inbox-swipe-icon-scale",
-        )
+        val iconScaleState =
+            animateFloatAsState(
+                targetValue = if (triggeredHaptic) SWIPE_TRIGGERED_ICON_SCALE else 1f,
+                animationSpec = motion.fastSpatial(),
+                label = "inbox-swipe-icon-scale",
+            )
         val rightContainer = classicScheme?.secondaryContainer ?: colors.primaryContainer
         val rightInk = classicScheme?.onSecondaryContainer ?: colors.onPrimaryContainer
         val leftContainer = colors.surfaceContainerHigh
@@ -430,7 +435,7 @@ private fun SwipeableInboxThreadRow(
                 isArchivedTab = isArchivedTab,
                 dragOffsetPx = { dragOffset.value },
                 thresholdPx = thresholdPx,
-                iconScale = iconScale,
+                iconScale = { iconScaleState.value },
                 rightContainer = rightContainer,
                 rightInk = rightInk,
                 leftContainer = leftContainer,
@@ -485,7 +490,7 @@ private fun SwipeableInboxThreadRow(
                     if (showInlineArchive) {
                         KomiButton(
                             onClick = onArchiveLocally,
-                            label = if (isArchivedTab) "恢复" else "归档",
+                            label = stringResource(if (isArchivedTab) Res.string.inbox_action_restore else Res.string.inbox_action_archive),
                             variant = KomiButtonVariant.Text,
                             size = KomiButtonSize.Sm,
                         )
