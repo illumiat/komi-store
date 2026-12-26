@@ -1,5 +1,8 @@
 package zed.rainxch.core.presentation.components.markdown
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
+import com.mikepenz.markdown.model.ImageWidth
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -73,13 +76,42 @@ class MarkdownImageTransformerTest {
     }
 
     @Test
-    fun openClaw648AvatarWallSplitsInto21VirtualizedSlicesAndKeepsCodeAndTablesIntact() {
-        val avatarLines =
-            (1..648).chunked(10).joinToString("\n") { row ->
-                row.joinToString(" ") { idx ->
-                    "[![u$idx](https://avatars.githubusercontent.com/u/$idx?v=4&s=48#ghs-wh=48x48)](https://github.com/u$idx)"
+    fun openClaw648AvatarWallWithBotsBareImagesAndMixedIntroSplitsInto27SlicesOf24() {
+        val avatarBase = "https://avatars.githubusercontent.com"
+        val tokens =
+            (1..648).map { idx ->
+                when (idx) {
+                    58 -> {
+                        "[![github-actions[bot]]($avatarBase/in/15368?v=4&s=48#ghs-wh=48x48)]" +
+                            "(https://github.com/apps/github-actions)"
+                    }
+
+                    145 -> {
+                        "![graysurf]($avatarBase/u/10785178?v=4&s=48#ghs-wh=48x48)"
+                    }
+
+                    204 -> {
+                        "![Mrseenz]($avatarBase/u/101962919?v=4&s=48#ghs-wh=48x48)"
+                    }
+
+                    400 -> {
+                        "[![clawdinator[bot]]($avatarBase/in/999?v=4&s=48#ghs-wh=48x48)]" +
+                            "(https://github.com/apps/clawdinator)"
+                    }
+
+                    512 -> {
+                        "[![google-labs-jules[bot]]($avatarBase/in/777?v=4&s=48#ghs-wh=48x48)]" +
+                            "(https://github.com/apps/google-labs-jules)"
+                    }
+
+                    else -> {
+                        "[![u$idx]($avatarBase/u/$idx?v=4&s=48#ghs-wh=48x48)](https://github.com/u$idx)"
+                    }
                 }
             }
+        val avatarLines =
+            "Thanks to all clawtributors:\n" +
+                tokens.chunked(10).joinToString("\n") { it.joinToString(" ") }
         val header =
             """
             # OpenClaw
@@ -98,17 +130,68 @@ class MarkdownImageTransformerTest {
         val walls = blocks.filterIsInstance<MarkdownRenderBlock.ImageWall>()
         val texts = blocks.filterIsInstance<MarkdownRenderBlock.MarkdownText>()
 
-        assertEquals(21, walls.size, "648 avatars must split into 21 slices of at most 32 items")
-        assertEquals(32, walls.first().items.size)
-        assertEquals(8, walls.last().items.size)
+        assertEquals(27, walls.size, "648 avatars must split into 27 slices of at most 24 items")
+        assertTrue(walls.all { it.items.size == 24 })
         assertEquals(648, walls.sumOf { it.items.size })
-        val firstAvatar = walls.first().items.first()
-        assertEquals("https://avatars.githubusercontent.com/u/1?v=4&s=48", firstAvatar.imageUrl)
-        assertEquals("https://github.com/u1", firstAvatar.href)
-        assertEquals(48, firstAvatar.widthDp)
-        assertEquals(48, firstAvatar.heightDp)
-
+        assertTrue(texts.any { it.content.contains("Thanks to all clawtributors:") })
         assertTrue(texts.any { it.content.contains("code fence must stay intact") })
         assertTrue(texts.any { it.content.contains("| ColA | ColB |") })
+        val inlineImageRegex = Regex("""!\[[^\]]*\]\([^)]+\)""")
+        assertTrue(
+            texts.all { inlineImageRegex.findAll(it.content).count() <= 2 },
+            "No MarkdownText block may retain an inline image burst",
+        )
+    }
+
+    @Test
+    fun singleInlineBadgeDoesNotSplitSurroundingSentence() {
+        val markdown = "Build [![CI](https://img.shields.io/badge/ci-ok-green)](https://example.com) passes cleanly."
+
+        val blocks = splitMarkdownIntoRenderBlocks(markdown)
+
+        assertEquals(1, blocks.size)
+        val text = assertIs<MarkdownRenderBlock.MarkdownText>(blocks.single())
+        assertEquals(markdown, text.content)
+    }
+
+    @Test
+    fun heightOnlyCompactLogosFormWallAndLockPlaceholderHeightWithoutFullWidthStretch() {
+        val sponsorRow =
+            "[![Blacksmith](https://example.com/blacksmith.png#ghs-wh=0x28)](https://blacksmith.sh/) " +
+                "[![Convex](https://example.com/convex.png#ghs-wh=0x24)](https://convex.dev/)"
+        val blocks = splitMarkdownIntoRenderBlocks(sponsorRow)
+        val wall = assertIs<MarkdownRenderBlock.ImageWall>(blocks.single())
+        assertEquals(2, wall.items.size)
+        assertEquals(28, wall.items[0].heightDp)
+        assertNull(wall.items[0].widthDp)
+
+        val transformer = MarkdownImageTransformer()
+        val density = Density(density = 2f, fontScale = 1f)
+        val container = Size(width = 1080f, height = 2400f)
+        val svgLink = "https://raw.githubusercontent.com/openclaw/openclaw/main/docs/assets/sponsors/nvidia-dark.svg#ghs-wh=0x28"
+
+        val beforeDecode =
+            transformer.placeholderConfig(
+                link = svgLink,
+                density = density,
+                containerSize = container,
+                imageWidth = ImageWidth.IMAGE_WIDTH,
+                imageSize = Size.Unspecified,
+                imageSizeChanged = null,
+            )
+        assertEquals(28f, beforeDecode.size.height)
+        assertTrue(beforeDecode.size.width <= 220f)
+
+        val afterDecode =
+            transformer.placeholderConfig(
+                link = svgLink,
+                density = density,
+                containerSize = container,
+                imageWidth = ImageWidth.IMAGE_WIDTH,
+                imageSize = Size(width = 1000f, height = 200f),
+                imageSizeChanged = null,
+            )
+        assertEquals(28f, afterDecode.size.height)
+        assertEquals(140f, afterDecode.size.width)
     }
 }

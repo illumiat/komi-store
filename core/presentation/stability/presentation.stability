@@ -1525,6 +1525,18 @@ private fun zed.rainxch.core.presentation.components.markdown.MarkdownWallTile(i
     - uriHandler: UNKNOWN (interface or non-final class; concrete implementation unknown)
 
 @Composable
+public fun zed.rainxch.core.presentation.components.markdown.SegmentedMarkdownColumn(content: kotlin.String, colors: com.mikepenz.markdown.model.MarkdownColors, typography: com.mikepenz.markdown.model.MarkdownTypography, imageTransformer: com.mikepenz.markdown.model.ImageTransformer, components: com.mikepenz.markdown.compose.components.MarkdownComponents, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - content: STABLE (String is immutable)
+    - colors: STABLE (marked @Stable or @Immutable)
+    - typography: STABLE (marked @Stable or @Immutable)
+    - imageTransformer: UNKNOWN (interface or non-final class; concrete implementation unknown)
+    - components: STABLE (marked @Stable or @Immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
 public fun zed.rainxch.core.presentation.components.markdown.rememberMarkdownAlertColors(): com.mikepenz.markdown.model.MarkdownAlertColors
   skippable: false
   restartable: false

@@ -28,12 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.mikepenz.markdown.compose.Markdown
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.model.ImageTransformer
 import io.ktor.http.decodeURLPart
 import org.intellij.markdown.MarkdownTokenTypes
-import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 
 private const val DETAILS_INFO_PREFIX = "ghs-details"
 
@@ -92,11 +90,10 @@ fun ExpandableDetails(
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                 ) {
-                    Markdown(
+                    SegmentedMarkdownColumn(
                         content = body,
                         colors = rememberMarkdownColors(),
                         typography = rememberMarkdownTypography(),
-                        flavour = GFMFlavourDescriptor(),
                         imageTransformer = imageTransformer,
                         components = githubStoreMarkdownComponents(imageTransformer, isDark),
                         modifier = Modifier.fillMaxWidth(),

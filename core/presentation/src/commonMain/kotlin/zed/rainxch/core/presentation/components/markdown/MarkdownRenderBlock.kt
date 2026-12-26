@@ -3,6 +3,7 @@ package zed.rainxch.core.presentation.components.markdown
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +29,11 @@ import coil3.network.httpHeaders
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import coil3.size.Size
+import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.compose.components.MarkdownComponents
+import com.mikepenz.markdown.model.ImageTransformer
+import com.mikepenz.markdown.model.MarkdownColors
+import com.mikepenz.markdown.model.MarkdownTypography
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -38,9 +43,11 @@ import org.intellij.markdown.parser.MarkdownParser
 import zed.rainxch.core.presentation.locals.LocalSceneTicket
 
 const val IMAGE_WALL_MIN_ITEMS = 2
-const val IMAGE_WALL_MAX_SLICE_ITEMS = 32
+const val IMAGE_WALL_MAX_SLICE_ITEMS = 24
 const val IMAGE_WALL_MAX_WIDTH_DP = 128
 
+private const val IMAGE_WALL_MAX_COMPACT_HEIGHT_DP = 64
+private const val MAX_INLINE_IMAGES_PER_TEXT_BLOCK = 8
 private const val DEFAULT_AVATAR_DP = 48
 private const val DEFAULT_BADGE_HEIGHT_DP = 24
 private const val BADGE_WALL_MAX_WIDTH_DP = 220
@@ -50,11 +57,17 @@ private const val GROUP_LINKED_SRC = 2
 private const val GROUP_LINKED_HREF = 3
 private const val GROUP_PLAIN_ALT = 4
 private const val GROUP_PLAIN_SRC = 5
-private val WALL_SEPARATOR_CHARS = setOf('|', '·', '•')
+private val WALL_SEPARATOR_CHARS = setOf('|', '\u00B7', '\u2022')
 private val NON_WALL_BLOCK_PREFIXES = listOf("```", "~~~", "|")
 
+private const val WALL_ALT_PATTERN = """(?:[^\[\]]|\[[^\[\]]*\])*"""
+private const val WALL_URL_PATTERN = """(?:[^()\s]|\([^()]*\))+"""
+
 private val WALL_TOKEN_REGEX =
-    Regex("""\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)]+)\)""")
+    Regex(
+        """\[!\[($WALL_ALT_PATTERN)\]\(($WALL_URL_PATTERN)\)\]\(($WALL_URL_PATTERN)\)|""" +
+            """!\[($WALL_ALT_PATTERN)\]\(($WALL_URL_PATTERN)\)""",
+    )
 
 @Immutable
 data class MarkdownWallItem(
@@ -91,40 +104,117 @@ fun splitMarkdownIntoRenderBlocks(markdown: String): ImmutableList<MarkdownRende
     for (node in tree.children) {
         val rawBlock = markdown.substring(node.startOffset, node.endOffset)
         if (rawBlock.isBlank()) continue
-        val wallItems = extractSmallImageWallItems(rawBlock)
-        if (wallItems != null && wallItems.size >= IMAGE_WALL_MIN_ITEMS) {
-            for (slice in wallItems.chunked(IMAGE_WALL_MAX_SLICE_ITEMS)) {
-                result += MarkdownRenderBlock.ImageWall(slice.toImmutableList())
-            }
-        } else {
-            result += MarkdownRenderBlock.MarkdownText(rawBlock)
-        }
+        CompactImageRunSplitter.appendBlocks(rawBlock, result)
     }
     return result.toImmutableList()
 }
 
-private fun isWallSeparatorOnly(text: String): Boolean = text.all { it.isWhitespace() || it in WALL_SEPARATOR_CHARS }
+private object CompactImageRunSplitter {
+    private data class CompactMatch(
+        val range: IntRange,
+        val item: MarkdownWallItem,
+    )
 
-private fun extractSmallImageWallItems(block: String): List<MarkdownWallItem>? {
-    val trimmed = block.trim()
-    val nonWall = trimmed.isEmpty() || NON_WALL_BLOCK_PREFIXES.any { trimmed.startsWith(it) }
-    val matches = if (nonWall) emptyList() else WALL_TOKEN_REGEX.findAll(trimmed).toList()
-    if (matches.size < IMAGE_WALL_MIN_ITEMS) return null
-    var cursor = 0
-    val items = ArrayList<MarkdownWallItem>(matches.size)
-    var valid = true
-    for (match in matches) {
-        val gap = trimmed.substring(cursor, match.range.first)
-        val item = if (isWallSeparatorOnly(gap)) toWallItem(match) else null
-        if (item == null) {
-            valid = false
-            break
+    private data class CompactRun(
+        val startOffset: Int,
+        val endInclusive: Int,
+        val items: List<MarkdownWallItem>,
+    )
+
+    fun appendBlocks(
+        rawBlock: String,
+        out: MutableList<MarkdownRenderBlock>,
+    ) {
+        val trimmed = rawBlock.trim()
+        if (trimmed.isEmpty() || NON_WALL_BLOCK_PREFIXES.any { trimmed.startsWith(it) }) {
+            out += MarkdownRenderBlock.MarkdownText(rawBlock)
+            return
         }
-        items += item
-        cursor = match.range.last + 1
+        val runs = collectQualifyingRuns(rawBlock)
+        if (runs.isEmpty()) {
+            appendTextWithImageCap(rawBlock, out)
+            return
+        }
+        var cursor = 0
+        for (run in runs) {
+            val prefix = rawBlock.substring(cursor, run.startOffset)
+            if (prefix.isNotBlank() && !isWallSeparatorOnly(prefix)) {
+                appendTextWithImageCap(prefix.trim(), out)
+            }
+            for (slice in run.items.chunked(IMAGE_WALL_MAX_SLICE_ITEMS)) {
+                out += MarkdownRenderBlock.ImageWall(slice.toImmutableList())
+            }
+            cursor = run.endInclusive + 1
+        }
+        val suffix = rawBlock.substring(cursor)
+        if (suffix.isNotBlank() && !isWallSeparatorOnly(suffix)) {
+            appendTextWithImageCap(suffix.trim(), out)
+        }
     }
-    return if (valid && isWallSeparatorOnly(trimmed.substring(cursor))) items else null
+
+    private fun collectQualifyingRuns(rawBlock: String): List<CompactRun> {
+        val compactMatches =
+            WALL_TOKEN_REGEX
+                .findAll(rawBlock)
+                .mapNotNull { match -> toWallItem(match)?.let { CompactMatch(match.range, it) } }
+                .toList()
+        if (compactMatches.size < IMAGE_WALL_MIN_ITEMS) return emptyList()
+
+        val runs = ArrayList<CompactRun>()
+        var runStart = compactMatches.first().range.first
+        var runEnd = compactMatches.first().range.last
+        var currentItems = ArrayList<MarkdownWallItem>().apply { add(compactMatches.first().item) }
+
+        for (index in 1 until compactMatches.size) {
+            val next = compactMatches[index]
+            val gap = rawBlock.substring(runEnd + 1, next.range.first)
+            if (isWallSeparatorOnly(gap)) {
+                runEnd = next.range.last
+                currentItems += next.item
+            } else {
+                if (currentItems.size >= IMAGE_WALL_MIN_ITEMS) {
+                    runs += CompactRun(runStart, runEnd, currentItems)
+                }
+                runStart = next.range.first
+                runEnd = next.range.last
+                currentItems = ArrayList<MarkdownWallItem>().apply { add(next.item) }
+            }
+        }
+        if (currentItems.size >= IMAGE_WALL_MIN_ITEMS) {
+            runs += CompactRun(runStart, runEnd, currentItems)
+        }
+        return runs
+    }
+
+    private fun appendTextWithImageCap(
+        textBlock: String,
+        out: MutableList<MarkdownRenderBlock>,
+    ) {
+        val totalImages = WALL_TOKEN_REGEX.findAll(textBlock).count()
+        if (totalImages <= MAX_INLINE_IMAGES_PER_TEXT_BLOCK || '\n' !in textBlock) {
+            out += MarkdownRenderBlock.MarkdownText(textBlock)
+            return
+        }
+        val lines = textBlock.split('\n')
+        val chunk = ArrayList<String>()
+        var chunkImageCount = 0
+        for (line in lines) {
+            val lineImages = WALL_TOKEN_REGEX.findAll(line).count()
+            if (chunk.isNotEmpty() && chunkImageCount + lineImages > MAX_INLINE_IMAGES_PER_TEXT_BLOCK) {
+                val joined = chunk.joinToString("\n").trim()
+                if (joined.isNotEmpty()) out += MarkdownRenderBlock.MarkdownText(joined)
+                chunk.clear()
+                chunkImageCount = 0
+            }
+            chunk += line
+            chunkImageCount += lineImages
+        }
+        val remainder = chunk.joinToString("\n").trim()
+        if (remainder.isNotEmpty()) out += MarkdownRenderBlock.MarkdownText(remainder)
+    }
 }
+
+private fun isWallSeparatorOnly(text: String): Boolean = text.all { it.isWhitespace() || it in WALL_SEPARATOR_CHARS }
 
 private fun toWallItem(match: MatchResult): MarkdownWallItem? {
     val isLinked = match.groupValues[GROUP_LINKED_SRC].isNotEmpty()
@@ -137,7 +227,8 @@ private fun toWallItem(match: MatchResult): MarkdownWallItem? {
             (
                 parsed.isAvatarHost ||
                     parsed.isBadgeLike ||
-                    (parsed.widthDp != null && parsed.widthDp <= IMAGE_WALL_MAX_WIDTH_DP)
+                    (parsed.widthDp != null && parsed.widthDp <= IMAGE_WALL_MAX_WIDTH_DP) ||
+                    (parsed.heightDp != null && parsed.heightDp <= IMAGE_WALL_MAX_COMPACT_HEIGHT_DP)
             )
     return if (isCompactEligible) {
         MarkdownWallItem(
@@ -151,6 +242,49 @@ private fun toWallItem(match: MatchResult): MarkdownWallItem? {
         )
     } else {
         null
+    }
+}
+
+// Non-scrolling Column renderer for parent containers that already provide vertical scrolling.
+@Composable
+fun SegmentedMarkdownColumn(
+    content: String,
+    colors: MarkdownColors,
+    typography: MarkdownTypography,
+    imageTransformer: ImageTransformer,
+    components: MarkdownComponents,
+    modifier: Modifier = Modifier,
+) {
+    val blocks = remember(content) { splitMarkdownIntoRenderBlocks(content) }
+    val flavour = remember { GFMFlavourDescriptor() }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        blocks.forEachIndexed { index, block ->
+            androidx.compose.runtime.key(index, block) {
+                when (block) {
+                    is MarkdownRenderBlock.MarkdownText -> {
+                        Markdown(
+                            content = block.content,
+                            colors = colors,
+                            typography = typography,
+                            flavour = flavour,
+                            imageTransformer = imageTransformer,
+                            components = components,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    is MarkdownRenderBlock.ImageWall -> {
+                        MarkdownImageWall(
+                            items = block.items,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -186,8 +320,10 @@ private fun MarkdownWallTile(
     val density = LocalDensity.current
     val sceneTicket = LocalSceneTicket.current
     val (resolvedW, resolvedH) = resolveWallTileDp(item)
-    val widthPx = resolvedW?.let { with(density) { it.dp.roundToPx() } }
-    val heightPx = resolvedH?.let { with(density) { it.dp.roundToPx() } }
+    val requestWidthDp = resolvedW ?: if (item.isAvatarHost) DEFAULT_AVATAR_DP else BADGE_WALL_MAX_WIDTH_DP
+    val requestHeightDp = resolvedH ?: if (item.isAvatarHost) DEFAULT_AVATAR_DP else DEFAULT_BADGE_HEIGHT_DP
+    val widthPx = with(density) { requestWidthDp.dp.roundToPx() }
+    val heightPx = with(density) { requestHeightDp.dp.roundToPx() }
     val request =
         remember(item.imageUrl, widthPx, heightPx, sceneTicket, context) {
             buildWallImageRequest(context, item.imageUrl, widthPx, heightPx, sceneTicket)
@@ -216,21 +352,16 @@ private fun resolveWallTileDp(item: MarkdownWallItem): Pair<Int?, Int?> {
 private fun buildWallImageRequest(
     context: coil3.PlatformContext,
     imageUrl: String,
-    widthPx: Int?,
-    heightPx: Int?,
+    widthPx: Int,
+    heightPx: Int,
     sceneTicket: zed.rainxch.core.domain.scheduling.SceneTicket?,
 ): ImageRequest =
     ImageRequest
         .Builder(context)
         .data(imageUrl)
         .httpHeaders(MarkdownImageTransformer.buildMarkdownImageHeaders(sceneTicket))
-        .apply {
-            if (widthPx != null && heightPx != null) {
-                size(widthPx, heightPx)
-            } else {
-                size(Size.ORIGINAL)
-            }
-        }.crossfade(false)
+        .size(widthPx, heightPx)
+        .crossfade(false)
         .memoryCacheKey(imageUrl)
         .diskCacheKey(imageUrl)
         .memoryCachePolicy(CachePolicy.ENABLED)
