@@ -8,7 +8,7 @@ fun preprocessMarkdown(
     val normalizedBaseUrl = if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/"
     val normalizedLinkBaseUrl = if (linkBaseUrl.endsWith("/")) linkBaseUrl else "$linkBaseUrl/"
 
-    var processed = markdown
+    var processed = HtmlCommentStripper.stripOutsideCodeFences(markdown)
 
     fun normalizeGitHubUrl(url: String): String =
         if (url.contains("github.com") && url.contains("/blob/")) {
@@ -113,10 +113,8 @@ fun preprocessMarkdown(
 
     if (skipRefNames.isNotEmpty()) {
         processed =
-            processed.replace(
-                Regex("""!\[([^\]]*)\]\[([^\]]+)\]"""),
-            ) { match ->
-                val alt = match.groupValues[1]
+            processed.replace(REF_IMAGE_REGEX) { match ->
+                val alt = sanitizeImageAlt(match.groupValues[1])
                 val refName = match.groupValues[2].lowercase()
                 if (refName in skipRefNames) {
                     if (alt.isNotEmpty()) "**$alt**" else ""
@@ -127,10 +125,8 @@ fun preprocessMarkdown(
     }
 
     processed =
-        processed.replace(
-            Regex("""!\[([^\]]*)\]\[([^\]]+)\]"""),
-        ) { match ->
-            val alt = match.groupValues[1]
+        processed.replace(REF_IMAGE_REGEX) { match ->
+            val alt = sanitizeImageAlt(match.groupValues[1])
             val refName = match.groupValues[2].lowercase()
             val url = referenceMap[refName]
             if (url != null) {
@@ -265,10 +261,8 @@ fun preprocessMarkdown(
         }
 
     processed =
-        processed.replace(
-            Regex("""\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)"""),
-        ) { match ->
-            val alt = match.groupValues[1]
+        processed.replace(LINKED_MD_IMAGE_REGEX) { match ->
+            val alt = sanitizeImageAlt(match.groupValues[1])
             val originalImgPath = match.groupValues[2].trim()
             val originalHref = match.groupValues[3].trim()
             val finalImgUrl = resolveUrl(originalImgPath, asImage = true)
@@ -281,10 +275,8 @@ fun preprocessMarkdown(
         }
 
     processed =
-        processed.replace(
-            Regex("""(?<!\[)!\[([^\]]*)\]\(([^)]+)\)"""),
-        ) { match ->
-            val alt = match.groupValues[1]
+        processed.replace(PLAIN_MD_IMAGE_REGEX) { match ->
+            val alt = sanitizeImageAlt(match.groupValues[1])
             val originalPath = match.groupValues[2].trim()
             val finalUrl = resolveUrl(originalPath, asImage = true)
 
@@ -296,13 +288,16 @@ fun preprocessMarkdown(
         }
 
     processed =
-        processed.replace(
-            Regex("""(?<!\!)\[([^\[\]]*)\]\(([^)]+)\)"""),
-        ) { match ->
-            val text = match.groupValues[1]
-            val originalPath = match.groupValues[2].trim()
-            val finalUrl = resolveUrl(originalPath, asImage = false)
-            "[$text]($finalUrl)"
+        processed.replace(PLAIN_MD_LINK_REGEX) { match ->
+            val lineStart = processed.lastIndexOf('\n', match.range.first) + 1
+            if (hasUnclosedImageAlt(processed, lineStart, match.range.first)) {
+                match.value
+            } else {
+                val text = match.groupValues[1]
+                val originalPath = match.groupValues[2].trim()
+                val finalUrl = resolveUrl(originalPath, asImage = false)
+                "[$text]($finalUrl)"
+            }
         }
 
     processed =
@@ -643,7 +638,7 @@ private fun convertHtmlImgTag(
 ): String {
     val src = extractHtmlAttr(imgTag, "src")
     if (src.isEmpty()) return ""
-    val alt = extractHtmlAttr(imgTag, "alt")
+    val alt = sanitizeImageAlt(extractHtmlAttr(imgTag, "alt"))
     val normalizedSrc = resolveUrl(src, true)
     return if (shouldSkipImage(normalizedSrc)) {
         if (alt.isNotEmpty()) "**$alt**" else ""
@@ -656,109 +651,11 @@ private fun convertHtmlImgTag(
 }
 
 private const val MAX_HTML_IMAGE_DIMENSION_PX = 4096
+private const val ALT_BALANCED_PATTERN = """(?:[^\[\]]|\[[^\[\]]*\])*"""
+private const val URL_BALANCED_PATTERN = """(?:[^()\s]|\([^()]*\))+"""
 
-private val HTML_ENTITIES: Map<String, String> =
-    mapOf(
-        "&amp;" to "&",
-        "&lt;" to "<",
-        "&gt;" to ">",
-        "&quot;" to "\"",
-        "&apos;" to "'",
-        "&#39;" to "'",
-        "&nbsp;" to " ",
-        "&ensp;" to " ",
-        "&emsp;" to " ",
-        "&thinsp;" to " ",
-        "&hellip;" to "…",
-        "&mdash;" to "—",
-        "&ndash;" to "–",
-        "&laquo;" to "«",
-        "&raquo;" to "»",
-        "&ldquo;" to "“",
-        "&rdquo;" to "”",
-        "&lsquo;" to "‘",
-        "&rsquo;" to "’",
-        "&sbquo;" to "‚",
-        "&bdquo;" to "„",
-        "&bull;" to "•",
-        "&middot;" to "·",
-        "&sect;" to "§",
-        "&para;" to "¶",
-        "&times;" to "×",
-        "&divide;" to "÷",
-        "&plusmn;" to "±",
-        "&deg;" to "°",
-        "&micro;" to "µ",
-        "&fnof;" to "ƒ",
-        "&infin;" to "∞",
-        "&asymp;" to "≈",
-        "&ne;" to "≠",
-        "&le;" to "≤",
-        "&ge;" to "≥",
-        "&larr;" to "←",
-        "&rarr;" to "→",
-        "&uarr;" to "↑",
-        "&darr;" to "↓",
-        "&harr;" to "↔",
-        "&lArr;" to "⇐",
-        "&rArr;" to "⇒",
-        "&copy;" to "©",
-        "&reg;" to "®",
-        "&trade;" to "™",
-        "&euro;" to "€",
-        "&pound;" to "£",
-        "&yen;" to "¥",
-        "&cent;" to "¢",
-    )
-
-private val SUPERSCRIPTS: Map<Char, Char> =
-    mapOf(
-        '0' to '⁰',
-        '1' to '¹',
-        '2' to '²',
-        '3' to '³',
-        '4' to '⁴',
-        '5' to '⁵',
-        '6' to '⁶',
-        '7' to '⁷',
-        '8' to '⁸',
-        '9' to '⁹',
-        '+' to '⁺',
-        '-' to '⁻',
-        '=' to '⁼',
-        '(' to '⁽',
-        ')' to '⁾',
-        'n' to 'ⁿ',
-        'i' to 'ⁱ',
-    )
-
-private val SUBSCRIPTS: Map<Char, Char> =
-    mapOf(
-        '0' to '₀',
-        '1' to '₁',
-        '2' to '₂',
-        '3' to '₃',
-        '4' to '₄',
-        '5' to '₅',
-        '6' to '₆',
-        '7' to '₇',
-        '8' to '₈',
-        '9' to '₉',
-        '+' to '₊',
-        '-' to '₋',
-        '=' to '₌',
-        '(' to '₍',
-        ')' to '₎',
-        'a' to 'ₐ',
-        'e' to 'ₑ',
-        'o' to 'ₒ',
-        'x' to 'ₓ',
-        'h' to 'ₕ',
-        'k' to 'ₖ',
-        'l' to 'ₗ',
-        'm' to 'ₘ',
-        'n' to 'ₙ',
-        'p' to 'ₚ',
-        's' to 'ₛ',
-        't' to 'ₜ',
-    )
+private val REF_IMAGE_REGEX = Regex("""!\[($ALT_BALANCED_PATTERN)\]\[([^\]]+)\]""")
+private val LINKED_MD_IMAGE_REGEX =
+    Regex("""\[!\[($ALT_BALANCED_PATTERN)\]\(($URL_BALANCED_PATTERN)\)\]\(($URL_BALANCED_PATTERN)\)""")
+private val PLAIN_MD_IMAGE_REGEX = Regex("""(?<!\[)!\[($ALT_BALANCED_PATTERN)\]\(($URL_BALANCED_PATTERN)\)""")
+private val PLAIN_MD_LINK_REGEX = Regex("""(?<!\!)\[([^\[\]]*)\]\(($URL_BALANCED_PATTERN)\)""")

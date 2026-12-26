@@ -51,31 +51,35 @@ class MarkdownImageTransformer : ImageTransformer {
         val sceneTicket = LocalSceneTicket.current
         val widthPx = parsed.widthDp?.let { with(density) { it.dp.roundToPx() } }
         val heightPx = parsed.heightDp?.let { with(density) { it.dp.roundToPx() } }
+        val maxBoundWidthPx =
+            with(density) { (if (parsed.isBadgeLike) BADGE_MAX_WIDTH_DP else RASTER_MAX_WIDTH_DP).dp.roundToPx() }
+        val maxBoundHeightPx =
+            with(density) { (if (parsed.isBadgeLike) BADGE_MAX_HEIGHT_DP else RASTER_MAX_HEIGHT_DP).dp.roundToPx() }
         val isCompact =
             parsed.isAvatarHost ||
                 (parsed.widthDp != null && parsed.widthDp <= COMPACT_IMAGE_MAX_DP)
         val request =
-            remember(parsed.cleanUrl, widthPx, heightPx, isCompact, sceneTicket, context) {
-                ImageRequest
-                    .Builder(context)
-                    .data(parsed.cleanUrl)
-                    .httpHeaders(buildMarkdownImageHeaders(sceneTicket))
-                    .apply {
-                        if (widthPx != null && heightPx != null) {
-                            size(widthPx, heightPx)
-                        } else if (widthPx != null) {
-                            size(widthPx, MAX_BITMAP_DIMENSION_PX)
-                        } else if (heightPx != null) {
-                            size(MAX_BITMAP_DIMENSION_PX, heightPx)
-                        } else {
-                            size(MAX_BITMAP_DIMENSION_PX)
-                        }
-                        if (isCompact) crossfade(false) else crossfade(DEFAULT_CROSSFADE_MS)
-                    }.memoryCacheKey(parsed.cleanUrl)
-                    .diskCacheKey(parsed.cleanUrl)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .diskCachePolicy(CachePolicy.ENABLED)
-                    .build()
+            remember(
+                parsed.cleanUrl,
+                widthPx,
+                heightPx,
+                maxBoundWidthPx,
+                maxBoundHeightPx,
+                parsed.isBadgeLike,
+                isCompact,
+                sceneTicket,
+                context,
+            ) {
+                buildInlineImageRequest(
+                    context = context,
+                    parsed = parsed,
+                    widthPx = widthPx,
+                    heightPx = heightPx,
+                    maxBoundWidthPx = maxBoundWidthPx,
+                    maxBoundHeightPx = maxBoundHeightPx,
+                    isCompact = isCompact,
+                    sceneTicket = sceneTicket,
+                )
             }
 
         val painter = rememberAsyncImagePainter(model = request)
@@ -100,29 +104,7 @@ class MarkdownImageTransformer : ImageTransformer {
         imageSizeChanged: ((link: String, Size) -> Unit)?,
     ): PlaceholderConfig {
         val parsed = parseMarkdownImageUrl(link)
-        val (widthSp, heightSp) =
-            when {
-                parsed?.widthDp != null && parsed.heightDp != null -> {
-                    with(density) {
-                        parsed.widthDp.dp
-                            .toSp()
-                            .value to
-                            parsed.heightDp.dp
-                                .toSp()
-                                .value
-                    }
-                }
-
-                imageSize.isUnspecified ||
-                    imageSize.width <= 0f ||
-                    imageSize.height <= 0f -> {
-                    BADGE_DEFAULT_WIDTH_SP to BADGE_DEFAULT_HEIGHT_SP
-                }
-
-                else -> {
-                    computeScaledPlaceholderSp(density, containerSize, imageSize)
-                }
-            }
+        val (widthSp, heightSp) = resolvePlaceholderSp(parsed, density, containerSize, imageSize)
         return PlaceholderConfig(
             size = Size(widthSp, heightSp),
             verticalAlign = PlaceholderVerticalAlign.Center,
@@ -141,6 +123,8 @@ class MarkdownImageTransformer : ImageTransformer {
 
         private const val DEFAULT_CROSSFADE_MS = 150
         private const val COMPACT_IMAGE_MAX_DP = 128
+        private const val BADGE_DEFAULT_WIDTH_DP = 120f
+        private const val BADGE_DEFAULT_HEIGHT_DP = 32f
         private const val BADGE_DEFAULT_WIDTH_SP = 120f
         private const val BADGE_DEFAULT_HEIGHT_SP = 32f
         private const val BADGE_MAX_HEIGHT_DP = 40
@@ -274,6 +258,116 @@ class MarkdownImageTransformer : ImageTransformer {
                         .heightIn(max = RASTER_MAX_HEIGHT_DP.dp)
                         .widthIn(max = RASTER_MAX_WIDTH_DP.dp)
                 }
+            }
+
+        @Suppress("LongParameterList")
+        private fun buildInlineImageRequest(
+            context: coil3.PlatformContext,
+            parsed: ParsedMarkdownImageUrl,
+            widthPx: Int?,
+            heightPx: Int?,
+            maxBoundWidthPx: Int,
+            maxBoundHeightPx: Int,
+            isCompact: Boolean,
+            sceneTicket: SceneTicket?,
+        ): ImageRequest =
+            ImageRequest
+                .Builder(context)
+                .data(parsed.cleanUrl)
+                .httpHeaders(buildMarkdownImageHeaders(sceneTicket))
+                .apply {
+                    when {
+                        widthPx != null && heightPx != null -> size(widthPx, heightPx)
+                        heightPx != null -> size(maxBoundWidthPx, heightPx)
+                        widthPx != null -> size(widthPx, maxBoundHeightPx)
+                        parsed.isBadgeLike -> size(maxBoundWidthPx, maxBoundHeightPx)
+                        else -> size(MAX_BITMAP_DIMENSION_PX)
+                    }
+                    if (isCompact) crossfade(false) else crossfade(DEFAULT_CROSSFADE_MS)
+                }.memoryCacheKey(parsed.cleanUrl)
+                .diskCacheKey(parsed.cleanUrl)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .build()
+
+        private fun resolvePlaceholderSp(
+            parsed: ParsedMarkdownImageUrl?,
+            density: Density,
+            containerSize: Size,
+            imageSize: Size,
+        ): Pair<Float, Float> {
+            val hasIntrinsic = !imageSize.isUnspecified && imageSize.width > 0f && imageSize.height > 0f
+            return when {
+                parsed?.widthDp != null && parsed.heightDp != null -> {
+                    with(density) {
+                        parsed.widthDp.dp
+                            .toSp()
+                            .value to
+                            parsed.heightDp.dp
+                                .toSp()
+                                .value
+                    }
+                }
+
+                parsed?.heightDp != null -> {
+                    resolveHeightLockedPlaceholderSp(parsed, density, containerSize, imageSize, hasIntrinsic)
+                }
+
+                parsed?.widthDp != null -> {
+                    resolveWidthLockedPlaceholderSp(parsed, density, imageSize, hasIntrinsic)
+                }
+
+                !hasIntrinsic -> {
+                    BADGE_DEFAULT_WIDTH_SP to BADGE_DEFAULT_HEIGHT_SP
+                }
+
+                else -> {
+                    computeScaledPlaceholderSp(density, containerSize, imageSize)
+                }
+            }
+        }
+
+        private fun resolveHeightLockedPlaceholderSp(
+            parsed: ParsedMarkdownImageUrl,
+            density: Density,
+            containerSize: Size,
+            imageSize: Size,
+            hasIntrinsic: Boolean,
+        ): Pair<Float, Float> =
+            with(density) {
+                val fixedHeightDp = parsed.heightDp!!.toFloat()
+                val rawMaxWidthDp = (if (parsed.isBadgeLike) BADGE_MAX_WIDTH_DP else RASTER_MAX_WIDTH_DP).toFloat()
+                val maxWidthDp =
+                    if (!containerSize.isUnspecified && containerSize.width > 0f) {
+                        minOf(rawMaxWidthDp, containerSize.width.toDp().value)
+                    } else {
+                        rawMaxWidthDp
+                    }
+                val targetWidthDp =
+                    if (hasIntrinsic) {
+                        (fixedHeightDp * (imageSize.width / imageSize.height)).coerceIn(1f, maxWidthDp)
+                    } else {
+                        minOf(BADGE_DEFAULT_WIDTH_DP, maxWidthDp)
+                    }
+                targetWidthDp.dp.toSp().value to fixedHeightDp.dp.toSp().value
+            }
+
+        private fun resolveWidthLockedPlaceholderSp(
+            parsed: ParsedMarkdownImageUrl,
+            density: Density,
+            imageSize: Size,
+            hasIntrinsic: Boolean,
+        ): Pair<Float, Float> =
+            with(density) {
+                val fixedWidthDp = parsed.widthDp!!.toFloat()
+                val maxHeightDp = (if (parsed.isBadgeLike) BADGE_MAX_HEIGHT_DP else RASTER_MAX_HEIGHT_DP).toFloat()
+                val targetHeightDp =
+                    if (hasIntrinsic) {
+                        (fixedWidthDp * (imageSize.height / imageSize.width)).coerceIn(1f, maxHeightDp)
+                    } else {
+                        minOf(BADGE_DEFAULT_HEIGHT_DP, maxHeightDp)
+                    }
+                fixedWidthDp.dp.toSp().value to targetHeightDp.dp.toSp().value
             }
 
         private fun computeScaledPlaceholderSp(
