@@ -15,17 +15,18 @@ object UpdateArbiter {
         state: UpdateEvaluationInput,
         localProbe: LocalProbeResult? = null,
     ): ArbiterDecision {
+        val (effectiveState, effectiveProbe) = promoteInMemoryLocalDigest(narrowed, state, localProbe)
         val matched = narrowed.matchedTarget
         val probeBeforeDecision =
             matched != null &&
-                localProbe == null &&
-                state.canReadInstalledFile &&
-                !state.app.isPendingInstall &&
-                !state.app.hasPendingIdentity &&
-                shouldProbeForBindingOrLegacyDigest(narrowed, matched, state)
+                effectiveProbe == null &&
+                effectiveState.canReadInstalledFile &&
+                !effectiveState.app.isPendingInstall &&
+                !effectiveState.app.hasPendingIdentity &&
+                shouldProbeForBindingOrLegacyDigest(narrowed, matched, effectiveState)
         return when {
             matched == null -> {
-                buildEmptyTargetDecision(narrowed, state, localProbe)
+                buildEmptyTargetDecision(narrowed, effectiveState, effectiveProbe)
             }
 
             probeBeforeDecision -> {
@@ -33,13 +34,35 @@ object UpdateArbiter {
             }
 
             else -> {
-                val signal = evaluateLayers(narrowed, matched, state, localProbe)
+                val signal = evaluateLayers(narrowed, matched, effectiveState, effectiveProbe)
                 if (signal is JudgeSignal.NeedsLocalProbe) {
                     buildLocalProbeDecision(narrowed, matched)
                 } else {
-                    buildFinalDecision(narrowed, matched, state, localProbe, signal)
+                    buildFinalDecision(narrowed, matched, effectiveState, effectiveProbe, signal)
                 }
             }
+        }
+    }
+
+    fun findInMemoryDigestClaim(
+        narrowed: NarrowedContext,
+        localDigest: String,
+        isInstallable: (String) -> Boolean = { true },
+    ): Pair<ReleaseCandidate, AssetCandidate>? {
+        val canonical = ArtifactDigest.canonical(localDigest) ?: return null
+        val seen = LinkedHashSet<String>()
+        val ordered = ArrayList<ReleaseCandidate>()
+
+        fun addIfNew(release: ReleaseCandidate) {
+            val key = "${release.id ?: -1L}:${release.tagName}"
+            if (seen.add(key)) ordered += release
+        }
+        narrowed.matchedTarget?.release?.let(::addIfNew)
+        narrowed.appOwnedReleases.ifEmpty { narrowed.batch.releases }.forEach(::addIfNew)
+        return ordered.firstNotNullOfOrNull { release ->
+            release.assets
+                .firstOrNull { asset -> isInstallable(asset.name) && ArtifactDigest.matches(canonical, asset.artifactDigest) }
+                ?.let { asset -> release to asset }
         }
     }
 
@@ -61,7 +84,7 @@ object UpdateArbiter {
         state: UpdateEvaluationInput,
     ): Boolean =
         when (val binding = state.binding) {
-            InstallBindingState.Unbound -> shouldProbeUnbound(narrowed, matched, state)
+            InstallBindingState.Unbound -> shouldProbeUnbound(narrowed)
             is InstallBindingState.VerifiedBound -> shouldProbeLegacyVerifiedBound(binding, matched, state)
             is InstallBindingState.LocalDigestOnly -> false
         }
@@ -304,19 +327,54 @@ private object LocalAheadDetector {
     }
 }
 
-private fun shouldProbeUnbound(
+private fun promoteInMemoryLocalDigest(
     narrowed: NarrowedContext,
-    matched: SelectedAssetMatch,
     state: UpdateEvaluationInput,
-): Boolean {
-    val anchorHasDigest = narrowed.installedAnchor?.assets?.any { it.artifactDigest != null } == true
-    val instCoord = VersionCoordinate.classify(state.app.installedVersion)
-    val matchedCoord = VersionCoordinate.classify(matched.release.tagName)
-    val rollingSlot = instCoord.hasCommitSnapshotLineage || matchedCoord.hasCommitSnapshotLineage
-    val rollingWithDigest = rollingSlot && matched.release.assets.any { it.artifactDigest != null }
-    val hashAsymmetricCoreWithDigest = hasHashAsymmetricBaseCoreCandidate(instCoord, narrowed.batch.releases)
-    return anchorHasDigest || rollingWithDigest || hashAsymmetricCoreWithDigest
+    localProbe: LocalProbeResult?,
+): Pair<UpdateEvaluationInput, LocalProbeResult?> {
+    val binding = state.binding as? InstallBindingState.LocalDigestOnly
+    val claimed =
+        if (binding != null && localProbe == null) {
+            UpdateArbiter.findInMemoryDigestClaim(narrowed, binding.localDigest)
+        } else {
+            null
+        }
+    return if (binding == null || claimed == null) {
+        state to localProbe
+    } else {
+        val (claimedRelease, claimedAsset) = claimed
+        val boundAt = state.app.boundAt ?: state.systemLastUpdateTimeMs
+        val effectivePublishedAt = ScopeNarrower.effectiveSortTime(claimedRelease, claimedAsset).first
+        val upgradedState =
+            state.copy(
+                app = state.app.copy(installedAssetName = claimedAsset.name),
+                binding =
+                    InstallBindingState.VerifiedBound(
+                        releaseId = claimedRelease.id,
+                        assetId = claimedAsset.id,
+                        assetDigest = binding.localDigest,
+                        releasePublishedAt = effectivePublishedAt,
+                        boundAt = boundAt,
+                    ),
+            )
+        val syntheticProbe =
+            LocalProbeResult(
+                localDigest = binding.localDigest,
+                localSize = binding.localSize,
+                claimedRelease = claimedRelease,
+                claimedAsset = claimedAsset,
+                bytesProvenDifferent =
+                    narrowed.matchedTarget?.let { ArtifactDigest.contradicts(binding.localDigest, it.asset.artifactDigest) } ?: false,
+                observedInstalledAt = boundAt,
+            )
+        upgradedState to syntheticProbe
+    }
 }
+
+private fun shouldProbeUnbound(narrowed: NarrowedContext): Boolean =
+    narrowed.appOwnedReleases
+        .ifEmpty { narrowed.batch.releases }
+        .any { release -> release.assets.any { it.artifactDigest != null } }
 
 private fun shouldProbeLegacyVerifiedBound(
     binding: InstallBindingState.VerifiedBound,
@@ -334,22 +392,6 @@ private fun shouldProbeLegacyVerifiedBound(
             matched.asset.id != null &&
             matched.asset.id != binding.assetId
     return legacyWithoutDigest && sameTag && (timeMoved || assetMoved)
-}
-
-private fun hasHashAsymmetricBaseCoreCandidate(
-    instCoord: VersionCoordinate,
-    releases: List<ReleaseCandidate>,
-): Boolean {
-    val instCore = instCoord.baseNumericCoreOrNull() ?: return false
-    return releases.any { release ->
-        val rc = VersionCoordinate.classify(release.tagName)
-        val hashAsymmetric = (instCoord.commitHash != null) != (rc.commitHash != null)
-        val rcCore = rc.baseNumericCoreOrNull()
-        hashAsymmetric &&
-            rcCore != null &&
-            VersionCoordinate.compareCoreTuples(instCore, rcCore) == 0 &&
-            release.assets.any { it.artifactDigest != null }
-    }
 }
 
 private fun resolveBackfilledInstalledPublishedAt(

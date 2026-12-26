@@ -52,6 +52,8 @@ import zed.rainxch.core.domain.network.Downloader
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.scheduling.SchedulingFallbackEvent
+import zed.rainxch.core.domain.settlement.InstallSettlementPort
+import zed.rainxch.core.domain.settlement.ReconcileOutcome
 import zed.rainxch.core.domain.system.DownloadOrchestrator
 import zed.rainxch.core.domain.system.DownloadSpec
 import zed.rainxch.core.domain.system.InstallOutcome
@@ -399,6 +401,7 @@ class AutoUpdateWorker(
         return when (installOutcome) {
             InstallOutcome.COMPLETED -> {
                 systemInstallSerializer.markCompleted(app.packageName)
+                settleCompletedAutoUpdate(app, filePath, versionTag)
                 Logger.d { "AutoUpdateWorker: Install completed for ${app.appName}" }
                 AutoUpdateItemOutcome.UPDATED
             }
@@ -419,6 +422,35 @@ class AutoUpdateWorker(
                 Logger.d { "AutoUpdateWorker: Install delegated to system for ${app.appName}" }
                 AutoUpdateItemOutcome.PENDING_USER_ACTION
             }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun settleCompletedAutoUpdate(
+        app: InstalledApp,
+        filePath: String,
+        versionTag: String,
+    ) {
+        try {
+            val port = getKoin().getOrNull<InstallSettlementPort>()
+            val reconciled = port?.reconcile(app.packageName)
+            if (reconciled !is ReconcileOutcome.Settled) {
+                val apkInfo = installer.getApkInfoExtractor().extractPackageInfo(filePath)
+                val settledCode = apkInfo?.versionCode?.takeIf { it > 0L } ?: app.installedVersionCode
+                val settledName = apkInfo?.versionName?.takeIf { it.isNotBlank() } ?: versionTag
+                installedAppsRepository.settleInstallFromEvent(
+                    packageName = app.packageName,
+                    tag = versionTag,
+                    versionName = settledName,
+                    versionCode = settledCode,
+                    at = System.currentTimeMillis(),
+                )
+            }
+            installedAppsRepository.discardParkedInstall(app.packageName, filePath)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(e) { "AutoUpdateWorker: failed to settle completed install for ${app.packageName}" }
         }
     }
 

@@ -745,10 +745,11 @@ private class ReconcileTestRepository(
         versionName: String,
         versionCode: Long,
         at: Long,
+        provenDigest: String?,
     ) {
         settlementWrites += SettlementWrite(packageName, tag, versionName, versionCode)
         val current = apps[packageName] ?: return
-        apps[packageName] = current.settleInstallFromEvent(tag, versionName, versionCode, at)
+        apps[packageName] = current.settleInstallFromEvent(tag, versionName, versionCode, at, provenDigest)
     }
 
     override suspend fun updatePendingStatus(

@@ -45,12 +45,13 @@ import zed.rainxch.core.domain.model.error.RefreshError
 import zed.rainxch.core.domain.model.error.RefreshException
 import zed.rainxch.core.domain.model.installation.ApkInstallDecision
 import zed.rainxch.core.domain.model.installation.ApkInstallGate
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.InstallerType
-import zed.rainxch.core.domain.model.installation.PendingInstallResolution
 import zed.rainxch.core.domain.model.installation.hasActualUpdate
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
-import zed.rainxch.core.domain.model.installation.pendingInstallResolution
+import zed.rainxch.core.domain.model.installation.toInstalledBaseline
+import zed.rainxch.core.domain.model.installation.toPendingTarget
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.domain.model.repository.FavoriteRepo
 import zed.rainxch.core.domain.model.reviews.ReviewTarget
@@ -64,7 +65,6 @@ import zed.rainxch.core.domain.repository.SeenReposRepository
 import zed.rainxch.core.domain.repository.StarredRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.repository.UserSessionRepository
-import zed.rainxch.core.domain.repository.settlePendingInstall
 import zed.rainxch.core.domain.scheduling.GatewayAccessDeniedException
 import zed.rainxch.core.domain.scheduling.GatewayAccessNotice
 import zed.rainxch.core.domain.scheduling.GatewayStatusObserver
@@ -76,6 +76,12 @@ import zed.rainxch.core.domain.scheduling.SceneTicket
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import zed.rainxch.core.domain.scheduling.WriteOutcome
 import zed.rainxch.core.domain.scheduling.WriteSubmissionRunner
+import zed.rainxch.core.domain.settlement.InstallSettlementJudge
+import zed.rainxch.core.domain.settlement.InstallSettlementPort
+import zed.rainxch.core.domain.settlement.InstallSettlementVerdict
+import zed.rainxch.core.domain.settlement.ReconcileOutcome
+import zed.rainxch.core.domain.settlement.SettlementByteProbe
+import zed.rainxch.core.domain.settlement.SystemObservation
 import zed.rainxch.core.domain.system.ApkInspector
 import zed.rainxch.core.domain.system.DownloadOrchestrator
 import zed.rainxch.core.domain.system.DownloadSpec
@@ -182,6 +188,7 @@ class DetailsViewModel(
     private val gatewayStatusObserver: GatewayStatusObserver? = null,
     private val writeSubmissionRunner: WriteSubmissionRunner? = null,
     private val sceneRegistry: SceneRegistry? = null,
+    private val installSettlementPort: InstallSettlementPort? = null,
 ) : ViewModel() {
     private val repositoryId: Long = args.repositoryId
     private val ownerParam: String = args.owner
@@ -3373,28 +3380,23 @@ class DetailsViewModel(
         isFirstInstall: Boolean,
     ) {
         systemInstallSerializer.markCompleted(apkInfo.packageName)
-        val sysInfo =
-            try {
-                packageMonitor.getInstalledPackageInfo(apkInfo.packageName)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            }
+        val sysInfo = readSystemPackageInfoSafely(apkInfo.packageName)
         val settledCode = apkInfo.versionCode.takeIf { it > 0L } ?: sysInfo?.versionCode ?: 0L
         val settledName = apkInfo.versionName.takeIf { it.isNotBlank() } ?: sysInfo?.versionName ?: releaseTag
         val settledAt = sysInfo?.lastUpdateTime ?: nowEpochMs()
-        installedAppsRepository.settlePendingInstall(
-            packageName = apkInfo.packageName,
-            reached =
-                PendingInstallResolution.Reached(
-                    resolvedTag = releaseTag,
-                    versionName = settledName,
-                    versionCode = settledCode,
-                    installedAt = settledAt,
-                ),
-            at = settledAt,
-        )
+        val matchingEntry = findMatchingOrchestratorEntry(apkInfo.packageName, releaseTag, null)
+        val provenDigest = ArtifactDigest.canonical(matchingEntry?.assetDigest)
+        val reconciled = tryReconcileInstallSafely(apkInfo.packageName)
+        if (reconciled !is ReconcileOutcome.Settled) {
+            installedAppsRepository.settleInstallFromEvent(
+                packageName = apkInfo.packageName,
+                tag = releaseTag,
+                versionName = settledName,
+                versionCode = settledCode,
+                at = settledAt,
+                provenDigest = provenDigest,
+            )
+        }
         val repo = _state.value.repository
         if (isFirstInstall && _state.value.isFavourite && repo != null) {
             favouritesRepository.updateFavoriteInstallStatus(
@@ -3403,21 +3405,84 @@ class DetailsViewModel(
                 packageName = apkInfo.packageName,
             )
         }
-        try {
-            installedAppsRepository.discardParkedInstall(apkInfo.packageName, filePath)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (t: Throwable) {
-            logger.warn("Failed to discard parked install file after completion: ${t.message}")
-        }
+        discardParkedAfterCompletionSafely(apkInfo.packageName, filePath)
         downloadOrchestrator.dismiss(orchestratorKey())
         downloadOrchestrator.dismiss(apkInfo.packageName)
         refreshInstalledAppSnapshot(apkInfo.packageName)
     }
 
+    private suspend fun readSystemPackageInfoSafely(packageName: String) =
+        try {
+            packageMonitor.getInstalledPackageInfo(packageName)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+
+    private suspend fun tryReconcileInstallSafely(packageName: String): ReconcileOutcome? =
+        try {
+            installSettlementPort?.reconcile(packageName)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
+
+    private suspend fun discardParkedAfterCompletionSafely(
+        packageName: String,
+        filePath: String,
+    ) {
+        try {
+            installedAppsRepository.discardParkedInstall(packageName, filePath)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.warn("Failed to discard parked install file after completion: ${t.message}")
+        }
+    }
+
     private suspend fun refreshInstalledAppSnapshot(packageName: String) {
         val refreshed = installedAppsRepository.getAppByPackage(packageName)
         _state.update { it.copy(installedApp = refreshed) }
+    }
+
+    private data class ResolvedInstallSaveIdentity(
+        val releaseId: Long?,
+        val assetId: Long?,
+        val resolvedDigest: String?,
+        val effectiveReleasePublishedAt: String?,
+    )
+
+    private fun resolveInstallSaveIdentity(
+        packageName: String,
+        releaseTag: String,
+        assetName: String,
+        fallbackAssetDigest: String?,
+    ): ResolvedInstallSaveIdentity {
+        val sourceRelease =
+            _state.value.selectedRelease?.takeIf { it.tagName == releaseTag }
+                ?: _state.value.allReleases.firstOrNull { it.tagName == releaseTag }
+        val sourceAsset = sourceRelease?.assets?.firstOrNull { it.name == assetName }
+        val orchestratorEntry = findMatchingOrchestratorEntry(packageName, releaseTag, assetName)
+        val identityKnown = sourceRelease != null && sourceAsset != null
+        val entryAssetId = orchestratorEntry?.assetId?.takeIf { it > 0L }
+        val sourceAssetSuperseded = entryAssetId != null && sourceAsset != null && entryAssetId != sourceAsset.id
+        return ResolvedInstallSaveIdentity(
+            releaseId = orchestratorEntry?.releaseId ?: sourceRelease?.id.takeIf { identityKnown },
+            assetId = entryAssetId ?: sourceAsset?.id.takeIf { identityKnown },
+            resolvedDigest =
+                ArtifactDigest.canonical(orchestratorEntry?.assetDigest)
+                    ?: ArtifactDigest.canonical(fallbackAssetDigest)
+                    ?: ArtifactDigest.canonical(sourceAsset?.digest.takeIf { identityKnown }),
+            effectiveReleasePublishedAt =
+                VersionMath.resolveEffectivePublishedAt(
+                    tagName = releaseTag,
+                    releasePublishedAt = sourceRelease?.publishedAt,
+                    assetUpdatedAt = sourceAsset?.updatedAt.takeUnless { sourceAssetSuperseded },
+                    assetCreatedAt = sourceAsset?.createdAt.takeUnless { sourceAssetSuperseded },
+                ),
+        )
     }
 
     @Suppress("LongParameterList")
@@ -3436,22 +3501,7 @@ class DetailsViewModel(
     ) {
         val repo = _state.value.repository ?: return
         val pendingPath = parkedFilePath?.takeIf { isPending }
-        val sourceRelease =
-            _state.value.selectedRelease?.takeIf { it.tagName == releaseTag }
-                ?: _state.value.allReleases.firstOrNull { it.tagName == releaseTag }
-        val sourceAsset = sourceRelease?.assets?.firstOrNull { it.name == assetName }
-        val identityKnown = sourceRelease != null && sourceAsset != null
-        val releaseId = sourceRelease?.id.takeIf { identityKnown }
-        val assetId = sourceAsset?.id.takeIf { identityKnown }
-        val resolvedDigest = sourceAsset?.digest.takeIf { identityKnown } ?: fallbackAssetDigest
-        val effectiveReleasePublishedAt =
-            VersionMath.resolveEffectivePublishedAt(
-                tagName = releaseTag,
-                releasePublishedAt = sourceRelease?.publishedAt,
-                assetUpdatedAt = sourceAsset?.updatedAt,
-                assetCreatedAt = sourceAsset?.createdAt,
-            )
-
+        val id = resolveInstallSaveIdentity(apkInfo.packageName, releaseTag, assetName, fallbackAssetDigest)
         if (isUpdate) {
             installationManager.updateInstalledAppVersion(
                 UpdateInstalledAppParams(
@@ -3459,10 +3509,10 @@ class DetailsViewModel(
                     assetName = assetName,
                     assetUrl = assetUrl,
                     releaseTag = releaseTag,
-                    releaseId = releaseId,
-                    assetId = assetId,
-                    assetDigest = resolvedDigest,
-                    releasePublishedAt = effectiveReleasePublishedAt,
+                    releaseId = id.releaseId,
+                    assetId = id.assetId,
+                    assetDigest = id.resolvedDigest,
+                    releasePublishedAt = id.effectiveReleasePublishedAt,
                     isPendingInstall = isPending,
                     pendingInstallFilePath = pendingPath,
                     startedAt = startedAt,
@@ -3478,10 +3528,10 @@ class DetailsViewModel(
             assetUrl = assetUrl,
             assetSize = assetSize,
             releaseTag = releaseTag,
-            releaseId = releaseId,
-            assetId = assetId,
-            resolvedDigest = resolvedDigest,
-            releasePublishedAt = effectiveReleasePublishedAt,
+            releaseId = id.releaseId,
+            assetId = id.assetId,
+            resolvedDigest = id.resolvedDigest,
+            releasePublishedAt = id.effectiveReleasePublishedAt,
             isPending = isPending,
             pendingPath = pendingPath,
             startedAt = startedAt,
@@ -3810,6 +3860,18 @@ class DetailsViewModel(
             ReadmeRead.Failed
         }
 
+    private fun findMatchingOrchestratorEntry(
+        packageName: String,
+        releaseTag: String,
+        assetName: String?,
+    ): OrchestratedDownload? {
+        val map = downloadOrchestrator.downloads.value
+        val candidates = listOfNotNull(map[packageName], map[orchestratorKey()])
+        return candidates.firstOrNull { entry ->
+            entry.releaseTag == releaseTag && (assetName == null || entry.assetName == assetName)
+        }
+    }
+
     @Suppress("TooGenericExceptionCaught")
     private suspend fun readInstalledAppsForRepo(repoId: Long): List<InstalledApp> =
         try {
@@ -3818,22 +3880,7 @@ class DetailsViewModel(
                 if (!dbApp.isPendingInstall) {
                     dbApp
                 } else {
-                    val systemInfo = packageMonitor.getInstalledPackageInfo(dbApp.packageName)
-                    val resolution = dbApp.pendingInstallResolution(systemInfo)
-                    if (resolution is PendingInstallResolution.Reached) {
-                        installedAppsRepository.settlePendingInstall(
-                            packageName = dbApp.packageName,
-                            reached = resolution,
-                            at = systemInfo?.lastUpdateTime ?: nowEpochMs(),
-                        )
-                        installedAppsRepository.discardParkedInstall(
-                            dbApp.packageName,
-                            dbApp.pendingInstallFilePath,
-                        )
-                        installedAppsRepository.getAppByPackage(dbApp.packageName) ?: dbApp
-                    } else {
-                        dbApp
-                    }
+                    reconcileRepoDbApp(dbApp)
                 }
             }
         } catch (_: RateLimitException) {
@@ -3845,6 +3892,71 @@ class DetailsViewModel(
             logger.error("Failed to load installed apps: ${t.message}")
             emptyList()
         }
+
+    private suspend fun reconcileRepoDbApp(dbApp: InstalledApp): InstalledApp {
+        val port = installSettlementPort
+        return if (port != null) {
+            val outcome = port.reconcile(dbApp.packageName)
+            if (outcome !is ReconcileOutcome.StillWaiting && outcome !is ReconcileOutcome.NoPendingInstall) {
+                installedAppsRepository.getAppByPackage(dbApp.packageName) ?: dbApp
+            } else {
+                dbApp
+            }
+        } else {
+            reconcileRepoDbAppFallback(dbApp)
+        }
+    }
+
+    private suspend fun reconcileRepoDbAppFallback(dbApp: InstalledApp): InstalledApp {
+        val systemInfo = packageMonitor.getInstalledPackageInfo(dbApp.packageName) ?: return dbApp
+        val nowMs = nowEpochMs()
+        val observation =
+            SystemObservation(
+                isInstalled = systemInfo.isInstalled,
+                versionName = systemInfo.versionName,
+                versionCode = systemInfo.versionCode,
+                signingFingerprint = systemInfo.signingFingerprint,
+                lastUpdateTimeMs = systemInfo.lastUpdateTime,
+                isArchived = systemInfo.isArchived,
+                isSplitApk = systemInfo.isSplitApk,
+                apkSizeBytes = systemInfo.apkSizeBytes,
+            )
+        val first =
+            InstallSettlementJudge.evaluate(
+                baseline = dbApp.toInstalledBaseline(),
+                target = dbApp.toPendingTarget(),
+                observation = observation,
+                nowMs = nowMs,
+                snapshotTag = dbApp.latestVersion,
+            )
+        val verdict =
+            if (first is InstallSettlementVerdict.NeedsByteProbe) {
+                val probe = SettlementByteProbe(parkedFileExists = !dbApp.pendingInstallFilePath.isNullOrBlank())
+                InstallSettlementJudge.evaluate(
+                    baseline = dbApp.toInstalledBaseline(),
+                    target = dbApp.toPendingTarget(),
+                    observation = observation.copy(byteProbe = probe),
+                    nowMs = nowMs,
+                    snapshotTag = dbApp.latestVersion,
+                )
+            } else {
+                first
+            }
+        return if (verdict is InstallSettlementVerdict.Landed) {
+            installedAppsRepository.settleInstallFromEvent(
+                packageName = dbApp.packageName,
+                tag = verdict.resolvedTag,
+                versionName = verdict.versionName,
+                versionCode = verdict.versionCode,
+                at = verdict.settledAtMs,
+                provenDigest = verdict.provenDigest,
+            )
+            installedAppsRepository.discardParkedInstall(dbApp.packageName, dbApp.pendingInstallFilePath)
+            installedAppsRepository.getAppByPackage(dbApp.packageName) ?: dbApp
+        } else {
+            dbApp
+        }
+    }
 
     private fun resolveReleaseSections(
         allReleases: List<GithubRelease>,

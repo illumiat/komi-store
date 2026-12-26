@@ -1,5 +1,6 @@
 package zed.rainxch.core.domain.model.installation
 
+import zed.rainxch.core.domain.settlement.InstallSettlementVerdict
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -97,12 +98,12 @@ class DigestSovereigntySettlementTest {
                 pendingInstallVersionCode = 10L,
             )
         val settled =
-            staged.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            staged.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "1.0.0",
                     versionName = "1.0.0",
                     versionCode = 10L,
-                    installedAt = 2_500L,
+                    settledAtMs = 2_500L,
                 ),
             )
         assertTrue(settled.isUpdateAvailable)
@@ -145,16 +146,51 @@ class DigestSovereigntySettlementTest {
                 pendingInstallVersionCode = 10L,
             )
         val settled =
-            staged.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            staged.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "1.0.0",
                     versionName = "1.0.0",
                     versionCode = 10L,
-                    installedAt = 3_500L,
+                    settledAtMs = 3_500L,
                 ),
             )
         assertFalse(settled.isUpdateAvailable)
         assertEquals(900L, settled.latestAssetId)
+        assertEquals(digestNew, settled.latestAssetDigest)
+    }
+
+    @Test
+    fun provenDigestOverridesStalePendingAndAlignsStaleLatestOnSameAssetIdWithoutFalseUpdate() {
+        val staleClobberRow =
+            sampleApp(
+                installedReleaseId = null,
+                installedAssetId = null,
+                installedDigest = null,
+                latestReleaseId = 100L,
+                latestAssetId = 900L,
+                latestDigest = digestOld,
+                latestVersionCode = 10L,
+                isUpdateAvailable = true,
+            ).stageInstall(
+                releaseId = 100L,
+                assetId = 900L,
+                assetDigest = digestOld,
+                startedAt = null,
+                pendingInstallVersionCode = 10L,
+            )
+        val settled =
+            staleClobberRow.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
+                    resolvedTag = "1.0.0",
+                    versionName = "1.0.0",
+                    versionCode = 10L,
+                    settledAtMs = 4_000L,
+                    provenDigest = digestNew,
+                ),
+            )
+        assertFalse(settled.isPendingInstall)
+        assertFalse(settled.isUpdateAvailable)
+        assertEquals(digestNew, settled.installedAssetDigest)
         assertEquals(digestNew, settled.latestAssetDigest)
     }
 
