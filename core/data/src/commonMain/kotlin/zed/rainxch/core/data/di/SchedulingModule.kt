@@ -26,6 +26,7 @@ import zed.rainxch.core.data.scheduling.TokenFreeChannelProber
 import zed.rainxch.core.data.scheduling.UpdateEgress
 import zed.rainxch.core.data.scheduling.UpdateTasksImpl
 import zed.rainxch.core.data.scheduling.UpdateWindowFetcher
+import zed.rainxch.core.data.settlement.InstallSettlementCoordinator
 import zed.rainxch.core.data.update.LocalProbePort
 import zed.rainxch.core.data.update.SourceObservationIngress
 import zed.rainxch.core.data.update.UpdateStore
@@ -37,6 +38,7 @@ import zed.rainxch.core.domain.scheduling.GatewayStatusObserver
 import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.UpdateTasks
 import zed.rainxch.core.domain.scheduling.WriteSubmissionRunner
+import zed.rainxch.core.domain.settlement.InstallSettlementPort
 import zed.rainxch.core.domain.update.ReleaseObservationPort
 
 private fun Module.registerSchedulingProber() {
@@ -190,6 +192,17 @@ private fun Module.registerUpdatePorts() {
             reporter = get(),
         )
     }
+
+    single<InstallSettlementPort> {
+        InstallSettlementCoordinator(
+            installedAppsDao = get(),
+            packageMonitor = get(),
+            digestVerifier = get(),
+            updateStore = get(),
+            logger = get<KomiStoreLogger>().withTag("InstallSettlement"),
+            historyDao = get(),
+        )
+    }
 }
 
 internal fun Module.registerScheduling() {
@@ -210,6 +223,7 @@ internal fun Module.registerScheduling() {
             historyDao = get(),
             observationIngressOverride = get(),
             localProbePortOverride = get(),
+            installSettlementPortOverride = get(),
             monotonicClock = get(),
             appScope = get(),
         )

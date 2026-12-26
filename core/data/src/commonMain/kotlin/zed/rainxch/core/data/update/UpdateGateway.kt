@@ -10,6 +10,7 @@ import zed.rainxch.core.domain.diagnostics.UpdatePortOutcome
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.update.UpdateAvailability
 import zed.rainxch.core.domain.model.update.UpdateCheckResult
@@ -294,23 +295,25 @@ internal class UpdateGateway(
         initialInput: UpdateEvaluationInput,
         isForced: Boolean,
         operationId: String,
-    ): ArbiterDecision.Final =
-        when (val first = UpdateArbiter.decide(initialNarrowed, initialInput)) {
+    ): ArbiterDecision.Final {
+        val (workingNarrowed, workingInput, preMatchedProbe) =
+            resolveInMemoryLocalDigestClaim(batch, initialNarrowed, initialInput, isForced)
+        return when (val first = UpdateArbiter.decide(workingNarrowed, workingInput, preMatchedProbe)) {
             is ArbiterDecision.Final -> {
                 first
             }
 
             is ArbiterDecision.NeedsLocalProbe -> {
-                val probe = localProbePort.probe(initialInput.app, first.request, matcher, operationId)
-                val upgradedInput = upgradeInputFromProbe(initialInput, probe, matcher)
+                val probe = localProbePort.probe(workingInput.app, first.request, matcher, operationId)
+                val upgradedInput = upgradeInputFromProbe(workingInput, probe, matcher)
                 val canRenarrow = !isForced && !probe.driftedDuringProbe
-                val newlyClaimedVariant = hasNewVariantPin(initialInput.app, upgradedInput.app)
-                val claimedAssetNameChanged = initialInput.app.installedAssetName != upgradedInput.app.installedAssetName
+                val newlyClaimedVariant = hasNewVariantPin(workingInput.app, upgradedInput.app)
+                val claimedAssetNameChanged = workingInput.app.installedAssetName != upgradedInput.app.installedAssetName
                 val renarrowed =
                     if (canRenarrow && (newlyClaimedVariant || claimedAssetNameChanged)) {
                         ScopeNarrower.narrow(batch, upgradedInput, matcher)
                     } else {
-                        initialNarrowed
+                        workingNarrowed
                     }
                 when (val second = UpdateArbiter.decide(renarrowed, upgradedInput, probe)) {
                     is ArbiterDecision.Final -> {
@@ -326,6 +329,49 @@ internal class UpdateGateway(
                 }
             }
         }
+    }
+
+    private fun resolveInMemoryLocalDigestClaim(
+        batch: ObservationBatch,
+        initialNarrowed: NarrowedContext,
+        initialInput: UpdateEvaluationInput,
+        isForced: Boolean,
+    ): Triple<NarrowedContext, UpdateEvaluationInput, LocalProbeResult?> {
+        val binding = initialInput.binding as? InstallBindingState.LocalDigestOnly
+        val claimed =
+            binding?.let {
+                UpdateArbiter.findInMemoryDigestClaim(initialNarrowed, it.localDigest, matcher::isInstallable)
+            }
+        if (binding == null || claimed == null) {
+            return Triple(initialNarrowed, initialInput, null)
+        }
+        val (claimedRelease, claimedAsset) = claimed
+        val boundAt = initialInput.app.boundAt ?: initialInput.systemLastUpdateTimeMs
+        val memoryProbe =
+            LocalProbeResult(
+                localDigest = binding.localDigest,
+                localSize = binding.localSize,
+                claimedRelease = claimedRelease,
+                claimedAsset = claimedAsset,
+                claimedVariant =
+                    LocalProbePort.deriveVariantPin(claimedRelease, claimedAsset, matcher)?.variant,
+                bytesProvenDifferent =
+                    initialNarrowed.matchedTarget?.let {
+                        ArtifactDigest.contradicts(binding.localDigest, it.asset.artifactDigest)
+                    } ?: false,
+                observedInstalledAt = boundAt,
+            )
+        val upgradedInput = upgradeInputFromProbe(initialInput, memoryProbe, matcher)
+        val newlyClaimedVariant = hasNewVariantPin(initialInput.app, upgradedInput.app)
+        val claimedAssetNameChanged = initialInput.app.installedAssetName != upgradedInput.app.installedAssetName
+        val renarrowed =
+            if (!isForced && (newlyClaimedVariant || claimedAssetNameChanged)) {
+                ScopeNarrower.narrow(batch, upgradedInput, matcher)
+            } else {
+                initialNarrowed
+            }
+        return Triple(renarrowed, upgradedInput, memoryProbe)
+    }
 
     private fun buildUpdateWrite(
         app: InstalledAppEntity,

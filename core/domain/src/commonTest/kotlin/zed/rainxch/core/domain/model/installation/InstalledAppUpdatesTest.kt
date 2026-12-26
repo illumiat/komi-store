@@ -1,6 +1,10 @@
 package zed.rainxch.core.domain.model.installation
 
 import zed.rainxch.core.domain.model.update.UpdateAvailability
+import zed.rainxch.core.domain.settlement.InstallSettlementJudge
+import zed.rainxch.core.domain.settlement.InstallSettlementVerdict
+import zed.rainxch.core.domain.settlement.SettlementByteProbe
+import zed.rainxch.core.domain.settlement.SystemObservation
 import zed.rainxch.core.domain.update.ArbiterDecision
 import zed.rainxch.core.domain.update.AssetCandidate
 import zed.rainxch.core.domain.update.InstallBindingState
@@ -21,7 +25,7 @@ import kotlin.test.assertTrue
 
 class InstalledAppUpdatesTest {
     @Test
-    fun settling_a_park_the_device_already_runs_clears_the_pointer() {
+    fun settling_a_park_clears_pending_flag_and_keeps_file_pointer_for_out_of_lock_cleanup() {
         val parked =
             testInstalledApp(
                 isPendingInstall = true,
@@ -30,11 +34,17 @@ class InstalledAppUpdatesTest {
 
         val settled =
             parked
-                .settlePendingFromSystem(versionName = "1.0.0", versionCode = 100L)
-                .clearInstall()
+                .applySettlementLanded(
+                    InstallSettlementVerdict.Landed(
+                        resolvedTag = "1.0.0",
+                        versionName = "1.0.0",
+                        versionCode = 100L,
+                        settledAtMs = 3_000L,
+                    ),
+                )
 
         assertFalse(settled.isPendingInstall)
-        assertEquals(null, settled.pendingInstallFilePath)
+        assertEquals("/tmp/app.apk", settled.pendingInstallFilePath)
     }
 
     @Test
@@ -124,12 +134,12 @@ class InstalledAppUpdatesTest {
             )
 
         val result =
-            parked.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            parked.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "2.0.0",
                     versionName = "2.0.0",
                     versionCode = 200L,
-                    installedAt = 4_000L,
+                    settledAtMs = 4_000L,
                 ),
             )
 
@@ -209,18 +219,26 @@ class InstalledAppUpdatesTest {
             )
 
         val stillRunningTheOldBuild =
-            adopted.pendingInstallResolution(
-                info(updatedAt = 2_000L, versionName = "1.0.0", versionCode = 100L),
+            InstallSettlementJudge.evaluate(
+                baseline = adopted.toInstalledBaseline(),
+                target = adopted.toPendingTarget(),
+                observation = obs(updatedAt = 2_000L, versionName = "1.0.0", versionCode = 100L),
+                nowMs = 2_500L,
+                snapshotTag = adopted.latestVersion,
             )
-        assertEquals(PendingInstallResolution.Keep, stillRunningTheOldBuild)
+        assertEquals(InstallSettlementVerdict.StillWaiting, stillRunningTheOldBuild)
 
         val reached =
-            adopted.pendingInstallResolution(
-                info(updatedAt = 2_000L, versionName = "3.0.0", versionCode = 3041L),
+            InstallSettlementJudge.evaluate(
+                baseline = adopted.toInstalledBaseline(),
+                target = adopted.toPendingTarget(),
+                observation = obs(updatedAt = 2_000L, versionName = "3.0.0", versionCode = 3041L),
+                nowMs = 2_500L,
+                snapshotTag = adopted.latestVersion,
             )
-        assertIs<PendingInstallResolution.Reached>(reached)
+        val landed = assertIs<InstallSettlementVerdict.Landed>(reached)
 
-        val settled = adopted.settleInstallFromSystem(reached)
+        val settled = adopted.applySettlementLanded(landed)
 
         assertEquals(99L, settled.installedReleaseId)
         assertEquals("sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", settled.installedAssetDigest)
@@ -306,13 +324,38 @@ class InstalledAppUpdatesTest {
             pendingInstallAssetDigest = storedDigest,
         )
 
+    private fun obs(
+        updatedAt: Long,
+        versionName: String = "2.0.0",
+        versionCode: Long = 200L,
+        byteProbe: SettlementByteProbe? = null,
+    ): SystemObservation =
+        SystemObservation(
+            isInstalled = true,
+            versionName = versionName,
+            versionCode = versionCode,
+            signingFingerprint = null,
+            lastUpdateTimeMs = updatedAt,
+            byteProbe = byteProbe,
+        )
+
     private fun settleRollingTagPark(parked: InstalledApp): InstalledApp {
         val reached =
-            parked.pendingInstallResolution(
-                info(updatedAt = 3_000L, versionName = "1.9.4", versionCode = 23L),
+            InstallSettlementJudge.evaluate(
+                baseline = parked.toInstalledBaseline(),
+                target = parked.toPendingTarget(),
+                observation =
+                    obs(
+                        updatedAt = 3_000L,
+                        versionName = "1.9.4",
+                        versionCode = 23L,
+                        byteProbe = SettlementByteProbe(parkedFileExists = true),
+                    ),
+                nowMs = 3_500L,
+                snapshotTag = parked.latestVersion,
             )
-        return parked.settleInstallFromSystem(
-            assertIs<PendingInstallResolution.Reached>(reached),
+        return parked.applySettlementLanded(
+            assertIs<InstallSettlementVerdict.Landed>(reached),
         )
     }
 
@@ -649,11 +692,12 @@ class InstalledAppUpdatesTest {
     @Test
     fun settleInstallFromSystemAdoptsTagAndClearsPending() {
         val result =
-            app(isPendingInstall = true).settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            app(isPendingInstall = true).applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "2.0.0",
                     versionName = "2.0.0",
                     versionCode = 200L,
+                    settledAtMs = 3_000L,
                 ),
             )
         assertFalse(result.isPendingInstall)
@@ -672,11 +716,12 @@ class InstalledAppUpdatesTest {
                     installedReleaseId = 7001L,
                     installedAssetId = 7002L,
                     installedAssetDigest = "sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
-                ).settleInstallFromSystem(
-                    PendingInstallResolution.Reached(
+                ).applySettlementLanded(
+                    InstallSettlementVerdict.Landed(
                         resolvedTag = "2.0.0",
                         versionName = "2.0.0",
                         versionCode = 200L,
+                        settledAtMs = 3_000L,
                     ),
                 )
         assertEquals(null, result.installedReleaseId)
@@ -689,11 +734,12 @@ class InstalledAppUpdatesTest {
         val result =
             app(latestVersionCode = null)
                 .copy(installedReleaseId = 7001L)
-                .settleInstallFromSystem(
-                    PendingInstallResolution.Reached(
+                .applySettlementLanded(
+                    InstallSettlementVerdict.Landed(
                         resolvedTag = "1.0.0",
                         versionName = "1.0.0",
                         versionCode = 100L,
+                        settledAtMs = 3_000L,
                     ),
                 )
         assertEquals(7001L, result.installedReleaseId)
@@ -707,11 +753,12 @@ class InstalledAppUpdatesTest {
                     installedReleaseId = 7001L,
                     installedAssetId = 7002L,
                     installedAssetDigest = "sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
-                ).settleInstallFromSystem(
-                    PendingInstallResolution.Reached(
+                ).applySettlementLanded(
+                    InstallSettlementVerdict.Landed(
                         resolvedTag = "2.0.0",
                         versionName = "2.0.0",
                         versionCode = 200L,
+                        settledAtMs = 3_000L,
                     ),
                 )
         assertEquals(7001L, result.installedReleaseId)
@@ -720,11 +767,12 @@ class InstalledAppUpdatesTest {
     @Test
     fun settleInstallFromSystemKeepsUpdateFlagWhenSnapshotNewer() {
         val result =
-            app(latestVersionCode = 300L).settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            app(latestVersionCode = 300L).applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "2.0.0",
                     versionName = "2.0.0",
                     versionCode = 200L,
+                    settledAtMs = 3_000L,
                 ),
             )
         assertTrue(result.isUpdateAvailable)
@@ -733,11 +781,12 @@ class InstalledAppUpdatesTest {
     @Test
     fun updateFlagIsFalseWhenSnapshotCodeIsNull() {
         val result =
-            app(latestVersionCode = null).settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            app(latestVersionCode = null).applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "2.0.0",
                     versionName = "2.0.0",
                     versionCode = 100L,
+                    settledAtMs = 3_000L,
                 ),
             )
         assertFalse(result.isUpdateAvailable)
@@ -997,11 +1046,12 @@ class InstalledAppUpdatesTest {
                 latestVersion = "3.0.0",
                 latestVersionCode = 300L,
                 isPendingInstall = true,
-            ).settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            ).applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "2.0.0",
                     versionName = "1.5.0",
                     versionCode = 300L,
+                    settledAtMs = 3_000L,
                 ),
             )
         assertEquals("2.0.0", result.installedVersion)
@@ -1016,11 +1066,12 @@ class InstalledAppUpdatesTest {
                 latestVersion = "2.0.0",
                 latestVersionCode = null,
                 isPendingInstall = true,
-            ).settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            ).applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "2.0.0",
                     versionName = "2.0.0",
                     versionCode = 100L,
+                    settledAtMs = 3_000L,
                 ),
             )
         assertEquals("2.0.0", result.installedVersion)
@@ -1095,10 +1146,27 @@ class InstalledAppUpdatesTest {
                 pendingInstallStartedAt = null,
             )
         val resolution =
-            unhanded.pendingInstallResolution(
-                info(updatedAt = 1_797_000_178_122L, versionName = "1.9.4", versionCode = 23L),
+            InstallSettlementJudge.evaluate(
+                baseline = unhanded.toInstalledBaseline(),
+                target = unhanded.toPendingTarget(),
+                observation =
+                    obs(
+                        updatedAt = 1_797_000_178_122L,
+                        versionName = "1.9.4",
+                        versionCode = 23L,
+                        byteProbe =
+                            SettlementByteProbe(
+                                installedApkSha256 =
+                                    "sha256:86a8224a64673908bb336eb52cd2cd061616c1c5fd195fbdf97ec7fca0966c37",
+                                parkedFileExists = true,
+                                parkedFileSha256 =
+                                    "sha256:f05cd591884778474ea9e1d6ae0493b061b749e21ec581377024c1eeaae92fff",
+                            ),
+                    ),
+                nowMs = 1_797_000_200_000L,
+                snapshotTag = unhanded.latestVersion,
             )
-        assertEquals(PendingInstallResolution.Keep, resolution)
+        assertEquals(InstallSettlementVerdict.StillWaiting, resolution)
     }
 
     @Suppress("LongParameterList")

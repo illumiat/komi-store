@@ -83,6 +83,7 @@ val viewModelsModule =
                 gatewayStatusObserver = get(),
                 writeSubmissionRunner = get(),
                 sceneRegistry = get(),
+                installSettlementPort = get(),
             )
         }
         viewModel { (args: GithubStoreGraph.DetailsAboutScreen) ->

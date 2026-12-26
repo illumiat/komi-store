@@ -265,6 +265,7 @@ val coreModule =
                 installedAppsRepository = get(),
                 platform = get(),
                 logger = get(),
+                installSettlementPort = get(),
             )
         }
 
@@ -352,6 +353,7 @@ val coreModule =
                 targetResolver = getOrNull(),
                 packageMonitor = get<PackageMonitor>(),
                 diagnosticReporter = get(),
+                installSettlementPort = get(),
             )
         }
 

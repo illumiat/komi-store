@@ -18,6 +18,7 @@ import zed.rainxch.core.data.scheduling.UpdateWindowChecker
 import zed.rainxch.core.data.scheduling.UpdateWindowFetcher
 import zed.rainxch.core.data.scheduling.WindowCheckOutcome
 import zed.rainxch.core.data.scheduling.WindowCheckRequest
+import zed.rainxch.core.data.settlement.InstallSettlementCoordinator
 import zed.rainxch.core.data.update.LocalProbePort
 import zed.rainxch.core.data.update.SourceObservationIngress
 import zed.rainxch.core.data.update.UpdateGateway
@@ -43,6 +44,7 @@ import zed.rainxch.core.domain.scheduling.GatewayAccessNotice
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import zed.rainxch.core.domain.scheduling.TaskFailure
+import zed.rainxch.core.domain.settlement.InstallSettlementPort
 import zed.rainxch.core.domain.system.Installer
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.update.ObservationFetchOptions
@@ -75,6 +77,7 @@ internal class InstalledAppsWindowCheckRunner(
     private val historyDao: UpdateHistoryDao? = null,
     observationIngressOverride: SourceObservationIngress? = null,
     localProbePortOverride: LocalProbePort? = null,
+    installSettlementPortOverride: InstallSettlementPort? = null,
     monotonicClock: MonotonicClock = WallFallbackMonotonicClock,
     appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : UpdateWindowChecker {
@@ -99,23 +102,16 @@ internal class InstalledAppsWindowCheckRunner(
                 reporter = diagnosticReporter,
             )
 
-    private val parkedInstallSettler =
-        ParkedInstallSettler(
-            dao = installedAppsDao,
-            packageMonitor = packageMonitor,
-            digestVerifier = digestVerifier,
-            discard = { packageName, path ->
-                ParkedFileCleanup.discardParkedInstallRow(
-                    packageName = packageName,
-                    expectedPath = path,
-                    installedAppsDao = installedAppsDao,
-                    updateStore = updateStore,
-                    logger = logger,
-                )
-            },
-            rewriteRow = updateStore::rewriteRow,
-            historyDao = historyDao,
-        )
+    private val settlementPort: InstallSettlementPort =
+        installSettlementPortOverride
+            ?: InstallSettlementCoordinator(
+                installedAppsDao = installedAppsDao,
+                packageMonitor = packageMonitor,
+                digestVerifier = digestVerifier,
+                updateStore = updateStore,
+                logger = logger.withTag("InstallSettlement"),
+                historyDao = historyDao,
+            )
 
     private val updateGateway =
         UpdateGateway(
@@ -331,16 +327,14 @@ internal class InstalledAppsWindowCheckRunner(
     }
 
     private suspend fun settleSnapshot(stored: InstalledAppEntity): UpdateSnapshot? {
-        val settled =
-            try {
-                parkedInstallSettler.settleIfInstalled(stored)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                logger.error("Failed to settle a parked install for ${stored.packageName}", e)
-                stored
-            }
-        return updateStore.snapshot(settled.packageName)
+        try {
+            val _ = settlementPort.reconcile(stored.packageName)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.error("Failed to settle a parked install for ${stored.packageName}", e)
+        }
+        return updateStore.snapshot(stored.packageName)
     }
 }
 

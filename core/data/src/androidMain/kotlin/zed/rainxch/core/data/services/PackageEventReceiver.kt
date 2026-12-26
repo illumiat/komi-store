@@ -23,16 +23,22 @@ import zed.rainxch.core.data.network.BackgroundRequest
 import zed.rainxch.core.domain.diagnostics.DiagnosticReporter
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.ParkedInstallDisposal
-import zed.rainxch.core.domain.model.installation.PendingInstallResolution
 import zed.rainxch.core.domain.model.installation.SystemPackageInfo
+import zed.rainxch.core.domain.model.installation.clearInstall
 import zed.rainxch.core.domain.model.installation.hasInstallProvenance
 import zed.rainxch.core.domain.model.installation.hasPendingIdentity
 import zed.rainxch.core.domain.model.installation.isInstalledAfterBinding
 import zed.rainxch.core.domain.model.installation.observeExternalInstall
-import zed.rainxch.core.domain.model.installation.pendingInstallResolution
+import zed.rainxch.core.domain.model.installation.toInstalledBaseline
+import zed.rainxch.core.domain.model.installation.toPendingTarget
 import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
-import zed.rainxch.core.domain.repository.settlePendingInstall
+import zed.rainxch.core.domain.settlement.InstallSettlementJudge
+import zed.rainxch.core.domain.settlement.InstallSettlementPort
+import zed.rainxch.core.domain.settlement.InstallSettlementVerdict
+import zed.rainxch.core.domain.settlement.ReconcileOutcome
+import zed.rainxch.core.domain.settlement.SettlementByteProbe
+import zed.rainxch.core.domain.settlement.SystemObservation
 import zed.rainxch.core.domain.system.DownloadOrchestrator
 import zed.rainxch.core.domain.system.ExternalLinkState
 import zed.rainxch.core.domain.system.PackageMonitor
@@ -57,6 +63,7 @@ class PackageEventReceiver() :
     private var explicitAppScope: CoroutineScope? = null
     private var explicitSystemInstallSerializer: SystemInstallSerializer? = null
     private var explicitDiagnosticReporter: DiagnosticReporter? = null
+    private var explicitInstallSettlementPort: InstallSettlementPort? = null
     internal var explicitPendingInstallNotifier: PendingInstallNotifier? = null
     private var backfillWaitMs: Long = DEFAULT_BACKFILL_WAIT_MS
 
@@ -71,6 +78,7 @@ class PackageEventReceiver() :
         systemInstallSerializer: SystemInstallSerializer,
         backfillWaitMs: Long = DEFAULT_BACKFILL_WAIT_MS,
         diagnosticReporter: DiagnosticReporter? = null,
+        installSettlementPort: InstallSettlementPort? = null,
     ) : this() {
         this.explicitRepository = installedAppsRepository
         this.explicitMonitor = packageMonitor
@@ -80,7 +88,11 @@ class PackageEventReceiver() :
         this.explicitSystemInstallSerializer = systemInstallSerializer
         this.backfillWaitMs = backfillWaitMs
         this.explicitDiagnosticReporter = diagnosticReporter
+        this.explicitInstallSettlementPort = installSettlementPort
     }
+
+    private fun getInstallSettlementPort(): InstallSettlementPort? =
+        explicitInstallSettlementPort ?: runCatching { getKoin().getOrNull<InstallSettlementPort>() }.getOrNull()
 
     private fun getRepository(): InstalledAppsRepository = explicitRepository ?: installedAppsRepositoryKoin
 
@@ -253,42 +265,159 @@ class PackageEventReceiver() :
             return
         }
         val systemInfo = monitor.getInstalledPackageInfo(packageName)
-        val resolution = app.pendingInstallResolution(systemInfo)
-        when {
-            resolution is PendingInstallResolution.Reached && systemInfo != null -> {
-                settlePendingFromEvent(packageName, app, repo, resolution, systemInfo)
+        val outcome = reconcilePendingViaPortOrFallback(packageName, app, repo, systemInfo)
+        when (outcome) {
+            is ReconcileOutcome.Settled -> {
+                finishSettledBroadcast(packageName, app, outcome.verdict.resolvedTag, outcome.verdict.versionName)
             }
 
-            app.pendingInstallStartedAt == null -> {
-                // Unhanded park whose target is not proven on the device: treat as external install.
-                handleExternalInstall(packageName, app, repo, monitor)
+            is ReconcileOutcome.SupersededByExternal -> {
+                clearPendingNotificationBestEffort(packageName)
+                getSystemInstallSerializer().releasePending(packageName)
+                dismissOrchestratorEntriesBestEffort(packageName, app, app.pendingInstallVersion ?: app.installedVersion)
+                Logger.i { "Pending install superseded by external build via broadcast: $packageName (${outcome.verdict.reason})" }
+                scheduleBackstopUpdateCheck(packageName, repo)
             }
 
-            else -> {
+            is ReconcileOutcome.Abandoned -> {
+                clearPendingNotificationBestEffort(packageName)
+                getSystemInstallSerializer().releasePending(packageName)
+                Logger.i { "Pending install abandoned via broadcast: $packageName (${outcome.verdict.reason})" }
+            }
+
+            ReconcileOutcome.StillWaiting,
+            ReconcileOutcome.NoPendingInstall,
+            -> {
                 Logger.i { "Kept parked install via broadcast (target not proven): $packageName" }
             }
         }
     }
 
-    private suspend fun settlePendingFromEvent(
+    private suspend fun reconcilePendingViaPortOrFallback(
         packageName: String,
         app: InstalledApp,
         repo: InstalledAppsRepository,
-        resolution: PendingInstallResolution.Reached,
-        systemInfo: SystemPackageInfo,
+        systemInfo: SystemPackageInfo?,
+    ): ReconcileOutcome {
+        val port = getInstallSettlementPort()
+        if (port != null) {
+            return port.reconcile(packageName, systemInfo)
+        }
+        val nowMs = System.currentTimeMillis()
+        val observation =
+            systemInfo?.let {
+                SystemObservation(
+                    isInstalled = it.isInstalled,
+                    versionName = it.versionName,
+                    versionCode = it.versionCode,
+                    signingFingerprint = it.signingFingerprint,
+                    lastUpdateTimeMs = it.lastUpdateTime,
+                    isArchived = it.isArchived,
+                    isSplitApk = it.isSplitApk,
+                    apkSizeBytes = it.apkSizeBytes,
+                )
+            }
+        val first =
+            InstallSettlementJudge.evaluate(
+                baseline = app.toInstalledBaseline(),
+                target = app.toPendingTarget(),
+                observation = observation,
+                nowMs = nowMs,
+                snapshotTag = app.latestVersion,
+            )
+        val verdict =
+            if (first is InstallSettlementVerdict.NeedsByteProbe && observation != null) {
+                val probe = SettlementByteProbe(parkedFileExists = !app.pendingInstallFilePath.isNullOrBlank())
+                InstallSettlementJudge.evaluate(
+                    baseline = app.toInstalledBaseline(),
+                    target = app.toPendingTarget(),
+                    observation = observation.copy(byteProbe = probe),
+                    nowMs = nowMs,
+                    snapshotTag = app.latestVersion,
+                )
+            } else {
+                first
+            }
+        return commitFallbackVerdict(packageName, app, repo, systemInfo, verdict)
+    }
+
+    private suspend fun commitFallbackVerdict(
+        packageName: String,
+        app: InstalledApp,
+        repo: InstalledAppsRepository,
+        systemInfo: SystemPackageInfo?,
+        verdict: InstallSettlementVerdict,
+    ): ReconcileOutcome =
+        when (verdict) {
+            is InstallSettlementVerdict.Landed -> {
+                repo.settleInstallFromEvent(
+                    packageName = packageName,
+                    tag = verdict.resolvedTag,
+                    versionName = verdict.versionName,
+                    versionCode = verdict.versionCode,
+                    at = verdict.settledAtMs,
+                    provenDigest = verdict.provenDigest,
+                )
+                discardParkedBestEffort(packageName, app, repo)
+                ReconcileOutcome.Settled(verdict)
+            }
+
+            is InstallSettlementVerdict.SupersededByExternal -> {
+                if (systemInfo != null) {
+                    val observed =
+                        app.observeExternalInstall(
+                            versionName = systemInfo.versionName,
+                            versionCode = systemInfo.versionCode,
+                            signingFingerprint = systemInfo.signingFingerprint,
+                            installedAt = systemInfo.lastUpdateTime,
+                            localOnlyDigest = verdict.observedInstalledDigest,
+                        )
+                    repo.executeInTransaction { repo.updateApp(observed) }
+                }
+                discardParkedBestEffort(packageName, app, repo)
+                ReconcileOutcome.SupersededByExternal(verdict)
+            }
+
+            is InstallSettlementVerdict.Abandoned -> {
+                val cleared = app.clearInstall().copy(pendingInstallVersion = null, pendingInstallAssetName = null)
+                repo.executeInTransaction { repo.updateApp(cleared) }
+                discardParkedBestEffort(packageName, app, repo)
+                ReconcileOutcome.Abandoned(verdict)
+            }
+
+            InstallSettlementVerdict.StillWaiting,
+            is InstallSettlementVerdict.NeedsByteProbe,
+            -> {
+                ReconcileOutcome.StillWaiting
+            }
+        }
+
+    private fun finishSettledBroadcast(
+        packageName: String,
+        app: InstalledApp,
+        tag: String,
+        versionName: String,
     ) {
-        val tag = resolution.resolvedTag
-        repo.settlePendingInstall(
-            packageName = packageName,
-            reached = resolution,
-            at = systemInfo.lastUpdateTime ?: System.currentTimeMillis(),
-        )
-        discardParkedBestEffort(packageName, app, repo)
         clearPendingNotificationBestEffort(packageName)
         getSystemInstallSerializer().releasePending(packageName)
         dismissOrchestratorEntriesBestEffort(packageName, app, tag)
         Logger.i {
-            "Update settled via broadcast: $packageName (v${systemInfo.versionName}, tag=$tag)"
+            "Update settled via broadcast: $packageName (v$versionName, tag=$tag)"
+        }
+    }
+
+    private suspend fun scheduleBackstopUpdateCheck(
+        packageName: String,
+        repo: InstalledAppsRepository,
+    ) {
+        runBackfillBounded {
+            try {
+                repo.checkForUpdates(packageName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.w { "External-install re-validation failed for $packageName: ${e.message}" }
+            }
         }
     }
 

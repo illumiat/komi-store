@@ -22,11 +22,10 @@ import zed.rainxch.core.domain.model.account.github.GithubRelease
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.ParkedInstallDisposal
-import zed.rainxch.core.domain.model.installation.PendingInstallResolution
+import zed.rainxch.core.domain.model.installation.applySettlementLanded
 import zed.rainxch.core.domain.model.installation.clearInstall
 import zed.rainxch.core.domain.model.installation.confirmInstall
 import zed.rainxch.core.domain.model.installation.hasPendingIdentity
-import zed.rainxch.core.domain.model.installation.settleInstallFromSystem
 import zed.rainxch.core.domain.model.installation.stageInstall
 import zed.rainxch.core.domain.model.smart_detect.MatchingPreview
 import zed.rainxch.core.domain.model.update.RefreshedReleaseResult
@@ -37,6 +36,7 @@ import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import zed.rainxch.core.domain.scheduling.TaskOutcome
 import zed.rainxch.core.domain.scheduling.UpdateTasks
+import zed.rainxch.core.domain.settlement.InstallSettlementVerdict
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.utils.ResolvedRelease
 import kotlin.coroutines.cancellation.CancellationException
@@ -305,15 +305,17 @@ class InstalledAppsRepositoryImpl internal constructor(
         versionName: String,
         versionCode: Long,
         at: Long,
+        provenDigest: String?,
     ) {
         settlePendingInstallRow(
             packageName = packageName,
-            reached =
-                PendingInstallResolution.Reached(
+            verdict =
+                InstallSettlementVerdict.Landed(
                     resolvedTag = tag,
                     versionName = versionName,
                     versionCode = versionCode,
-                    installedAt = at,
+                    settledAtMs = at,
+                    provenDigest = provenDigest,
                 ),
             at = at,
             rewriteRow = updateStore::rewriteRow,
@@ -571,7 +573,7 @@ class InstalledAppsRepositoryImpl internal constructor(
 
 internal suspend fun settlePendingInstallRow(
     packageName: String,
-    reached: PendingInstallResolution.Reached,
+    verdict: InstallSettlementVerdict.Landed,
     at: Long,
     rewriteRow: suspend (String, (InstalledAppEntity) -> InstalledAppEntity) -> Boolean,
     historyDao: UpdateHistoryDao?,
@@ -583,7 +585,7 @@ internal suspend fun settlePendingInstallRow(
             if (!domain.isPendingInstall && !domain.hasPendingIdentity) {
                 return@rewriteRow current
             }
-            val settled = domain.settleInstallFromSystem(reached, at = at)
+            val settled = domain.applySettlementLanded(verdict, at = at)
             if (domain.isPendingInstall &&
                 domain.installedVersion.isNotBlank() &&
                 domain.installedVersion != settled.installedVersion

@@ -48,14 +48,6 @@ class ArtifactDigestTest {
 
         assertFalse(ArtifactDigest.matches("sha256:corrupt", "sha256:corrupt"))
         assertFalse(ArtifactDigest.contradicts("sha256:corrupt", "sha256:$hexA"))
-        assertFalse(
-            parkedBytesMatch(
-                installedHash = "sha256:corrupt",
-                parkedDigest = "sha256:corrupt",
-                parkedFileHash = null,
-                releaseDigest = null,
-            ),
-        )
     }
 
     @Test

@@ -226,6 +226,7 @@ class PackageEventReceiverPhase2Test {
                         versionName: String,
                         versionCode: Long,
                         at: Long,
+                        provenDigest: String?,
                     ) {
                         settledTag = tag
                         settledAt = at

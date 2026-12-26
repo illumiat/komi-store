@@ -1,5 +1,6 @@
 package zed.rainxch.core.domain.model.installation
 
+import zed.rainxch.core.domain.settlement.InstallSettlementVerdict
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -259,11 +260,12 @@ class InstallBindingTest {
             )
 
         val after =
-            parked.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            parked.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "2.0.0",
                     versionName = "2.0.0",
                     versionCode = 200L,
+                    settledAtMs = 3_000L,
                 ),
             )
 
@@ -296,11 +298,12 @@ class InstallBindingTest {
             )
 
         val after =
-            parked.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            parked.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "1.0.0",
                     versionName = "1.5.0",
                     versionCode = 150L,
+                    settledAtMs = 3_000L,
                 ),
             )
 
@@ -322,11 +325,12 @@ class InstallBindingTest {
             )
 
         val after =
-            parked.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            parked.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "1.0.0",
                     versionName = "1.0.0",
                     versionCode = 100L,
+                    settledAtMs = 3_000L,
                 ),
             )
 
@@ -346,22 +350,24 @@ class InstallBindingTest {
             )
 
         val cancelled =
-            parked.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            parked.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "1.0.0",
                     versionName = "1.0.0",
                     versionCode = 100L,
+                    settledAtMs = 3_000L,
                 ),
             )
         assertEquals(9001L, cancelled.installedReleaseId)
         assertEquals(9002L, cancelled.installedAssetId)
 
         val moved =
-            parked.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            parked.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "1.0.0",
                     versionName = "2.0.0",
                     versionCode = 200L,
+                    settledAtMs = 3_000L,
                 ),
             )
         assertEquals(null, moved.installedReleaseId)
@@ -379,11 +385,12 @@ class InstallBindingTest {
             )
 
         val after =
-            parked.settleInstallFromSystem(
-                PendingInstallResolution.Reached(
+            parked.applySettlementLanded(
+                InstallSettlementVerdict.Landed(
                     resolvedTag = "2.0.0",
                     versionName = "2.1.0",
                     versionCode = 210L,
+                    settledAtMs = 3_000L,
                 ),
             )
 

@@ -60,9 +60,9 @@ import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.error.RateLimitException
 import zed.rainxch.core.domain.model.installation.ApkInstallDecision
 import zed.rainxch.core.domain.model.installation.ApkInstallGate
+import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.InstallerType
-import zed.rainxch.core.domain.model.installation.PendingInstallResolution
 import zed.rainxch.core.domain.model.installation.clearInstall
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
 import zed.rainxch.core.domain.model.reviews.RepoRating
@@ -73,12 +73,13 @@ import zed.rainxch.core.domain.repository.ExternalMatchSessionStatus
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
 import zed.rainxch.core.domain.repository.ReviewsRepository
 import zed.rainxch.core.domain.repository.TweaksRepository
-import zed.rainxch.core.domain.repository.settlePendingInstall
 import zed.rainxch.core.domain.scheduling.RequestResidency
 import zed.rainxch.core.domain.scheduling.RequestResidencyElement
 import zed.rainxch.core.domain.scheduling.TaskDemand
 import zed.rainxch.core.domain.scheduling.TaskOutcome
 import zed.rainxch.core.domain.scheduling.UpdateTasks
+import zed.rainxch.core.domain.settlement.InstallSettlementPort
+import zed.rainxch.core.domain.settlement.ReconcileOutcome
 import zed.rainxch.core.domain.system.DownloadOrchestrator
 import zed.rainxch.core.domain.system.DownloadSpec
 import zed.rainxch.core.domain.system.DownloadStagePhase
@@ -127,6 +128,7 @@ class AppsViewModel(
     private val autoUpdateCheckController: AppsAutoUpdateCheckController? = null,
     private val systemInstallReconciler: SystemInstallReconciler? = null,
     private val packageMonitor: PackageMonitor? = null,
+    private val installSettlementPort: InstallSettlementPort? = null,
 ) : ViewModel() {
     internal constructor(
         appsRepository: AppsRepository,
@@ -1776,17 +1778,18 @@ class AppsViewModel(
                                     ?: sysInfo?.versionName?.takeIf { it.isNotBlank() }
                                     ?: downloaded.download.releaseTag
                             val settledAt = sysInfo?.lastUpdateTime ?: Clock.System.now().toEpochMilliseconds()
-                            installedAppsRepository.settlePendingInstall(
-                                packageName = app.packageName,
-                                reached =
-                                    PendingInstallResolution.Reached(
-                                        resolvedTag = downloaded.download.releaseTag,
-                                        versionName = settledName,
-                                        versionCode = settledCode,
-                                        installedAt = settledAt,
-                                    ),
-                                at = settledAt,
-                            )
+                            val provenDigest = ArtifactDigest.canonical(downloaded.download.assetDigest)
+                            val reconciled = installSettlementPort?.reconcile(app.packageName)
+                            if (reconciled !is ReconcileOutcome.Settled) {
+                                installedAppsRepository.settleInstallFromEvent(
+                                    packageName = app.packageName,
+                                    tag = downloaded.download.releaseTag,
+                                    versionName = settledName,
+                                    versionCode = settledCode,
+                                    at = settledAt,
+                                    provenDigest = provenDigest,
+                                )
+                            }
                             installedAppsRepository.discardParkedInstall(app.packageName, filePath)
                         } catch (e: CancellationException) {
                             throw e
