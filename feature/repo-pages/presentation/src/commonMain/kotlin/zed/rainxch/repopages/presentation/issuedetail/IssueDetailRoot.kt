@@ -1,6 +1,5 @@
 package zed.rainxch.repopages.presentation.issuedetail
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -37,6 +36,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.chips.KomiChip
+import zed.rainxch.core.presentation.components.containers.KomiPresenceMode
+import zed.rainxch.core.presentation.components.containers.KomiPresenceSlot
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
@@ -326,7 +327,10 @@ private fun CiFailuresCard(
             role = KomiTextRole.Label,
             color = colors.onErrorContainer,
         )
-        AnimatedVisibility(visible = expanded) {
+        KomiPresenceSlot(
+            visible = expanded,
+            mode = KomiPresenceMode.VerticalExpand,
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 failures.forEach { failure ->
                     KomiText(text = failure.checkName, role = KomiTextRole.LabelSmall, color = colors.onErrorContainer)

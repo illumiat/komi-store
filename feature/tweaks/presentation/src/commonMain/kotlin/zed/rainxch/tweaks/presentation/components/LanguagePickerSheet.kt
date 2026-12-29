@@ -23,6 +23,7 @@ import kotlinx.collections.immutable.ImmutableList
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.surfaces.KomiSurface
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
@@ -59,6 +60,7 @@ fun LanguagePickerSheet(
         modifier = modifier,
         title = title,
     ) {
+        val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
         if (intro != null) {
             KomiText(
                 text = intro,
@@ -84,7 +86,7 @@ fun LanguagePickerSheet(
                 subtitleTag = null,
                 leadingIcon = true,
                 selected = selectedId == null,
-                onClick = { onSelect(null) },
+                onClick = { dismissWithAction { onSelect(null) } },
             )
 
             Spacer(Modifier.height(8.dp))
@@ -96,7 +98,7 @@ fun LanguagePickerSheet(
                 subtitleTag = option.tag,
                 leadingIcon = false,
                 selected = selectedId == option.id,
-                onClick = { onSelect(option.id) },
+                onClick = { dismissWithAction { onSelect(option.id) } },
             )
 
             Spacer(Modifier.height(8.dp))

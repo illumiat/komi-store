@@ -1,6 +1,5 @@
 package zed.rainxch.tweaks.presentation.components.sections
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow

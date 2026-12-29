@@ -1,16 +1,7 @@
 package zed.rainxch.auth.presentation
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,8 +27,11 @@ import zed.rainxch.core.presentation.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Refresh
 import zed.rainxch.core.presentation.icons.outlined.WarningAmber
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +58,11 @@ import zed.rainxch.auth.presentation.model.GithubDeviceStartUi
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
+import zed.rainxch.core.presentation.components.containers.KomiPresenceMode
+import zed.rainxch.core.presentation.components.containers.KomiPresenceSlot
+import zed.rainxch.core.presentation.components.feedback.KomiInPlaceConfirm
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchMode
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchSlot
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
@@ -181,22 +180,11 @@ fun AuthenticationScreen(
 
                 Spacer(Modifier.height(24.dp))
 
-                val motion = LocalPersonality.current.motion
-                AnimatedContent(
+                KomiStateSwitchSlot(
                     targetState = state.loginState,
-                    transitionSpec = {
-                        val enter = fadeIn(motion.defaultEffects()) + slideInVertically(
-                            animationSpec = motion.defaultSpatial(),
-                            initialOffsetY = { it / 5 },
-                        )
-                        val exit = fadeOut(motion.fastEffects())
-                        enter togetherWith exit
-                    },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    mode = KomiStateSwitchMode.StageFade,
                     contentKey = { it::class },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    label = "auth_state",
                 ) { authState ->
                     when (authState) {
                         is AuthLoginState.LoggedOut -> StateLoggedOut(
@@ -290,7 +278,10 @@ private fun StateLoggedOut(
             trailingIcon = Icons.Default.ExpandMore,
         )
 
-        AnimatedVisibility(visible = isAdvancedAuthVisible) {
+        KomiPresenceSlot(
+            visible = isAdvancedAuthVisible,
+            mode = KomiPresenceMode.VerticalExpand,
+        ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(4.dp))
 
@@ -423,22 +414,25 @@ private fun StateDevicePrompt(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val motion = LocalPersonality.current.motion
-                        AnimatedContent(
-                            targetState = state.copied,
-                            transitionSpec = {
-                                (scaleIn(motion.fastSpatial()) + fadeIn()) togetherWith
-                                    (scaleOut() + fadeOut())
+                        KomiInPlaceConfirm(
+                            confirmed = state.copied,
+                            idleContent = {
+                                KomiIcon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = stringResource(Res.string.copy_code),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = colors.primary,
+                                )
                             },
-                            label = "copy_icon",
-                        ) { isCopied ->
-                            KomiIcon(
-                                imageVector = if (isCopied) Icons.Default.DoneAll else Icons.Default.ContentCopy,
-                                contentDescription = stringResource(Res.string.copy_code),
-                                modifier = Modifier.size(18.dp),
-                                tint = colors.primary,
-                            )
-                        }
+                            confirmedContent = {
+                                KomiIcon(
+                                    imageVector = Icons.Default.DoneAll,
+                                    contentDescription = stringResource(Res.string.copy_code),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = colors.primary,
+                                )
+                            },
+                        )
                     }
                 }
 
@@ -570,11 +564,12 @@ private fun StateLoggedIn() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val checkmarkVisibility = remember { MutableTransitionState(false).apply { targetState = true } }
+        var showCheckBadge by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { showCheckBadge = true }
 
-        AnimatedVisibility(
-            visibleState = checkmarkVisibility,
-            enter = scaleIn(LocalPersonality.current.motion.fastSpatial()) + fadeIn(),
+        KomiPresenceSlot(
+            visible = showCheckBadge,
+            mode = KomiPresenceMode.ScaleBadge,
         ) {
             Box(
                 modifier = Modifier

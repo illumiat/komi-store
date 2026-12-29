@@ -1,11 +1,8 @@
 package zed.rainxch.apps.presentation.import.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import zed.rainxch.core.presentation.components.containers.KomiPresenceMode
+import zed.rainxch.core.presentation.components.containers.KomiPresenceSlot
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,7 +36,6 @@ import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.InstalledAppIcon
 import zed.rainxch.apps.presentation.import.model.CandidateUi
 import zed.rainxch.apps.presentation.import.model.RepoSuggestionUi
-import zed.rainxch.core.presentation.locals.LocalReducedMotion
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.external_import_card_action_less
 import zed.rainxch.githubstore.core.presentation.res.external_import_card_action_link
@@ -71,7 +67,6 @@ fun CandidateCard(
 ) {
     val colors = LocalPersonality.current.colors
     val shape = LocalPersonality.current.shape
-    val reducedMotion = LocalReducedMotion.current
     val clickActionLabel = if (expanded) {
         stringResource(Res.string.external_import_card_collapse_label)
     } else {
@@ -173,12 +168,9 @@ fun CandidateCard(
                 }
             }
 
-            AnimatedVisibility(
+            KomiPresenceSlot(
                 visible = expanded,
-                enter =
-                    if (reducedMotion) fadeIn() else fadeIn() + expandVertically(),
-                exit =
-                    if (reducedMotion) fadeOut() else fadeOut() + shrinkVertically(),
+                mode = KomiPresenceMode.VerticalExpand,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (candidate.suggestions.isNotEmpty()) {

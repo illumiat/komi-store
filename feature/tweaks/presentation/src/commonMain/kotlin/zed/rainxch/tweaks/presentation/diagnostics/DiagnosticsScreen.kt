@@ -54,6 +54,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
 import zed.rainxch.core.presentation.components.chips.KomiChip
+import zed.rainxch.core.presentation.components.feedback.KomiInPlaceConfirmIconButton
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
@@ -582,11 +583,10 @@ private fun DiagnosticRecordCard(
                         onClick = { onFilterByOperationId(opId) },
                     )
                 } ?: Spacer(Modifier.size(1.dp))
-                KomiIconButton(
-                    icon = Icons.Filled.ContentCopy,
+                KomiInPlaceConfirmIconButton(
+                    onAction = onCopy,
                     contentDescription = "复制日志条目",
-                    onClick = onCopy,
-                    size = KomiIconButtonSize.Sm,
+                    idleIcon = Icons.Filled.ContentCopy,
                 )
             }
             if (expanded && record.data.isNotEmpty()) {

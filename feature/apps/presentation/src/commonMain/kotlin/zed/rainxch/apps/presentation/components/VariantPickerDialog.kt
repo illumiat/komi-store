@@ -28,6 +28,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.dividers.KomiHorizontalDivider
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
@@ -73,6 +75,7 @@ fun VariantPickerDialog(
             }
         },
         text = {
+            val dismissWithAction = rememberOverlayDismissWithAction { onAction(AppsAction.OnDismissVariantPicker) }
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (app.preferredVariantStale) {
                     Row(
@@ -167,7 +170,7 @@ fun VariantPickerDialog(
                                     title = stringResource(Res.string.variant_picker_auto_title),
                                     subtitle = stringResource(Res.string.variant_picker_auto_subtitle),
                                     leadingIcon = Icons.Default.AutoAwesome,
-                                    onClick = { onAction(AppsAction.OnResetVariantToAuto) },
+                                    onClick = { dismissWithAction { onAction(AppsAction.OnResetVariantToAuto) } },
                                 )
 
                                 KomiHorizontalDivider(
@@ -180,7 +183,7 @@ fun VariantPickerDialog(
                                     isSelected = option.variant.equals(current, ignoreCase = true),
                                     title = option.variant,
                                     subtitle = option.subtitle,
-                                    onClick = { onAction(AppsAction.OnVariantSelected(option.variant)) },
+                                    onClick = { dismissWithAction { onAction(AppsAction.OnVariantSelected(option.variant)) } },
                                 )
                             }
                         }
@@ -189,19 +192,18 @@ fun VariantPickerDialog(
             }
         },
         dismissButton = {
+            val dismissWithAction = rememberOverlayDismissWithAction { onAction(AppsAction.OnDismissVariantPicker) }
             KomiButton(
-                onClick = {
-                    onAction(AppsAction.OnDismissVariantPicker)
-                    onAction(AppsAction.OnOpenAdvancedSettings(app))
-                },
+                onClick = { dismissWithAction { onAction(AppsAction.OnOpenAdvancedSettings(app)) } },
                 label = stringResource(Res.string.variant_picker_open_filter),
                 variant = KomiButtonVariant.Text,
                 size = KomiButtonSize.Sm,
             )
         },
         confirmButton = {
+            val dismiss = rememberOverlayDismiss { onAction(AppsAction.OnDismissVariantPicker) }
             KomiButton(
-                onClick = { onAction(AppsAction.OnDismissVariantPicker) },
+                onClick = dismiss,
                 label = stringResource(Res.string.cancel),
                 variant = KomiButtonVariant.Text,
                 size = KomiButtonSize.Sm,

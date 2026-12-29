@@ -1,14 +1,11 @@
 package zed.rainxch.apps.presentation.components
 
+import androidx.compose.runtime.remember
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchMode
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchSlot
 import zed.rainxch.core.presentation.utils.formatFileSize
 import androidx.compose.material.icons.rounded.Search
 import zed.rainxch.core.presentation.icons.rounded.FilterAlt
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +61,21 @@ import zed.rainxch.githubstore.core.presentation.res.*
 import zed.rainxch.apps.presentation.res.Res as AppsRes
 import zed.rainxch.apps.presentation.res.link_smart_search_waiting_for_network
 
+private class LinkStepDirectionHolder(
+    var lastStep: LinkStep,
+    var forward: Boolean,
+)
+
+@Composable
+private fun rememberLinkStepDirection(step: LinkStep): Boolean {
+    val holder = remember { LinkStepDirectionHolder(step, true) }
+    if (holder.lastStep != step) {
+        holder.forward = step.ordinal >= holder.lastStep.ordinal
+        holder.lastStep = step
+    }
+    return holder.forward
+}
+
 @Composable
 fun LinkAppBottomSheet(
     state: AppsState,
@@ -73,18 +85,10 @@ fun LinkAppBottomSheet(
         onDismiss = { onAction(AppsAction.OnDismissLinkSheet) },
         placement = KomiSheetPlacement.Bottom,
     ) {
-        AnimatedContent(
+        val stepDirection = rememberLinkStepDirection(state.linkStep)
+        KomiStateSwitchSlot(
             targetState = state.linkStep,
-            transitionSpec = {
-                if (targetState.ordinal > initialState.ordinal) {
-                    (slideInHorizontally { it } + fadeIn()) togetherWith
-                        (slideOutHorizontally { -it } + fadeOut())
-                } else {
-                    (slideInHorizontally { -it } + fadeIn()) togetherWith
-                        (slideOutHorizontally { it } + fadeOut())
-                }
-            },
-            label = "link_step",
+            mode = KomiStateSwitchMode.Segment(forward = stepDirection),
         ) { step ->
             when (step) {
                 LinkStep.PickApp -> PickAppStep(

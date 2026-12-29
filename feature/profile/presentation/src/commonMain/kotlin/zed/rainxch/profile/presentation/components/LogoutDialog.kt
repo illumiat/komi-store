@@ -12,6 +12,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -31,14 +33,16 @@ fun LogoutDialog(
         placement = KomiSheetPlacement.Center,
         title = stringResource(Res.string.warning),
         footer = {
+            val dismiss = rememberOverlayDismiss(onDismissRequest)
+            val dismissWithAction = rememberOverlayDismissWithAction(onDismissRequest)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KomiButton(
-                    onClick = onDismissRequest,
+                    onClick = dismiss,
                     label = stringResource(Res.string.close),
                     variant = KomiButtonVariant.Text,
                 )
                 KomiButton(
-                    onClick = onLogout,
+                    onClick = { dismissWithAction(onLogout) },
                     label = stringResource(Res.string.logout),
                     variant = KomiButtonVariant.Destructive,
                 )

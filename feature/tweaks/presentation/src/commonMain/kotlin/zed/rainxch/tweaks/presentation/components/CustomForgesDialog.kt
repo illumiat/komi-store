@@ -22,6 +22,7 @@ import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.chips.KomiChipKind
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -108,8 +109,9 @@ fun CustomForgesDialog(
             }
         },
         confirmButton = {
+            val dismiss = rememberOverlayDismiss { onAction(TweaksAction.OnDismissCustomForgesDialog) }
             KomiButton(
-                onClick = { onAction(TweaksAction.OnDismissCustomForgesDialog) },
+                onClick = dismiss,
                 label = stringResource(Res.string.done),
                 variant = KomiButtonVariant.Text,
                 size = KomiButtonSize.Sm,

@@ -18,6 +18,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -45,6 +47,8 @@ fun ClearDownloadsDialog(
                 .background(colors.surfaceContainer)
                 .padding(20.dp),
     ) {
+        val dismiss = rememberOverlayDismiss(onDismissRequest)
+        val dismissWithAction = rememberOverlayDismissWithAction(onDismissRequest)
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -66,14 +70,14 @@ fun ClearDownloadsDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             ) {
                 KomiButton(
-                    onClick = onDismissRequest,
+                    onClick = dismiss,
                     label = stringResource(Res.string.cancel),
                     variant = KomiButtonVariant.Text,
                     size = KomiButtonSize.Sm,
                 )
 
                 KomiButton(
-                    onClick = onConfirm,
+                    onClick = { dismissWithAction(onConfirm) },
                     label = stringResource(Res.string.delete_all),
                     variant = KomiButtonVariant.Destructive,
                     size = KomiButtonSize.Sm,

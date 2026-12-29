@@ -1,7 +1,8 @@
 package zed.rainxch.tweaks.presentation.components.sections
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import zed.rainxch.core.presentation.components.containers.KomiPresenceMode
+import zed.rainxch.core.presentation.components.containers.KomiPresenceSlot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -85,7 +86,10 @@ fun connectionSectionContent(
                 selected = master.type,
                 onSelected = { onAction(TweaksAction.OnMasterProxyTypeSelected(it)) },
             )
-            AnimatedVisibility(visible = master.type == ProxyType.HTTP || master.type == ProxyType.SOCKS) {
+            KomiPresenceSlot(
+                visible = master.type == ProxyType.HTTP || master.type == ProxyType.SOCKS,
+                mode = KomiPresenceMode.VerticalExpand,
+            ) {
                 Column {
                     Spacer(Modifier.height(10.dp))
                     ProxyFields(
@@ -143,14 +147,20 @@ fun connectionSectionContent(
                                 KomiSegmentedItem(value = false, title = stringResource(Res.string.tweaks_connection_custom)),
                             ),
                     )
-                AnimatedVisibility(visible = !useMain) {
+                KomiPresenceSlot(
+                    visible = !useMain,
+                    mode = KomiPresenceMode.VerticalExpand,
+                ) {
                     Column {
                         Spacer(Modifier.height(10.dp))
                         ProxyTypeSegmented(
                             selected = form.type,
                             onSelected = { onAction(TweaksAction.OnProxyTypeSelected(scope, it)) },
                         )
-                        AnimatedVisibility(visible = form.type == ProxyType.HTTP || form.type == ProxyType.SOCKS) {
+                        KomiPresenceSlot(
+                            visible = form.type == ProxyType.HTTP || form.type == ProxyType.SOCKS,
+                            mode = KomiPresenceMode.VerticalExpand,
+                        ) {
                             Column {
                                 Spacer(Modifier.height(10.dp))
                                 ProxyFields(

@@ -1,10 +1,5 @@
 package zed.rainxch.reviews.presentation.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +18,8 @@ import zed.rainxch.core.domain.model.reviews.REVIEW_RATING_RANGE
 import zed.rainxch.core.domain.model.reviews.ReportReason
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchMode
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchSlot
 import zed.rainxch.core.presentation.components.inputs.KomiRadioButton
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
@@ -242,14 +239,9 @@ fun ReplySheet(
 @Composable
 private fun RatingWord(rating: Int) {
     val personality = LocalPersonality.current
-    val motion = personality.motion
-    AnimatedContent(
+    KomiStateSwitchSlot(
         targetState = rating,
-        transitionSpec = {
-            (fadeIn(motion.fastEffects()) + scaleIn(motion.bouncySpatial(), initialScale = WORD_START_SCALE))
-                .togetherWith(fadeOut(motion.fastEffects()))
-        },
-        label = "rating-word",
+        mode = KomiStateSwitchMode.ValuePop,
     ) { level ->
         KomiText(
             text = stringResource(level.ratingWord()),
@@ -278,5 +270,3 @@ private fun ReportReason.label(): StringResource =
         ReportReason.OFF_TOPIC -> Res.string.reviews_report_off_topic
         ReportReason.OTHER -> Res.string.reviews_report_other
     }
-
-private const val WORD_START_SCALE = 0.7f

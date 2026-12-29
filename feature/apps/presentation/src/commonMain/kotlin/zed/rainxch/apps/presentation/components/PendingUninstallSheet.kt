@@ -11,6 +11,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -33,18 +35,16 @@ fun PendingUninstallSheet(
         placement = KomiSheetPlacement.Center,
         title = stringResource(Res.string.confirm_uninstall_title),
         footer = {
+            val dismiss = rememberOverlayDismiss { onAction(AppsAction.OnDismissUninstallDialog) }
+            val dismissWithAction = rememberOverlayDismissWithAction { onAction(AppsAction.OnDismissUninstallDialog) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KomiButton(
-                    onClick = {
-                        onAction(AppsAction.OnDismissUninstallDialog)
-                    },
+                    onClick = dismiss,
                     label = cancelLabel,
                     variant = KomiButtonVariant.Text,
                 )
                 KomiButton(
-                    onClick = {
-                        onAction(AppsAction.OnUninstallConfirmed(app))
-                    },
+                    onClick = { dismissWithAction { onAction(AppsAction.OnUninstallConfirmed(app)) } },
                     label = confirmLabel,
                     variant = KomiButtonVariant.Destructive,
                 )

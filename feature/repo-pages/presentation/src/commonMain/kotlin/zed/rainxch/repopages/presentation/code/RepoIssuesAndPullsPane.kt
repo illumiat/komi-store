@@ -1,6 +1,5 @@
 package zed.rainxch.repopages.presentation.code
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,14 +40,14 @@ import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiSegmented
 import zed.rainxch.core.presentation.components.buttons.KomiSegmentedItem
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchMode
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchSlot
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
-import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.rememberSceneResidencyContext
-import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 import zed.rainxch.core.presentation.utils.formatCompactCount
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.repo_pages_issues_empty_closed
@@ -113,8 +112,6 @@ fun RepoIssuesAndPullsPane(
 ) {
     val scope = rememberCoroutineScope()
     val residencyContext = rememberSceneResidencyContext()
-    val motion = LocalPersonality.current.motion
-    val isResizing = LocalIsContinuousResizing.current
 
     var subTab by remember(owner, repo, sourceHost) { mutableStateOf(CollabSubTab.ISSUES) }
     var filter by remember(owner, repo, sourceHost) { mutableStateOf(IssueState.OPEN) }
@@ -275,17 +272,11 @@ fun RepoIssuesAndPullsPane(
                 onNewIssueClick = { showNewIssueSheet = true },
             )
         }
-        AnimatedContent(
+        val subTabForward = rememberCollabTabDirection(subTab)
+        KomiStateSwitchSlot(
             targetState = subTab,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            transitionSpec = {
-                KomiMotionSpecs.segmentedSwitch(
-                    motion = motion,
-                    forward = targetState.ordinal >= initialState.ordinal,
-                    resizing = isResizing,
-                )
-            },
-            label = "collab-sub-tab",
+            mode = KomiStateSwitchMode.Segment(forward = subTabForward),
         ) { activeTab ->
             when (activeTab) {
                 CollabSubTab.ISSUES -> {
@@ -363,6 +354,21 @@ fun RepoIssuesAndPullsPane(
 }
 
 @Suppress("LongParameterList")
+private class CollabTabDirectionHolder(
+    var lastOrdinal: Int,
+    var forward: Boolean,
+)
+
+@Composable
+private fun rememberCollabTabDirection(tab: CollabSubTab): Boolean {
+    val holder = remember { CollabTabDirectionHolder(tab.ordinal, true) }
+    if (holder.lastOrdinal != tab.ordinal) {
+        holder.forward = tab.ordinal >= holder.lastOrdinal
+        holder.lastOrdinal = tab.ordinal
+    }
+    return holder.forward
+}
+
 @Composable
 private fun CollabHeaderBar(
     subTab: CollabSubTab,

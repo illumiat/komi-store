@@ -27,6 +27,7 @@ import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -62,6 +63,7 @@ fun LanguagePicker(
     val colors = LocalPersonality.current.colors
     val shape = LocalPersonality.current.shape
     KomiSheet(onDismiss = onDismiss, placement = KomiSheetPlacement.Bottom) {
+        val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
         Column(modifier = Modifier.fillMaxWidth()) {
             KomiText(
                 text = stringResource(Res.string.translate_to),
@@ -90,7 +92,7 @@ fun LanguagePicker(
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clip(RoundedCornerShape(shape.corner))
                             .background(colors.primaryTint)
-                            .clickable { onLanguageSelected(deviceLanguage) }
+                            .clickable { dismissWithAction { onLanguageSelected(deviceLanguage) } }
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -139,7 +141,7 @@ fun LanguagePicker(
                     LanguageListItem(
                         language = language,
                         isSelected = language.code == selectedLanguageCode,
-                        onClick = { onLanguageSelected(language) },
+                        onClick = { dismissWithAction { onLanguageSelected(language) } },
                     )
                 }
             }

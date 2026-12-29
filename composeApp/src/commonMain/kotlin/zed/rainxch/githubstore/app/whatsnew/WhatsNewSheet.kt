@@ -15,6 +15,8 @@ import zed.rainxch.core.domain.model.announcement.WhatsNewEntry
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -34,6 +36,8 @@ fun WhatsNewSheet(
     onViewHistory: () -> Unit,
 ) {
     KomiSheet(onDismiss = onDismiss) {
+        val dismiss = rememberOverlayDismiss(onDismiss)
+        val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -49,7 +53,7 @@ fun WhatsNewSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 KomiButton(
-                    onClick = onDismiss,
+                    onClick = dismiss,
                     label = stringResource(Res.string.whats_new_cta_dismiss),
                     variant = KomiButtonVariant.Primary,
                     modifier = Modifier.fillMaxWidth().testTag(KomiTestTags.WHATS_NEW_DISMISS),
@@ -57,7 +61,7 @@ fun WhatsNewSheet(
 
                 if (showHistoryAction) {
                     KomiButton(
-                        onClick = onViewHistory,
+                        onClick = { dismissWithAction(onViewHistory) },
                         label = stringResource(Res.string.whats_new_cta_history),
                         variant = KomiButtonVariant.Text,
                         modifier = Modifier.fillMaxWidth(),

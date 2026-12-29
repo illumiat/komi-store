@@ -1,16 +1,13 @@
 package zed.rainxch.search.presentation
 
-import androidx.compose.animation.AnimatedVisibility
+import zed.rainxch.core.presentation.components.containers.KomiPresenceMode
+import zed.rainxch.core.presentation.components.containers.KomiPresenceSlot
 import zed.rainxch.core.presentation.icons.rounded.FilterList
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.badge.KomiBadgedBox
 import zed.rainxch.core.presentation.components.badge.KomiBadgeTone
 import zed.rainxch.core.presentation.components.badge.KomiBadge
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -368,10 +365,9 @@ fun SearchScreen(
                     horizontalPadding = EXPLORE_GRID_HORIZONTAL_PAD,
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        AnimatedVisibility(
+                        KomiPresenceSlot(
                             visible = state.isClipboardBannerVisible && state.clipboardLinks.isNotEmpty(),
-                            enter = slideInVertically() + fadeIn(),
-                            exit = slideOutVertically() + fadeOut(),
+                            mode = KomiPresenceMode.TopBanner,
                         ) {
                             ClipboardBanner(
                                 links = state.clipboardLinks,
@@ -384,10 +380,9 @@ fun SearchScreen(
                             )
                         }
 
-                        AnimatedVisibility(
+                        KomiPresenceSlot(
                             visible = state.detectedLinks.isNotEmpty(),
-                            enter = slideInVertically() + fadeIn(),
-                            exit = slideOutVertically() + fadeOut(),
+                            mode = KomiPresenceMode.TopBanner,
                         ) {
                             DetectedLinksSection(
                                 links = state.detectedLinks,

@@ -1,10 +1,7 @@
 package zed.rainxch.details.presentation.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +51,8 @@ import zed.rainxch.core.presentation.components.InstalledAppIcon
 import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.chips.KomiChipKind
 import zed.rainxch.core.presentation.components.chips.KomiChipSize
+import zed.rainxch.core.presentation.components.containers.KomiPresenceMode
+import zed.rainxch.core.presentation.components.containers.KomiPresenceSlot
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiTooltip
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
@@ -287,11 +286,10 @@ private fun HeaderPicture(
         }
         DownloadRing(downloadStage = downloadStage, progress = progress)
         if (status != null) {
-            AnimatedVisibility(
+            KomiPresenceSlot(
                 visible = !busy,
                 modifier = Modifier.align(Alignment.BottomEnd).offset(x = Spacing.xs, y = Spacing.xs),
-                enter = scaleIn(motion.bouncySpatial()),
-                exit = scaleOut(motion.fastSpatial()),
+                mode = KomiPresenceMode.ScaleBadge,
             ) {
                 StatusBadge(status)
             }

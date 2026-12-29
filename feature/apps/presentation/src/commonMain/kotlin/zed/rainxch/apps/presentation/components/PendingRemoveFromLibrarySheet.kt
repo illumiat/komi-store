@@ -15,6 +15,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -35,18 +37,16 @@ fun PendingRemoveFromLibrarySheet(
         placement = KomiSheetPlacement.Center,
         title = stringResource(AppsRes.string.apps_remove_from_library_dialog_title),
         footer = {
+            val dismiss = rememberOverlayDismiss { onAction(AppsAction.OnDismissRemoveFromLibraryDialog) }
+            val dismissWithAction = rememberOverlayDismissWithAction { onAction(AppsAction.OnDismissRemoveFromLibraryDialog) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KomiButton(
-                    onClick = {
-                        onAction(AppsAction.OnDismissRemoveFromLibraryDialog)
-                    },
+                    onClick = dismiss,
                     label = stringResource(Res.string.cancel),
                     variant = KomiButtonVariant.Text,
                 )
                 KomiButton(
-                    onClick = {
-                        onAction(AppsAction.OnConfirmRemoveFromLibrary(app))
-                    },
+                    onClick = { dismissWithAction { onAction(AppsAction.OnConfirmRemoveFromLibrary(app)) } },
                     label = stringResource(AppsRes.string.apps_remove_from_library_dialog_confirm),
                     variant = KomiButtonVariant.Destructive,
                 )

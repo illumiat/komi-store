@@ -15,6 +15,7 @@ import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.chips.KomiChipKind
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.githubstore.core.presentation.res.*
 import zed.rainxch.search.presentation.model.ProgrammingLanguageUi
 import zed.rainxch.search.presentation.utils.label
@@ -30,6 +31,7 @@ fun LanguageFilterBottomSheet(
         placement = KomiSheetPlacement.Bottom,
         title = stringResource(Res.string.filter_by_language),
     ) {
+        val dismissWithAction = rememberOverlayDismissWithAction(onDismissRequest)
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -46,8 +48,7 @@ fun LanguageFilterBottomSheet(
                     kind = KomiChipKind.Filter,
                     selected = selectedLanguage == language,
                     onClick = {
-                        onLanguageSelected(language)
-                        onDismissRequest()
+                        dismissWithAction { onLanguageSelected(language) }
                     },
                     modifier = Modifier.fillMaxWidth(),
                 )

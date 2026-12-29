@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import zed.rainxch.core.presentation.navigation.GithubStoreGraph
+import zed.rainxch.core.presentation.personality.model.clearKeyboardNavigation
+import zed.rainxch.core.presentation.personality.model.markKeyboardNavigation
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.app.desktop.KeyboardNavigation
 import zed.rainxch.githubstore.app.desktop.KeyboardNavigationEvent
@@ -19,6 +21,7 @@ fun HandleKeyboardEvents(navController: NavHostController) {
             KeyboardNavigationEvent.OnCtrlKClick,
             -> {
                 if (currentScreen !is GithubStoreGraph.SearchScreen) {
+                    markKeyboardNavigation()
                     navController.navigate(GithubStoreGraph.SearchScreen()) {
                         popUpTo(GithubStoreGraph.ExploreScreen) {
                             saveState = true
@@ -36,7 +39,10 @@ fun HandleKeyboardEvents(navController: NavHostController) {
             }
 
             KeyboardNavigationEvent.OnEscapeClick -> {
-                navController.navigateUp()
+                markKeyboardNavigation()
+                if (!navController.navigateUp()) {
+                    clearKeyboardNavigation()
+                }
             }
         }
     }

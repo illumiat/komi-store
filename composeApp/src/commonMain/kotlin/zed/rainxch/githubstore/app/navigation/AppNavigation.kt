@@ -73,7 +73,11 @@ import zed.rainxch.core.presentation.locals.ProvideSceneTicket
 import zed.rainxch.core.presentation.navigation.GithubStoreGraph
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
+import zed.rainxch.core.presentation.personality.model.PersonalityMotion
+import zed.rainxch.core.presentation.personality.model.isKeyboardNavigationInstantActive
 import zed.rainxch.details.presentation.DetailsRoot
 import zed.rainxch.details.presentation.DetailsViewModel
 import zed.rainxch.details.presentation.about.AboutRoot
@@ -274,6 +278,32 @@ fun AppNavigation(
     }
 }
 
+private fun resolveNavEnter(
+    isTabSwitch: Boolean,
+    isPop: Boolean,
+    motion: PersonalityMotion,
+    isResizing: Boolean,
+): EnterTransition =
+    when {
+        isKeyboardNavigationInstantActive() -> EnterTransition.None
+        isTabSwitch -> KomiMotionSpecs.topLevelTabEnter(motion)
+        isPop -> KomiMotionSpecs.drillOutEnter(motion, isResizing)
+        else -> KomiMotionSpecs.drillInEnter(motion, isResizing)
+    }
+
+private fun resolveNavExit(
+    isTabSwitch: Boolean,
+    isPop: Boolean,
+    motion: PersonalityMotion,
+    isResizing: Boolean,
+): ExitTransition =
+    when {
+        isKeyboardNavigationInstantActive() -> ExitTransition.None
+        isTabSwitch -> KomiMotionSpecs.topLevelTabExit(motion)
+        isPop -> KomiMotionSpecs.drillOutExit(motion, isResizing)
+        else -> KomiMotionSpecs.drillInExit(motion)
+    }
+
 private fun GithubStoreGraph.isTopLevelDestination(): Boolean =
     this is GithubStoreGraph.ExploreScreen ||
         this is GithubStoreGraph.AppsScreen ||
@@ -357,32 +387,16 @@ private fun AppNavHost(
         startDestination = GithubStoreGraph.ExploreScreen,
         modifier = Modifier.fillMaxSize(),
         enterTransition = {
-            if (initialState.isMainTabSwitchTo(targetState)) {
-                KomiMotionSpecs.topLevelTabEnter(motion)
-            } else {
-                KomiMotionSpecs.drillInEnter(motion, isResizing)
-            }
+            resolveNavEnter(initialState.isMainTabSwitchTo(targetState), isPop = false, motion, isResizing)
         },
         exitTransition = {
-            if (initialState.isMainTabSwitchTo(targetState)) {
-                KomiMotionSpecs.topLevelTabExit(motion)
-            } else {
-                KomiMotionSpecs.drillInExit(motion)
-            }
+            resolveNavExit(initialState.isMainTabSwitchTo(targetState), isPop = false, motion, isResizing)
         },
         popEnterTransition = {
-            if (initialState.isMainTabSwitchTo(targetState)) {
-                KomiMotionSpecs.topLevelTabEnter(motion)
-            } else {
-                KomiMotionSpecs.drillOutEnter(motion, isResizing)
-            }
+            resolveNavEnter(initialState.isMainTabSwitchTo(targetState), isPop = true, motion, isResizing)
         },
         popExitTransition = {
-            if (initialState.isMainTabSwitchTo(targetState)) {
-                KomiMotionSpecs.topLevelTabExit(motion)
-            } else {
-                KomiMotionSpecs.drillOutExit(motion, isResizing)
-            }
+            resolveNavExit(initialState.isMainTabSwitchTo(targetState), isPop = true, motion, isResizing)
         },
         predictivePopEnterTransition = {
             KomiMotionSpecs.predictiveBackEnter(motion, isResizing)
