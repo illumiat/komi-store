@@ -78,7 +78,15 @@ fun KomiDropdown(
             onDismiss = { expanded = false },
             placement = KomiSheetPlacement.Bottom,
         ) {
-            KomiMenuList(entries = entries, onSelect = onPick, value = value)
+            val dismiss = rememberOverlayDismiss { expanded = false }
+            KomiMenuList(
+                entries = entries,
+                onSelect = { item ->
+                    onSelect(item)
+                    dismiss()
+                },
+                value = value,
+            )
         }
     }
 }

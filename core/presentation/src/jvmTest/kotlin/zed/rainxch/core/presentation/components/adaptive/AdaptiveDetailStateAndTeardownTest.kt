@@ -88,14 +88,22 @@ class AdaptiveDetailStateAndTeardownTest {
     fun tabCardOnlyFoldsOnUserInputAndUnfoldsImmediately() {
         val state = KomiTabCardState()
         state.foldConnection.onPostScroll(
-            consumed = Offset(0f, -40f),
+            consumed = Offset(0f, -120f),
             available = Offset.Zero,
             source = NestedScrollSource.SideEffect,
         )
         assertFalse(state.folded)
 
+        // Sub-threshold user scroll stays unfolded until cumulative delta crosses fold hysteresis.
         state.foldConnection.onPostScroll(
             consumed = Offset(0f, -40f),
+            available = Offset.Zero,
+            source = NestedScrollSource.UserInput,
+        )
+        assertFalse(state.folded)
+
+        state.foldConnection.onPostScroll(
+            consumed = Offset(0f, -50f),
             available = Offset.Zero,
             source = NestedScrollSource.UserInput,
         )

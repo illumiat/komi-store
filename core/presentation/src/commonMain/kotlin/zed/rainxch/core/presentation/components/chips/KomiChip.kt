@@ -47,6 +47,8 @@ import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
+import zed.rainxch.core.presentation.personality.classic.KomiPressScaleTier
+import zed.rainxch.core.presentation.personality.classic.classicPressScale
 import zed.rainxch.core.presentation.personality.classicPersonality
 import zed.rainxch.core.presentation.personality.manga.MangaAccent
 import zed.rainxch.core.presentation.personality.manga.MangaPaper
@@ -97,6 +99,7 @@ fun KomiChip(
 
         is ClassicPersonality -> {
             ClassicChip(
+                personality = personality,
                 label = label,
                 modifier = modifier,
                 kind = kind,
@@ -111,11 +114,56 @@ fun KomiChip(
     }
 }
 
+private data class MangaChipStyle(
+    val isFilter: Boolean,
+    val tappable: Boolean,
+    val doSkew: Boolean,
+    val rotation: Float,
+    val fg: Color,
+    val bg: Color,
+    val hasShadow: Boolean,
+)
+
+private const val CHIP_TILT_DEGREES = 0.4f
+
+@Suppress("LongParameterList")
+private fun resolveMangaChipStyle(
+    colors: PersonalityColors,
+    kind: KomiChipKind,
+    selected: Boolean,
+    index: Int,
+    tilt: Boolean,
+    count: Int?,
+    onClick: (() -> Unit)?,
+): MangaChipStyle {
+    val isFilter = kind == KomiChipKind.Filter || kind == KomiChipKind.Input
+    val tappable = onClick != null || isFilter
+    val compound = count != null || kind == KomiChipKind.Input
+    val doSkew = kind == KomiChipKind.Filter && tilt && !compound
+    val rotation = if (doSkew) (if (index % 2 != 0) CHIP_TILT_DEGREES else -CHIP_TILT_DEGREES) else 0f
+    val fg = if (selected) colors.onPrimary else colors.onSurface
+    val bg =
+        when {
+            selected -> colors.primary
+            isFilter -> colors.surface
+            else -> colors.background
+        }
+    return MangaChipStyle(
+        isFilter = isFilter,
+        tappable = tappable,
+        doSkew = doSkew,
+        rotation = rotation,
+        fg = fg,
+        bg = bg,
+        hasShadow = selected && isFilter,
+    )
+}
+
+@Suppress("LongParameterList")
 @Composable
 private fun MangaChip(
     personality: MangaPersonality,
     label: String,
-    modifier: Modifier,
     kind: KomiChipKind,
     size: KomiChipSize,
     selected: Boolean,
@@ -126,77 +174,120 @@ private fun MangaChip(
     count: Int?,
     onClick: (() -> Unit)?,
     onRemove: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val colors = personality.colors
     val metrics = chipMetrics(kind, size)
-    val isFilter = kind == KomiChipKind.Filter || kind == KomiChipKind.Input
-    val tappable = onClick != null || isFilter
-    val compound = count != null || kind == KomiChipKind.Input
-    val doSkew = kind == KomiChipKind.Filter && tilt && !compound
-    val rot =
-        if (doSkew) {
-            if (index % 2 != 0) 0.4f else -0.4f
-        } else {
-            0f
-        }
-    val fg = if (selected) colors.onPrimary else colors.onSurface
-    val bg =
-        when {
-            selected -> colors.primary
-            isFilter -> colors.surface
-            else -> colors.background
-        }
-    val hasShadow = selected && isFilter
-    val shape = remember(doSkew) { if (doSkew) chipStampShape(CHIP_SKEW_DEGREES) else RectangleShape }
-
+    val style = resolveMangaChipStyle(colors, kind, selected, index, tilt, count, onClick)
+    val shape = remember(style.doSkew) { if (style.doSkew) chipStampShape(CHIP_SKEW_DEGREES) else RectangleShape }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
-    val pressProgress = animateFloatAsState(if (pressed) 1f else 0f, label = "komiChipPress")
+    val pressProgress =
+        animateFloatAsState(
+            targetValue = if (pressed) 1f else 0f,
+            animationSpec = personality.motion.fastSpatial(),
+            label = "komiChipPress",
+        )
+    val rowModifier =
+        mangaChipModifier(
+            base = modifier,
+            style = style,
+            shape = shape,
+            metrics = metrics,
+            colors = colors,
+            interaction = interaction,
+            focused = focused,
+            pressProgress = { pressProgress.value },
+            onClick = onClick,
+        )
 
     Row(
-        modifier =
-            modifier
-                .then(if (rot != 0f) Modifier.rotate(rot) else Modifier)
-                .then(if (tappable) Modifier.inkFocusRing(focused = { focused }, color = colors.primary) else Modifier)
-                .offset { IntOffset(0, (1.dp.toPx() * pressProgress.value).roundToInt()) }
-                .then(
-                    if (hasShadow) {
-                        Modifier.hardShadow(offset = DpOffset(2.5.dp, 2.5.dp), color = colors.shadow, shape = shape)
-                    } else {
-                        Modifier
-                    },
-                ).background(color = bg, shape = shape)
-                .border(width = metrics.border, color = colors.outline, shape = shape)
-                .then(
-                    if (tappable) {
-                        Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick ?: {})
-                    } else {
-                        Modifier
-                    },
-                ).height(metrics.height)
-                .padding(horizontal = metrics.paddingX),
+        modifier = rowModifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leadingContent != null) {
-            leadingContent()
-        } else if (leadingIcon != null) {
-            Icon(imageVector = leadingIcon, contentDescription = null, modifier = Modifier.size(metrics.icon), tint = fg)
-        }
-        KomiText(
-            text = label,
-            role = if (isFilter) KomiTextRole.Stamp else KomiTextRole.LabelSmall,
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Clip,
+        MangaChipBody(
+            label = label,
+            kind = kind,
+            isFilter = style.isFilter,
+            selected = selected,
+            fg = style.fg,
+            colors = colors,
+            metrics = metrics,
+            leadingIcon = leadingIcon,
+            leadingContent = leadingContent,
+            count = count,
+            onRemove = onRemove,
         )
-        if (count != null) {
-            ChipCountPill(count = count, selected = selected, color = fg, colors = colors)
-        }
-        if (kind == KomiChipKind.Input) {
-            ChipRemove(onRemove = onRemove, color = fg, iconSize = metrics.icon)
-        }
+    }
+}
+
+@Suppress("LongParameterList")
+private fun mangaChipModifier(
+    base: Modifier,
+    style: MangaChipStyle,
+    shape: Shape,
+    metrics: ChipMetrics,
+    colors: PersonalityColors,
+    interaction: MutableInteractionSource,
+    focused: Boolean,
+    pressProgress: () -> Float,
+    onClick: (() -> Unit)?,
+): Modifier =
+    base
+        .then(if (style.rotation != 0f) Modifier.rotate(style.rotation) else Modifier)
+        .then(if (style.tappable) Modifier.inkFocusRing(focused = { focused }, color = colors.primary) else Modifier)
+        .offset { IntOffset(0, (1.dp.toPx() * pressProgress()).roundToInt()) }
+        .then(
+            if (style.hasShadow) {
+                Modifier.hardShadow(offset = DpOffset(2.5.dp, 2.5.dp), color = colors.shadow, shape = shape)
+            } else {
+                Modifier
+            },
+        ).background(color = style.bg, shape = shape)
+        .border(width = metrics.border, color = colors.outline, shape = shape)
+        .then(
+            if (style.tappable) {
+                Modifier.clickable(interactionSource = interaction, indication = null, onClick = onClick ?: {})
+            } else {
+                Modifier
+            },
+        ).height(metrics.height)
+        .padding(horizontal = metrics.paddingX)
+
+@Suppress("LongParameterList")
+@Composable
+private fun MangaChipBody(
+    label: String,
+    kind: KomiChipKind,
+    isFilter: Boolean,
+    selected: Boolean,
+    fg: Color,
+    colors: PersonalityColors,
+    metrics: ChipMetrics,
+    leadingIcon: ImageVector?,
+    leadingContent: (@Composable () -> Unit)?,
+    count: Int?,
+    onRemove: (() -> Unit)?,
+) {
+    if (leadingContent != null) {
+        leadingContent()
+    } else if (leadingIcon != null) {
+        Icon(imageVector = leadingIcon, contentDescription = null, modifier = Modifier.size(metrics.icon), tint = fg)
+    }
+    KomiText(
+        text = label,
+        role = if (isFilter) KomiTextRole.Stamp else KomiTextRole.LabelSmall,
+        color = fg,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+    )
+    if (count != null) {
+        ChipCountPill(count = count, selected = selected, color = fg, colors = colors)
+    }
+    if (kind == KomiChipKind.Input) {
+        ChipRemove(onRemove = onRemove, color = fg, iconSize = metrics.icon)
     }
 }
 
@@ -235,10 +326,11 @@ private fun ChipRemove(
     }
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun ClassicChip(
+    personality: ClassicPersonality,
     label: String,
-    modifier: Modifier,
     kind: KomiChipKind,
     selected: Boolean,
     leadingIcon: ImageVector?,
@@ -246,45 +338,65 @@ private fun ClassicChip(
     count: Int?,
     onClick: (() -> Unit)?,
     onRemove: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val text = if (count != null) "$label  $count" else label
-    val leading: @Composable (() -> Unit)? =
-        leadingContent
-            ?: leadingIcon?.let {
-                { Icon(imageVector = it, contentDescription = null, modifier = Modifier.size(18.dp)) }
-            }
+    val leading = resolveClassicChipLeading(leadingContent, leadingIcon)
+    val interactive = onClick != null || kind == KomiChipKind.Filter || kind == KomiChipKind.Input
+    val interaction = remember { MutableInteractionSource() }
+    val scaledModifier =
+        if (interactive) {
+            modifier.classicPressScale(
+                interactionSource = interaction,
+                motion = personality.motion,
+                tier = KomiPressScaleTier.Compact,
+            )
+        } else {
+            modifier
+        }
+    val clickAction = onClick ?: {}
 
     when (kind) {
         KomiChipKind.Info -> {
             AssistChip(
-                onClick = onClick ?: {},
+                onClick = clickAction,
                 label = { Text(text) },
-                modifier = modifier,
+                modifier = scaledModifier,
                 leadingIcon = leading,
+                interactionSource = interaction,
             )
         }
 
         KomiChipKind.Tonal -> {
-            ClassicTonalChip(text = text, selected = selected, leading = leading, onClick = onClick, modifier = modifier)
+            ClassicTonalChip(
+                text = text,
+                selected = selected,
+                leading = leading,
+                onClick = onClick,
+                interactionSource = interaction,
+                modifier = scaledModifier,
+            )
         }
 
         KomiChipKind.Filter -> {
             MaterialFilterChip(
                 selected = selected,
-                onClick = onClick ?: {},
+                onClick = clickAction,
                 label = { Text(text) },
-                modifier = modifier,
+                modifier = scaledModifier,
                 leadingIcon = leading,
+                interactionSource = interaction,
             )
         }
 
         KomiChipKind.Input -> {
             InputChip(
                 selected = selected,
-                onClick = onClick ?: {},
+                onClick = clickAction,
                 label = { Text(text) },
-                modifier = modifier,
+                modifier = scaledModifier,
                 leadingIcon = leading,
+                interactionSource = interaction,
                 trailingIcon = {
                     Icon(
                         imageVector = Icons.Default.Close,
@@ -297,12 +409,22 @@ private fun ClassicChip(
     }
 }
 
+private fun resolveClassicChipLeading(
+    leadingContent: (@Composable () -> Unit)?,
+    leadingIcon: ImageVector?,
+): (@Composable () -> Unit)? =
+    leadingContent
+        ?: leadingIcon?.let {
+            { Icon(imageVector = it, contentDescription = null, modifier = Modifier.size(18.dp)) }
+        }
+
 @Composable
 private fun ClassicTonalChip(
     text: String,
     selected: Boolean,
     leading: (@Composable () -> Unit)?,
     onClick: (() -> Unit)?,
+    interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalPersonality.current.colors
@@ -313,6 +435,7 @@ private fun ClassicTonalChip(
         label = { Text(text) },
         modifier = if (onClick != null) modifier.semantics { this.selected = selected } else modifier,
         leadingIcon = leading,
+        interactionSource = interactionSource,
         colors =
             AssistChipDefaults.assistChipColors(
                 containerColor = container,

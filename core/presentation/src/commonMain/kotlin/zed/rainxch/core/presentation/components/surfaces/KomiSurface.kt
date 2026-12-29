@@ -41,6 +41,7 @@ import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
+import zed.rainxch.core.presentation.personality.classic.KomiPressScaleTier
 import zed.rainxch.core.presentation.personality.classic.classicPressScale
 import zed.rainxch.core.presentation.personality.classicPersonality
 import zed.rainxch.core.presentation.personality.manga.MangaAccent
@@ -66,6 +67,7 @@ fun KomiSurface(
     hoverEnabled: Boolean? = null,
     tilt: Float = 0f,
     topEdgeOnly: Boolean = false,
+    pressScaleTier: KomiPressScaleTier = KomiPressScaleTier.LargeCard,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable () -> Unit,
 ) {
@@ -96,6 +98,7 @@ fun KomiSurface(
                 paper = paper,
                 onClick = onClick,
                 onLongClick = onLongClick,
+                pressScaleTier = pressScaleTier,
                 contentPadding = contentPadding,
                 content = content,
             )
@@ -160,9 +163,17 @@ private fun MangaSurface(
             val focused by interaction.collectIsFocusedAsState()
             val hover = hoverEnabled ?: true
             val pressProgress =
-                animateFloatAsState(if (pressed) 1f else 0f, label = "komiSurfacePress")
+                animateFloatAsState(
+                    targetValue = if (pressed) 1f else 0f,
+                    animationSpec = personality.motion.fastSpatial(),
+                    label = "komiSurfacePress",
+                )
             val hoverProgress =
-                animateFloatAsState(if (hovered && hover) 1f else 0f, label = "komiSurfaceHover")
+                animateFloatAsState(
+                    targetValue = if (hovered && hover) 1f else 0f,
+                    animationSpec = personality.motion.fastSpatial(),
+                    label = "komiSurfaceHover",
+                )
             Modifier
                 .inkFocusRing(focused = { focused }, color = colors.primary)
                 .inkPress(
@@ -250,6 +261,7 @@ private fun ClassicSurface(
     paper: KomiSurfacePaper,
     onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
+    pressScaleTier: KomiPressScaleTier,
     contentPadding: PaddingValues,
     content: @Composable () -> Unit,
 ) {
@@ -270,7 +282,11 @@ private fun ClassicSurface(
     val haptics = LocalHapticFeedback.current
     val scaleModifier =
         if (interactionSource != null) {
-            Modifier.classicPressScale(interactionSource = interactionSource, motion = personality.motion)
+            Modifier.classicPressScale(
+                interactionSource = interactionSource,
+                motion = personality.motion,
+                tier = pressScaleTier,
+            )
         } else {
             Modifier
         }

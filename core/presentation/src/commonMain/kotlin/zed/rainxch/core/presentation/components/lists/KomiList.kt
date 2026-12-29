@@ -54,6 +54,7 @@ import zed.rainxch.core.presentation.icons.outlined.Schedule
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
+import zed.rainxch.core.presentation.personality.classic.KomiPressScaleTier
 import zed.rainxch.core.presentation.personality.classic.classicPressScale
 import zed.rainxch.core.presentation.personality.classicPersonality
 import zed.rainxch.core.presentation.personality.manga.MangaAccent
@@ -105,6 +106,7 @@ fun KomiList(
                                         Modifier.classicPressScale(
                                             interactionSource = interaction,
                                             motion = personality.motion,
+                                            tier = KomiPressScaleTier.Tile,
                                         )
                                     } else {
                                         Modifier
@@ -246,7 +248,11 @@ private fun KomiListRowContent(
     val ownClassicPress = !isManga && interactionSource == null
     val pressScale =
         if (ownClassicPress && pressable) {
-            Modifier.classicPressScale(interactionSource = interaction, motion = personality.motion)
+            Modifier.classicPressScale(
+                interactionSource = interaction,
+                motion = personality.motion,
+                tier = KomiPressScaleTier.Tile,
+            )
         } else {
             Modifier
         }

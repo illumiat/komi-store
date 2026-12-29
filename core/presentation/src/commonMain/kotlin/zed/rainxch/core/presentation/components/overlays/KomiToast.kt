@@ -165,7 +165,8 @@ private fun KomiToastItem(
             if (motionOff) {
                 ExitTransition.None
             } else {
-                slideOutVertically { if (isClassic) -it else it / 3 } + fadeOut(personality.motion.fastEffects())
+                slideOutVertically(personality.motion.fastSpatial()) { if (isClassic) -it else it / 3 } +
+                    fadeOut(personality.motion.fastEffects())
             },
     ) {
         KomiToastSurface(

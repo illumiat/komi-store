@@ -14,23 +14,34 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import zed.rainxch.core.presentation.personality.model.PersonalityMotion
 
-private const val CLASSIC_PRESSED_SCALE = 0.975f
-
 // Draw-phase-only press scale (0 Composition, 0 Layout) mounted outside the surface fill/border
 // so the entire card scales uniformly while preserving Material3's inner ripple indication.
 internal fun Modifier.classicPressScale(
     interactionSource: InteractionSource,
     motion: PersonalityMotion,
-): Modifier = this then ClassicPressScaleElement(interactionSource = interactionSource, motion = motion)
+    tier: KomiPressScaleTier = KomiPressScaleTier.Tile,
+): Modifier =
+    this then
+        ClassicPressScaleElement(
+            interactionSource = interactionSource,
+            motion = motion,
+            tier = tier,
+        )
 
 private data class ClassicPressScaleElement(
     val interactionSource: InteractionSource,
     val motion: PersonalityMotion,
+    val tier: KomiPressScaleTier,
 ) : ModifierNodeElement<ClassicPressScaleNode>() {
-    override fun create(): ClassicPressScaleNode = ClassicPressScaleNode(interactionSource = interactionSource, motion = motion)
+    override fun create(): ClassicPressScaleNode =
+        ClassicPressScaleNode(
+            interactionSource = interactionSource,
+            motion = motion,
+            tier = tier,
+        )
 
     override fun update(node: ClassicPressScaleNode) {
-        node.updateParams(interactionSource = interactionSource, motion = motion)
+        node.updateParams(interactionSource = interactionSource, motion = motion, tier = tier)
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -41,11 +52,13 @@ private data class ClassicPressScaleElement(
 private class ClassicPressScaleNode(
     private var interactionSource: InteractionSource,
     private var motion: PersonalityMotion,
+    private var tier: KomiPressScaleTier,
 ) : Modifier.Node(),
     DrawModifierNode {
     private val scaleAnim = Animatable(1f)
     private var observeJob: Job? = null
     private var animJob: Job? = null
+    private var isCurrentlyPressed = false
 
     override fun onAttach() {
         observeInteractions()
@@ -56,22 +69,30 @@ private class ClassicPressScaleNode(
         observeJob = null
         animJob?.cancel()
         animJob = null
+        isCurrentlyPressed = false
     }
 
     fun updateParams(
         interactionSource: InteractionSource,
         motion: PersonalityMotion,
+        tier: KomiPressScaleTier,
     ) {
         val sourceChanged = this.interactionSource !== interactionSource
+        val motionChanged = this.motion != motion
+        val tierChanged = this.tier != tier
         this.interactionSource = interactionSource
         this.motion = motion
+        this.tier = tier
         if (sourceChanged && isAttached) {
             observeInteractions()
+        } else if ((motionChanged || tierChanged) && isAttached) {
+            animateTo(if (isCurrentlyPressed && motion.animates) tier.pressedScale else 1f)
         }
     }
 
     private fun observeInteractions() {
         observeJob?.cancel()
+        isCurrentlyPressed = false
         observeJob =
             coroutineScope.launch {
                 val activePresses = HashSet<PressInteraction.Press>()
@@ -81,7 +102,8 @@ private class ClassicPressScaleNode(
                         is PressInteraction.Release -> activePresses.remove(interaction.press)
                         is PressInteraction.Cancel -> activePresses.remove(interaction.press)
                     }
-                    animateTo(if (activePresses.isNotEmpty() && motion.animates) CLASSIC_PRESSED_SCALE else 1f)
+                    isCurrentlyPressed = activePresses.isNotEmpty()
+                    animateTo(if (isCurrentlyPressed && motion.animates) tier.pressedScale else 1f)
                 }
             }
     }
