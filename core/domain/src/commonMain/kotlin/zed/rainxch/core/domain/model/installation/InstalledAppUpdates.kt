@@ -86,6 +86,55 @@ fun InstalledApp.normalizeInstalledTag(
     isUpdateAvailable: Boolean,
 ): InstalledApp = copy(installedVersion = tag, isUpdateAvailable = isUpdateAvailable)
 
+@Suppress("LongParameterList")
+fun InstalledApp.reparentIfRepoChanged(
+    targetRepoId: Long,
+    targetRepoName: String,
+    targetRepoOwner: String,
+    targetRepoOwnerAvatarUrl: String,
+    targetRepoDescription: String?,
+    targetPrimaryLanguage: String?,
+    targetRepoUrl: String,
+    targetSourceHost: String?,
+): InstalledApp {
+    val sameHost = targetSourceHost.orEmpty().equals(sourceHost.orEmpty(), ignoreCase = true)
+    if (targetRepoId == repoId && sameHost) return this
+    return copy(
+        repoId = targetRepoId,
+        repoName = targetRepoName,
+        repoOwner = targetRepoOwner,
+        repoOwnerAvatarUrl = targetRepoOwnerAvatarUrl,
+        repoDescription = targetRepoDescription,
+        primaryLanguage = targetPrimaryLanguage,
+        repoUrl = targetRepoUrl,
+        sourceHost = targetSourceHost,
+        latestVersion = null,
+        latestReleaseId = null,
+        latestAssetId = null,
+        latestAssetDigest = null,
+        latestAssetName = null,
+        latestAssetUrl = null,
+        latestAssetSize = null,
+        latestVersionName = null,
+        latestVersionCode = null,
+        latestReleasePublishedAt = null,
+        isUpdateAvailable = false,
+        skippedReleaseTag = null,
+        advisory = null,
+        installedReleaseId = null,
+        installedAssetId = null,
+        installedReleasePublishedAt = null,
+        installedAssetName = null,
+        installedAssetUrl = null,
+        preferredAssetVariant = null,
+        preferredAssetTokens = null,
+        assetGlobPattern = null,
+        pickedAssetIndex = null,
+        pickedAssetSiblingCount = null,
+        preferredVariantStale = false,
+    )
+}
+
 fun InstalledApp.withMigratedVersionInfo(
     versionName: String?,
     versionCode: Long,

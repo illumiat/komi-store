@@ -83,6 +83,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
 import zed.rainxch.core.presentation.components.overlays.KomiToastState
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.refresh.KomiPullToRefresh
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
@@ -404,9 +406,13 @@ fun DetailsRoot(
                                 },
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val dismissWithAction =
+                                rememberOverlayDismissWithAction {
+                                    viewModel.onAction(DetailsAction.OnDismissDowngradeWarning)
+                                }
                             KomiButton(
                                 onClick = {
-                                    viewModel.onAction(DetailsAction.OnConfirmDowngradeUninstall)
+                                    dismissWithAction { viewModel.onAction(DetailsAction.OnConfirmDowngradeUninstall) }
                                 },
                                 label = stringResource(Res.string.uninstall_first),
                                 variant = KomiButtonVariant.Text,
@@ -416,7 +422,7 @@ fun DetailsRoot(
                             )
                             KomiButton(
                                 onClick = {
-                                    viewModel.onAction(DetailsAction.OnConfirmDowngradeInstall)
+                                    dismissWithAction { viewModel.onAction(DetailsAction.OnConfirmDowngradeInstall) }
                                 },
                                 label = stringResource(Res.string.install_anyway),
                                 variant = KomiButtonVariant.Text,
@@ -458,9 +464,13 @@ fun DetailsRoot(
                     )
                 },
                 confirmButton = {
+                    val dismissWithAction =
+                        rememberOverlayDismissWithAction {
+                            viewModel.onAction(DetailsAction.OnDismissSigningKeyWarning)
+                        }
                     KomiButton(
                         onClick = {
-                            viewModel.onAction(DetailsAction.OnOverrideSigningKeyWarning)
+                            dismissWithAction { viewModel.onAction(DetailsAction.OnOverrideSigningKeyWarning) }
                         },
                         label = stringResource(Res.string.install_anyway),
                         variant = KomiButtonVariant.Text,
@@ -468,10 +478,9 @@ fun DetailsRoot(
                     )
                 },
                 dismissButton = {
+                    val dismiss = rememberOverlayDismiss { viewModel.onAction(DetailsAction.OnDismissSigningKeyWarning) }
                     KomiButton(
-                        onClick = {
-                            viewModel.onAction(DetailsAction.OnDismissSigningKeyWarning)
-                        },
+                        onClick = dismiss,
                         label = stringResource(Res.string.cancel),
                         variant = KomiButtonVariant.Text,
                         size = KomiButtonSize.Sm,
@@ -499,9 +508,13 @@ fun DetailsRoot(
                     )
                 },
                 confirmButton = {
+                    val dismissWithAction =
+                        rememberOverlayDismissWithAction {
+                            viewModel.onAction(DetailsAction.OnDismissUninstallConfirmation)
+                        }
                     KomiButton(
                         onClick = {
-                            viewModel.onAction(DetailsAction.OnConfirmUninstall)
+                            dismissWithAction { viewModel.onAction(DetailsAction.OnConfirmUninstall) }
                         },
                         label = stringResource(Res.string.uninstall),
                         variant = KomiButtonVariant.Text,
@@ -509,10 +522,9 @@ fun DetailsRoot(
                     )
                 },
                 dismissButton = {
+                    val dismiss = rememberOverlayDismiss { viewModel.onAction(DetailsAction.OnDismissUninstallConfirmation) }
                     KomiButton(
-                        onClick = {
-                            viewModel.onAction(DetailsAction.OnDismissUninstallConfirmation)
-                        },
+                        onClick = dismiss,
                         label = stringResource(Res.string.cancel),
                         variant = KomiButtonVariant.Text,
                         size = KomiButtonSize.Sm,
@@ -543,9 +555,13 @@ fun DetailsRoot(
                     )
                 },
                 confirmButton = {
+                    val dismissWithAction =
+                        rememberOverlayDismissWithAction {
+                            viewModel.onAction(DetailsAction.OnDismissUnlinkConfirmation)
+                        }
                     KomiButton(
                         onClick = {
-                            viewModel.onAction(DetailsAction.OnConfirmUnlinkExternalApp)
+                            dismissWithAction { viewModel.onAction(DetailsAction.OnConfirmUnlinkExternalApp) }
                         },
           label = stringResource(DetailsRes.string.details_remove_from_library_dialog_confirm),
                         variant = KomiButtonVariant.Text,
@@ -553,10 +569,9 @@ fun DetailsRoot(
                     )
                 },
                 dismissButton = {
+                    val dismiss = rememberOverlayDismiss { viewModel.onAction(DetailsAction.OnDismissUnlinkConfirmation) }
                     KomiButton(
-                        onClick = {
-                            viewModel.onAction(DetailsAction.OnDismissUnlinkConfirmation)
-                        },
+                        onClick = dismiss,
                         label = stringResource(Res.string.cancel),
                         variant = KomiButtonVariant.Text,
                         size = KomiButtonSize.Sm,
@@ -583,9 +598,13 @@ fun DetailsRoot(
                     )
                 },
                 confirmButton = {
+                    val dismissWithAction =
+                        rememberOverlayDismissWithAction {
+                            viewModel.onAction(DetailsAction.DismissExternalInstallerPrompt)
+                        }
                     KomiButton(
                         onClick = {
-                            viewModel.onAction(DetailsAction.OpenWithExternalInstaller)
+                            dismissWithAction { viewModel.onAction(DetailsAction.OpenWithExternalInstaller) }
                         },
                         label = stringResource(Res.string.open_with_external_installer),
                         variant = KomiButtonVariant.Text,
@@ -593,10 +612,9 @@ fun DetailsRoot(
                     )
                 },
                 dismissButton = {
+                    val dismiss = rememberOverlayDismiss { viewModel.onAction(DetailsAction.DismissExternalInstallerPrompt) }
                     KomiButton(
-                        onClick = {
-                            viewModel.onAction(DetailsAction.DismissExternalInstallerPrompt)
-                        },
+                        onClick = dismiss,
                         label = stringResource(Res.string.dismiss),
                         variant = KomiButtonVariant.Text,
                         size = KomiButtonSize.Sm,

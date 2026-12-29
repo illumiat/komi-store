@@ -19,4 +19,5 @@ data class DownloadSpec(
     val enforceTargetPackage: Boolean = false,
     val allowDowngrade: Boolean = false,
     val allowSignerOverride: Boolean = false,
+    val isPreRelease: Boolean = false,
 )

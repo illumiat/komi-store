@@ -446,6 +446,13 @@ private fun zed.rainxch.apps.presentation.components.readyStatus(): kotlin.Pair<
   params:
 
 @Composable
+private fun zed.rainxch.apps.presentation.components.rememberLinkStepDirection(step: zed.rainxch.apps.presentation.model.LinkStep): kotlin.Boolean
+  skippable: false
+  restartable: false
+  params:
+    - step: STABLE (class with no mutable properties)
+
+@Composable
 private fun zed.rainxch.apps.presentation.components.staleStatus(app: zed.rainxch.apps.presentation.model.InstalledAppUi): kotlin.String
   skippable: false
   restartable: false

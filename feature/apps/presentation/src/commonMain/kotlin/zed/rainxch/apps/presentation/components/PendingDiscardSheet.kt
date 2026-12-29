@@ -12,6 +12,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -53,18 +55,16 @@ fun PendingDiscardSheet(
         placement = KomiSheetPlacement.Center,
         title = title,
         footer = {
+            val dismiss = rememberOverlayDismiss { onAction(AppsAction.OnDismissDiscardPendingDialog) }
+            val dismissWithAction = rememberOverlayDismissWithAction { onAction(AppsAction.OnDismissDiscardPendingDialog) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 KomiButton(
-                    onClick = {
-                        onAction(AppsAction.OnDismissDiscardPendingDialog)
-                    },
+                    onClick = dismiss,
                     label = cancelLabel,
                     variant = KomiButtonVariant.Text,
                 )
                 KomiButton(
-                    onClick = {
-                        onAction(AppsAction.OnConfirmDiscardPendingInstall(app))
-                    },
+                    onClick = { dismissWithAction { onAction(AppsAction.OnConfirmDiscardPendingInstall(app)) } },
                     label = confirmLabel,
                     variant = KomiButtonVariant.Destructive,
                 )

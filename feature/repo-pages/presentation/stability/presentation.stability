@@ -156,6 +156,13 @@ private fun zed.rainxch.repopages.presentation.code.UnifiedDiffFileCard(file: ze
     - file: UNSTABLE (cross-module type without @Stable/@Immutable)
 
 @Composable
+private fun zed.rainxch.repopages.presentation.code.rememberCollabTabDirection(tab: zed.rainxch.repopages.presentation.code.CollabSubTab): kotlin.Boolean
+  skippable: false
+  restartable: false
+  params:
+    - tab: STABLE (class with no mutable properties)
+
+@Composable
 private fun zed.rainxch.repopages.presentation.components.ClassicSegmentedCollabTile(personality: zed.rainxch.core.presentation.personality.ClassicPersonality, index: kotlin.Int, count: kotlin.Int, onClick: kotlin.Function0<kotlin.Unit>?, modifier: androidx.compose.ui.Modifier, content: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true

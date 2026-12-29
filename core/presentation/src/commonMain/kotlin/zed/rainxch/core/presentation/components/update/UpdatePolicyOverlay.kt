@@ -1,6 +1,5 @@
 package zed.rainxch.core.presentation.components.update
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -23,14 +21,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
+import zed.rainxch.core.presentation.components.containers.KomiExpandableSlot
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.inputs.KomiSwitch
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.overlays.KomiAdaptiveOverlay
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -147,27 +148,32 @@ fun UpdatePolicyOverlay(
 
             if (callbacks.onAssetFilterChanged != null) {
                 HorizontalDivider(color = colors.divider)
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { advancedExpanded = !advancedExpanded }
-                            .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                KomiExpandableSlot(
+                    expanded = advancedExpanded,
+                    header = { chevronDegrees ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { advancedExpanded = !advancedExpanded }
+                                    .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            KomiText(
+                                text = "高级正则资产过滤",
+                                role = KomiTextRole.Label,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            KomiIcon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = colors.onSurfaceVariant,
+                                modifier = Modifier.graphicsLayer { rotationZ = chevronDegrees() },
+                            )
+                        }
+                    },
                 ) {
-                    KomiText(
-                        text = "高级正则资产过滤",
-                        role = KomiTextRole.Label,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    KomiIcon(
-                        imageVector = if (advancedExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = colors.onSurfaceVariant,
-                    )
-                }
-                AnimatedVisibility(visible = advancedExpanded) {
                     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         KomiTextField(
                             value = policy.assetFilter,
@@ -209,9 +215,10 @@ fun UpdatePolicyOverlay(
             }
 
             Spacer(Modifier.height(4.dp))
+            val dismiss = rememberOverlayDismiss(callbacks.onDismiss)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 KomiButton(
-                    onClick = callbacks.onDismiss,
+                    onClick = dismiss,
                     label = "完成",
                     variant = KomiButtonVariant.Text,
                     size = KomiButtonSize.Sm,

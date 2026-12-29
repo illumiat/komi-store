@@ -106,3 +106,13 @@ sealed interface ReconcileOutcome {
 
     data object StillWaiting : ReconcileOutcome
 }
+
+sealed interface ExternalChangeReconcileOutcome {
+    data object SkippedPendingOrMissing : ExternalChangeReconcileOutcome
+
+    data object Unchanged : ExternalChangeReconcileOutcome
+
+    data object BindingPreservedTimestampAdvanced : ExternalChangeReconcileOutcome
+
+    data object ReboundAsExternal : ExternalChangeReconcileOutcome
+}

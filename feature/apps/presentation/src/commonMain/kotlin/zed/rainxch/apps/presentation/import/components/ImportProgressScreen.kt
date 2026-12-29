@@ -1,8 +1,5 @@
 package zed.rainxch.apps.presentation.import.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +22,8 @@ import zed.rainxch.apps.presentation.res.external_import_waiting_for_network_ret
 import zed.rainxch.apps.presentation.res.external_import_waiting_for_network_title
 import zed.rainxch.core.presentation.components.buttons.KomiButton
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
+import zed.rainxch.core.presentation.components.containers.KomiPresenceMode
+import zed.rainxch.core.presentation.components.containers.KomiPresenceSlot
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
@@ -127,10 +126,9 @@ fun ImportProgressScreen(
                 )
             }
 
-            AnimatedVisibility(
+            KomiPresenceSlot(
                 visible = canSkip,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                mode = KomiPresenceMode.FadeOnly,
             ) {
                 KomiButton(
                     onClick = onSkip,

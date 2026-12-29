@@ -14,6 +14,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.githubstore.core.presentation.res.Res
@@ -48,8 +50,9 @@ fun CustomMirrorDialog(
             }
         },
         confirmButton = {
+            val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
             KomiButton(
-                onClick = onConfirm,
+                onClick = { dismissWithAction(onConfirm) },
                 label = stringResource(Res.string.mirror_custom_save),
                 variant = KomiButtonVariant.Text,
                 size = KomiButtonSize.Sm,
@@ -57,17 +60,19 @@ fun CustomMirrorDialog(
             )
         },
         dismissButton = {
+            val dismiss = rememberOverlayDismiss(onDismiss)
+            val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (showClear && onClear != null) {
                     KomiButton(
-                        onClick = onClear,
+                        onClick = { dismissWithAction(onClear) },
                         label = stringResource(Res.string.mirror_custom_clear),
                         variant = KomiButtonVariant.Text,
                         size = KomiButtonSize.Sm,
                     )
                 }
                 KomiButton(
-                    onClick = onDismiss,
+                    onClick = dismiss,
                     label = stringResource(Res.string.cancel),
                     variant = KomiButtonVariant.Text,
                     size = KomiButtonSize.Sm,

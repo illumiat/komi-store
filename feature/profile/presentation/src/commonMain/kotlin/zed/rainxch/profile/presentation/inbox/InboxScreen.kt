@@ -1,6 +1,5 @@
 package zed.rainxch.profile.presentation.inbox
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -59,6 +58,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
 import zed.rainxch.core.presentation.components.chips.KomiChip
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchMode
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchSlot
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.overlays.KomiDropdown
 import zed.rainxch.core.presentation.components.overlays.KomiMenuDivider
@@ -70,10 +71,8 @@ import zed.rainxch.core.presentation.components.surfaces.KomiSurfaceElevation
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.layout.withoutBottom
-import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
-import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.inbox_action_archive
@@ -172,8 +171,6 @@ private fun InboxContent(
     bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     val uriHandler = LocalUriHandler.current
-    val motion = LocalPersonality.current.motion
-    val isResizing = LocalIsContinuousResizing.current
     val openResolved: (KomiResolvedTarget) -> Unit = { resolved ->
         if (resolved is KomiResolvedTarget.ExternalBrowser) {
             val _ = runCatching { uriHandler.openUri(resolved.url) }
@@ -224,17 +221,15 @@ private fun InboxContent(
                     InboxStatusBanner(state = state)
                 }
             }
-            AnimatedContent(
+            val tabHolder = remember { InboxTabDirectionHolder(state.selectedTab.ordinal, true) }
+            if (tabHolder.lastOrdinal != state.selectedTab.ordinal) {
+                tabHolder.forward = state.selectedTab.ordinal >= tabHolder.lastOrdinal
+                tabHolder.lastOrdinal = state.selectedTab.ordinal
+            }
+            KomiStateSwitchSlot(
                 targetState = state.selectedTab,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                transitionSpec = {
-                    KomiMotionSpecs.segmentedSwitch(
-                        motion = motion,
-                        forward = targetState.ordinal >= initialState.ordinal,
-                        resizing = isResizing,
-                    )
-                },
-                label = "inbox-tab-switch",
+                mode = KomiStateSwitchMode.Segment(forward = tabHolder.forward),
             ) { tab ->
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -280,6 +275,11 @@ private fun InboxContent(
         }
     }
 }
+
+private class InboxTabDirectionHolder(
+    var lastOrdinal: Int,
+    var forward: Boolean,
+)
 
 @Composable
 private fun InboxTabStrip(

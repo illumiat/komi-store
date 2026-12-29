@@ -20,6 +20,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -66,6 +68,7 @@ fun RateLimitDialog(
             )
         },
         text = {
+            val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -106,7 +109,7 @@ fun RateLimitDialog(
                     )
 
                     KomiButton(
-                        onClick = onOpenConnectionSettings,
+                        onClick = { dismissWithAction(onOpenConnectionSettings) },
                         label = stringResource(Res.string.gateway_escape_connection_settings),
                         variant = KomiButtonVariant.Outline,
                         size = KomiButtonSize.Sm,
@@ -117,16 +120,17 @@ fun RateLimitDialog(
             }
         },
         confirmButton = {
+            val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
             if (!isAuthenticated) {
                 KomiButton(
-                    onClick = onSignIn,
+                    onClick = { dismissWithAction(onSignIn) },
                     label = stringResource(Res.string.rate_limit_sign_in),
                     variant = KomiButtonVariant.Primary,
                     size = KomiButtonSize.Sm,
                 )
             } else {
                 KomiButton(
-                    onClick = onOpenConnectionSettings,
+                    onClick = { dismissWithAction(onOpenConnectionSettings) },
                     label = stringResource(Res.string.gateway_escape_connection_settings),
                     variant = KomiButtonVariant.Primary,
                     size = KomiButtonSize.Sm,
@@ -135,8 +139,9 @@ fun RateLimitDialog(
             }
         },
         dismissButton = {
+            val dismiss = rememberOverlayDismiss(onDismiss)
             KomiButton(
-                onClick = onDismiss,
+                onClick = dismiss,
                 label = stringResource(Res.string.rate_limit_close),
                 variant = KomiButtonVariant.Text,
                 size = KomiButtonSize.Sm,

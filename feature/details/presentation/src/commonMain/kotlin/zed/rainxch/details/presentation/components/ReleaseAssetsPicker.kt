@@ -1,6 +1,5 @@
 package zed.rainxch.details.presentation.components
 
-import androidx.compose.animation.animateContentSize
 import zed.rainxch.core.presentation.utils.formatFileSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -291,9 +290,10 @@ private fun ReleaseAssetsItemsPicker(
                 }
             }
             LazyColumn(
-                modifier = Modifier.fillMaxWidth()
-                    .animateContentSize(animationSpec = LocalPersonality.current.motion.defaultSpatial())
-                    .heightIn(max = 420.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
                 contentPadding = PaddingValues(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

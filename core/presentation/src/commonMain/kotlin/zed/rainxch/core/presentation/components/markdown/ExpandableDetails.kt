@@ -1,6 +1,5 @@
 package zed.rainxch.core.presentation.components.markdown
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -12,10 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import zed.rainxch.core.presentation.locals.LocalPersonality
 import androidx.compose.material.icons.Icons
-import zed.rainxch.core.presentation.icons.filled.ExpandLess
-import zed.rainxch.core.presentation.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,11 +23,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.compose.components.MarkdownComponentModel
 import com.mikepenz.markdown.model.ImageTransformer
 import io.ktor.http.decodeURLPart
 import org.intellij.markdown.MarkdownTokenTypes
+import zed.rainxch.core.presentation.components.containers.KomiExpandableSlot
+import zed.rainxch.core.presentation.icons.filled.ExpandMore
+import zed.rainxch.core.presentation.locals.LocalPersonality
 
 private const val DETAILS_INFO_PREFIX = "ghs-details"
 
@@ -59,47 +59,49 @@ fun ExpandableDetails(
         shape = RoundedCornerShape(LocalPersonality.current.shape.cornerSmall),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { expanded = !expanded }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = summary.ifBlank { "Details" },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            AnimatedVisibility(visible = expanded) {
-                val isDark = isSystemInDarkTheme()
-                Column(
+        KomiExpandableSlot(
+            expanded = expanded,
+            header = { chevronDegrees ->
+                Row(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SegmentedMarkdownColumn(
-                        content = body,
-                        colors = rememberMarkdownColors(),
-                        typography = rememberMarkdownTypography(),
-                        imageTransformer = imageTransformer,
-                        components = githubStoreMarkdownComponents(imageTransformer, isDark),
+                    Icon(
+                        imageVector = Icons.Filled.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevronDegrees() },
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = summary.ifBlank { "Details" },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.width(0.dp))
                 }
+            },
+        ) {
+            val isDark = isSystemInDarkTheme()
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                SegmentedMarkdownColumn(
+                    content = body,
+                    colors = rememberMarkdownColors(),
+                    typography = rememberMarkdownTypography(),
+                    imageTransformer = imageTransformer,
+                    components = githubStoreMarkdownComponents(imageTransformer, isDark),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.width(0.dp))
             }
         }
     }

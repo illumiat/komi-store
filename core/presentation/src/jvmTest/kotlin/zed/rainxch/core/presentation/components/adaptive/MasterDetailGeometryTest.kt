@@ -8,27 +8,45 @@ import kotlin.test.assertTrue
 
 class MasterDetailGeometryTest {
     @Test
-    fun two_pane_geometry_measures_master_at_full_settled_width_during_slide_frames() {
-        val midFrame = computeTwoPaneGeometry(totalWidthPx = 1200, fullMasterPx = 360, visibleMasterPx = 140)
-        assertEquals(360, midFrame.masterMeasureWidthPx)
-        assertEquals(-220, midFrame.masterOffsetXPx)
-        assertEquals(1060, midFrame.detailWidthPx)
-        assertEquals(140, midFrame.detailOffsetXPx)
-        assertTrue(midFrame.masterVisible)
+    fun discrete_slide_keeps_detail_at_full_width_with_zero_gap_and_no_reversal_jump() {
+        val total = 1000
+        val full = 320
 
-        val collapsed = computeTwoPaneGeometry(totalWidthPx = 1200, fullMasterPx = 360, visibleMasterPx = 0)
-        assertEquals(360, collapsed.masterMeasureWidthPx)
-        assertEquals(-360, collapsed.masterOffsetXPx)
-        assertEquals(1200, collapsed.detailWidthPx)
+        val settledExpanded = computeTwoPaneGeometry(total, full, visibleMasterPx = 320, isContinuousResizing = false)
+        assertEquals(320, settledExpanded.masterMeasureWidthPx)
+        assertEquals(0, settledExpanded.masterOffsetXPx)
+        assertEquals(680, settledExpanded.detailWidthPx)
+        assertEquals(320, settledExpanded.detailOffsetXPx)
+        assertTrue(settledExpanded.masterVisible)
+
+        // Every mid-flight frame (whether collapsing, expanding, or reversing mid-flight) must
+        // keep detailWidth == total (zero reflow) and detailOffsetX == visibleMasterPx (zero gap).
+        for (v in listOf(319, 240, 160, 80, 1)) {
+            val frame = computeTwoPaneGeometry(total, full, visibleMasterPx = v, isContinuousResizing = false)
+            assertEquals(full, frame.masterMeasureWidthPx)
+            assertEquals(v - full, frame.masterOffsetXPx)
+            assertEquals(v, frame.masterOffsetXPx + frame.masterMeasureWidthPx)
+            assertEquals(v, frame.detailOffsetXPx)
+            assertEquals(total, frame.detailWidthPx)
+            assertTrue(frame.masterVisible)
+        }
+
+        val collapsed = computeTwoPaneGeometry(total, full, visibleMasterPx = 0, isContinuousResizing = false)
+        assertEquals(full, collapsed.masterMeasureWidthPx)
+        assertEquals(-full, collapsed.masterOffsetXPx)
+        assertEquals(total, collapsed.detailWidthPx)
         assertEquals(0, collapsed.detailOffsetXPx)
         assertFalse(collapsed.masterVisible)
+    }
 
-        val expanded = computeTwoPaneGeometry(totalWidthPx = 1200, fullMasterPx = 360, visibleMasterPx = 360)
-        assertEquals(360, expanded.masterMeasureWidthPx)
-        assertEquals(0, expanded.masterOffsetXPx)
-        assertEquals(840, expanded.detailWidthPx)
-        assertEquals(360, expanded.detailOffsetXPx)
-        assertTrue(expanded.masterVisible)
+    @Test
+    fun continuous_window_resize_tracks_detail_width_one_to_one() {
+        val midResize = computeTwoPaneGeometry(totalWidthPx = 1200, fullMasterPx = 360, visibleMasterPx = 140, isContinuousResizing = true)
+        assertEquals(360, midResize.masterMeasureWidthPx)
+        assertEquals(-220, midResize.masterOffsetXPx)
+        assertEquals(1060, midResize.detailWidthPx)
+        assertEquals(140, midResize.detailOffsetXPx)
+        assertTrue(midResize.masterVisible)
     }
 
     @Test

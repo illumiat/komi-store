@@ -11,6 +11,7 @@ import zed.rainxch.core.domain.diagnostics.DiagnosticSeverity
 import zed.rainxch.core.domain.diagnostics.NoOpDiagnosticReporter
 import zed.rainxch.core.domain.model.account.github.GithubAsset
 import zed.rainxch.core.domain.model.account.github.GithubRelease
+import zed.rainxch.core.domain.model.account.github.isEffectivelyPreRelease
 import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.update.UpdateAvailability
 import zed.rainxch.core.domain.model.update.UpdateCheckResult
@@ -96,6 +97,9 @@ internal sealed interface UpdateWrite {
 
     data class Unmatched(
         val outcome: UpdateCheckResult = UpdateCheckResult(UpdateAvailability.UpToDate, UpdateReason.UP_TO_DATE),
+        val claimedInstall: ClaimedInstallWrite? = null,
+        val localOnlyDigest: String? = null,
+        val localOnlyInstalledAt: Long? = null,
     ) : UpdateWrite
 }
 
@@ -426,14 +430,23 @@ internal class UpdateStore(
                     DirectMutationResult(applied = false)
                 } else {
                     val next = transform(current)
-                    val metadata = resolveRewrittenMetadata(current, next, explicitAdvisory, clearMetadata)
-                    installedAppsDao.updateApp(next.copy(updateCheckMetadataJson = metadata))
-                    fenceDao.advanceForInstall(packageName)
-                    DirectMutationResult(
-                        applied = true,
-                        updateFlagBefore = current.isUpdateAvailable,
-                        updateFlagAfter = next.isUpdateAvailable,
-                    )
+                    if (next == current && explicitAdvisory == null && !clearMetadata) {
+                        DirectMutationResult(
+                            applied = false,
+                            updateFlagBefore = current.isUpdateAvailable,
+                            updateFlagAfter = current.isUpdateAvailable,
+                            fenceAdvanced = false,
+                        )
+                    } else {
+                        val metadata = resolveRewrittenMetadata(current, next, explicitAdvisory, clearMetadata)
+                        installedAppsDao.updateApp(next.copy(updateCheckMetadataJson = metadata))
+                        fenceDao.advanceForInstall(packageName)
+                        DirectMutationResult(
+                            applied = true,
+                            updateFlagBefore = current.isUpdateAvailable,
+                            updateFlagAfter = next.isUpdateAvailable,
+                        )
+                    }
                 }
             }
         reporter.reportDirectMutation("rewriteRow", "rewriteRow", result)
@@ -531,11 +544,31 @@ internal class UpdateStore(
             }
 
             is UpdateWrite.Unmatched -> {
-                installedAppsDao.clearUpdateFlagKeepBaseline(
-                    app.packageName,
-                    Clock.System.now().toEpochMilliseconds(),
-                    UpdateCheckMetadataCodec.encode(write.outcome, current.updateCheckMetadataJson),
-                ) > 0
+                val now = Clock.System.now().toEpochMilliseconds()
+                val updated =
+                    installedAppsDao.clearUpdateFlagKeepBaseline(
+                        app.packageName,
+                        now,
+                        UpdateCheckMetadataCodec.encode(write.outcome, current.updateCheckMetadataJson),
+                    ) > 0
+                if (updated) {
+                    val claimed = write.claimedInstall
+                    val localOnlyDigest = ArtifactDigest.canonical(write.localOnlyDigest)
+                    when {
+                        claimed != null -> {
+                            applyClaimedInstall(app, claimed, now)
+                        }
+
+                        localOnlyDigest != null -> {
+                            installedAppsDao.setLocalInstalledDigest(
+                                packageName = app.packageName,
+                                digest = localOnlyDigest,
+                                boundAt = write.localOnlyInstalledAt,
+                            )
+                        }
+                    }
+                }
+                updated
             }
         }
 
@@ -654,6 +687,9 @@ internal class UpdateStore(
             boundAt = claimed.boundAt ?: app.boundAt ?: now,
             assetName = claimed.asset.name,
         )
+        if (!app.includePreReleases && claimed.release.isEffectivelyPreRelease()) {
+            installedAppsDao.updateIncludePreReleases(app.packageName, true)
+        }
         claimed.claimedVariant?.let { pin ->
             installedAppsDao.updatePreferredVariant(
                 packageName = app.packageName,

@@ -1,12 +1,14 @@
 package zed.rainxch.core.presentation.personality.utils
 
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -16,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.materialkolor.ktx.toHct
 import zed.rainxch.core.presentation.locals.LocalAppLanguageTag
@@ -55,6 +58,7 @@ fun PersonalityTheme(
             is MangaPersonality -> resolved.colors.toMaterialColorScheme()
         }
     val typography = resolved.toMaterialTypography()
+    val shapes = remember(resolved.shape, resolved is ClassicPersonality) { resolved.toMaterialShapes() }
     val motionScheme = remember(resolved.motion) { resolved.motion.toMaterialMotionScheme() }
     val resolvedStatusColors =
         remember(resolved) {
@@ -71,6 +75,7 @@ fun PersonalityTheme(
                 MaterialExpressiveTheme(
                     colorScheme = colorScheme,
                     motionScheme = motionScheme,
+                    shapes = shapes,
                     typography = typography,
                     content = content,
                 )
@@ -80,6 +85,7 @@ fun PersonalityTheme(
                 MaterialTheme(
                     colorScheme = colorScheme,
                     motionScheme = motionScheme,
+                    shapes = shapes,
                     typography = typography,
                     content = content,
                 )
@@ -87,6 +93,38 @@ fun PersonalityTheme(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun Personality.toMaterialShapes(): Shapes =
+    when (this) {
+        is ClassicPersonality -> {
+            Shapes(
+                extraSmall = RoundedCornerShape(4.dp),
+                small = RoundedCornerShape(8.dp),
+                medium = RoundedCornerShape(12.dp),
+                large = RoundedCornerShape(16.dp),
+                extraLarge = RoundedCornerShape(28.dp),
+                largeIncreased = RoundedCornerShape(20.dp),
+                extraLargeIncreased = RoundedCornerShape(32.dp),
+                extraExtraLarge = RoundedCornerShape(48.dp),
+            )
+        }
+
+        is MangaPersonality -> {
+            val small = RoundedCornerShape(shape.cornerSmall)
+            val panel = RoundedCornerShape(shape.corner)
+            Shapes(
+                extraSmall = small,
+                small = small,
+                medium = small,
+                large = panel,
+                extraLarge = panel,
+                largeIncreased = panel,
+                extraLargeIncreased = panel,
+                extraExtraLarge = panel,
+            )
+        }
+    }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun PersonalityMotion.toMaterialMotionScheme(): MotionScheme =

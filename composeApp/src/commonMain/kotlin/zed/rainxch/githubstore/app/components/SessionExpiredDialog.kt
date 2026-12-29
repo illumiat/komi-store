@@ -12,6 +12,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -57,16 +59,18 @@ fun SessionExpiredDialog(
             }
         },
         confirmButton = {
+            val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
             KomiButton(
-                onClick = onSignIn,
+                onClick = { dismissWithAction(onSignIn) },
                 label = stringResource(Res.string.sign_in_again),
                 variant = KomiButtonVariant.Primary,
                 size = KomiButtonSize.Sm,
             )
         },
         dismissButton = {
+            val dismiss = rememberOverlayDismiss(onDismiss)
             KomiButton(
-                onClick = onDismiss,
+                onClick = dismiss,
                 label = stringResource(Res.string.continue_as_guest),
                 variant = KomiButtonVariant.Text,
                 size = KomiButtonSize.Sm,

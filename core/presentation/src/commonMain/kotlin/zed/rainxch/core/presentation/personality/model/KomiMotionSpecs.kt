@@ -12,11 +12,35 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.unit.IntOffset
+import kotlin.concurrent.Volatile
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
+
+private const val KEYBOARD_INSTANT_WINDOW_MS = 32L
+
+@Volatile
+private var lastKeyboardNavMark: TimeMark? = null
+
+fun markKeyboardNavigation() {
+    lastKeyboardNavMark = TimeSource.Monotonic.markNow()
+}
+
+fun clearKeyboardNavigation() {
+    lastKeyboardNavMark = null
+}
+
+// Single-frame window so paired enterTransition and exitTransition reads both resolve to
+// instant cuts during a keyboard shortcut without leaking onto later pointer clicks.
+fun isKeyboardNavigationInstantActive(): Boolean {
+    val mark = lastKeyboardNavMark ?: return false
+    return mark.elapsedNow().inWholeMilliseconds <= KEYBOARD_INSTANT_WINDOW_MS
+}
 
 // Single motion registry for navigation, segmented switching, and two-pane layout.
 // All specs derive from PersonalityMotion tokens and respect MotionLevel.OFF / resizing.
 object KomiMotionSpecs {
-    private const val SEGMENT_SLIDE_FRACTION = 0.12f
+    private const val SEGMENT_MAX_SLIDE_PX = 36
+    private const val SEGMENT_SLIDE_DIVISOR = 12
     private const val DRILL_IN_ENTER_FRACTION = 0.18f
     private const val DRILL_OUT_ENTER_FRACTION = -0.07f
     private const val DRILL_OUT_EXIT_FRACTION = 0.33f
@@ -37,11 +61,11 @@ object KomiMotionSpecs {
         val sign = if (forward) 1 else -1
         val enter =
             slideInHorizontally(animationSpec = spatial) { fullWidth ->
-                (fullWidth * SEGMENT_SLIDE_FRACTION).toInt() * sign
+                minOf(SEGMENT_MAX_SLIDE_PX, (fullWidth / SEGMENT_SLIDE_DIVISOR).coerceAtLeast(0)) * sign
             } + fadeIn(animationSpec = effects)
         val exit =
             slideOutHorizontally(animationSpec = spatial) { fullWidth ->
-                -(fullWidth * SEGMENT_SLIDE_FRACTION).toInt() * sign
+                -minOf(SEGMENT_MAX_SLIDE_PX, (fullWidth / SEGMENT_SLIDE_DIVISOR).coerceAtLeast(0)) * sign
             } + fadeOut(animationSpec = effects)
         return enter togetherWith exit
     }

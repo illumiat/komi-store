@@ -29,6 +29,7 @@ import zed.rainxch.core.presentation.components.dividers.KomiHorizontalDivider
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -54,6 +55,7 @@ fun RepositoryActionsSheet(
     val shape = LocalPersonality.current.shape
 
     KomiSheet(onDismiss = onDismiss, placement = KomiSheetPlacement.Bottom) {
+        val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
         Row(
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -92,20 +94,20 @@ fun RepositoryActionsSheet(
         SheetRow(
             label = stringResource(Res.string.share_repository),
             icon = Icons.Default.Share,
-            onClick = onShare,
+            onClick = { dismissWithAction(onShare) },
         )
 
         SheetRow(
             label = stringResource(Res.string.open_on_github),
             icon = Icons.Default.OpenInBrowser,
-            onClick = onOpenOnGithub,
+            onClick = { dismissWithAction(onOpenOnGithub) },
         )
 
         SheetRow(
             label = if (isSeen) stringResource(Res.string.mark_as_unviewed)
             else stringResource(Res.string.mark_as_viewed),
             icon = Icons.Outlined.Visibility,
-            onClick = onToggleSeen,
+            onClick = { dismissWithAction(onToggleSeen) },
         )
 
         KomiHorizontalDivider(color = colors.outlineVariant)
@@ -113,7 +115,7 @@ fun RepositoryActionsSheet(
         SheetRow(
             label = stringResource(Res.string.hide_repository),
             icon = Icons.Default.VisibilityOff,
-            onClick = onHide,
+            onClick = { dismissWithAction(onHide) },
             tint = colors.error,
         )
     }

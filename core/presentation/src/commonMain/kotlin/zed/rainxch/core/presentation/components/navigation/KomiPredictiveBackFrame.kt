@@ -1,52 +1,119 @@
 package zed.rainxch.core.presentation.components.navigation
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import zed.rainxch.core.presentation.locals.LocalAnimatedVisibilityScope
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
 
-private val ClassicFrameShape = RoundedCornerShape(24.dp)
-private val MangaFrameShape = RoundedCornerShape(8.dp)
+private val ClassicMaxCorner = 24.dp
+private val MangaMaxCorner = 8.dp
+private val ClassicMaxElevation = 12.dp
+private val ClassicBorderWidth = 1.dp
+private val MangaBorderWidth = 2.5.dp
+private const val PROGRESS_EPSILON = 0.001f
 
-// Applies clip and frame only while a navigation or predictive-back transition runs.
-// Keeps a single Box tree so toggling the frame never remounts the page.
+private class DynamicCornerShape(
+    private val maxCornerDp: Dp,
+    private val progress: () -> Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val p = progress().coerceIn(0f, 1f)
+        if (p <= PROGRESS_EPSILON) return Outline.Rectangle(size.toRect())
+        val radiusPx = with(density) { lerp(0.dp, maxCornerDp, p).toPx() }
+        return Outline.Rounded(
+            RoundRect(
+                rect = size.toRect(),
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
+            ),
+        )
+    }
+}
+
+// Continuously interpolates corner radius, elevation, and border stroke strictly during Draw
+// phase so predictive-back / route transitions never snap a 24dp frame on frame 0 or drop it
+// abruptly on settle, while causing 0 recompositions and 0 per-frame Shape allocations.
 @Composable
 fun KomiPredictiveBackFrame(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val transition = LocalAnimatedVisibilityScope.current?.transition
-    val isTransitioning = transition != null && (transition.isRunning || transition.currentState != transition.targetState)
     val personality = LocalPersonality.current
+    val motion = personality.motion
     val colors = personality.colors
+    val isManga = personality is MangaPersonality
 
-    val frameModifier =
-        if (isTransitioning) {
-            val isManga = personality is MangaPersonality
-            val frameShape = if (isManga) MangaFrameShape else ClassicFrameShape
-            val borderWidth = if (isManga) 2.5.dp else 1.dp
-            val borderColor = if (isManga) colors.outline else colors.outlineVariant
-            val elevation = if (isManga) 0.dp else 12.dp
-            Modifier
-                .graphicsLayer {
-                    shape = frameShape
-                    clip = true
-                    shadowElevation = elevation.toPx()
-                }.background(colors.stageCanvas, frameShape)
-                .border(width = borderWidth, color = borderColor, shape = frameShape)
+    val progressState =
+        if (transition != null) {
+            transition.animateFloat(
+                transitionSpec = { motion.fastEffects() },
+                label = "predictive-back-progress",
+            ) { state ->
+                if (state == EnterExitState.Visible) 0f else 1f
+            }
         } else {
-            Modifier
+            remember { mutableFloatStateOf(0f) }
         }
 
-    Box(modifier = modifier.fillMaxSize().then(frameModifier)) {
+    val maxCorner = if (isManga) MangaMaxCorner else ClassicMaxCorner
+    val maxElevation = if (isManga) 0.dp else ClassicMaxElevation
+    val borderWidth = if (isManga) MangaBorderWidth else ClassicBorderWidth
+    val borderColor = if (isManga) colors.outline else colors.outlineVariant
+    val stageCanvas = colors.stageCanvas
+    val dynamicShape = remember(maxCorner, progressState) { DynamicCornerShape(maxCorner) { progressState.value } }
+
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val p = progressState.value.coerceIn(0f, 1f)
+                    shape = dynamicShape
+                    clip = p > PROGRESS_EPSILON
+                    shadowElevation = maxElevation.toPx() * p
+                }.drawWithContent {
+                    val p = progressState.value.coerceIn(0f, 1f)
+                    if (p > PROGRESS_EPSILON) {
+                        val radiusPx = lerp(0.dp, maxCorner, p).toPx()
+                        val corner = CornerRadius(radiusPx, radiusPx)
+                        drawRoundRect(color = stageCanvas, cornerRadius = corner, alpha = p)
+                        drawContent()
+                        drawRoundRect(
+                            color = borderColor,
+                            cornerRadius = corner,
+                            style = Stroke(width = borderWidth.toPx()),
+                            alpha = p,
+                        )
+                    } else {
+                        drawContent()
+                    }
+                },
+    ) {
         content()
     }
 }

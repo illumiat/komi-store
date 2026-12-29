@@ -1,10 +1,9 @@
 package zed.rainxch.details.presentation.components
 
 import zed.rainxch.core.presentation.utils.formatFileSize
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import zed.rainxch.core.presentation.components.containers.KomiPresenceMode
+import zed.rainxch.core.presentation.components.containers.KomiPresenceSlot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -639,12 +638,11 @@ private fun InstalledSplitRow(
 @Composable
 private fun AttestationBadge(attestationStatus: AttestationStatus) {
     val colors = LocalPersonality.current.colors
-    AnimatedVisibility(
+    KomiPresenceSlot(
         visible = attestationStatus == AttestationStatus.VERIFIED ||
             attestationStatus == AttestationStatus.CHECKING ||
             attestationStatus == AttestationStatus.UNABLE_TO_VERIFY,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        mode = KomiPresenceMode.FadeOnly,
     ) {
         val (container, content, icon, label) = when (attestationStatus) {
             AttestationStatus.VERIFIED -> AttestationVisual(

@@ -33,6 +33,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
 import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -78,10 +79,11 @@ fun FeedbackBottomSheet(
         KomiSheet(
             onDismiss = dismiss,
         ) {
+            val overlayDismiss = rememberOverlayDismiss(dismiss)
             FeedbackContent(
                 state = state,
                 onAction = viewModel::onAction,
-                onDismiss = dismiss,
+                onDismiss = overlayDismiss,
                 scrollable = false,
                 modifier = Modifier
                     .fillMaxWidth()

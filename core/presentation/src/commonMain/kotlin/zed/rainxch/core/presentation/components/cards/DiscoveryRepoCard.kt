@@ -28,6 +28,7 @@ import kotlinx.collections.immutable.toImmutableList
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
 import zed.rainxch.core.presentation.components.overlays.KomiAdaptiveOverlay
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.icons.filled.OpenInBrowser
@@ -127,6 +128,7 @@ private fun DiscoveryRepoActionsOverlay(
 
     // L1: bookmark/star/share | L2: mark seen / open browser | L3: hide in discovery.
     KomiAdaptiveOverlay(onDismissRequest = onDismiss) {
+        val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
         KomiText(
             text = repo.fullName,
             role = KomiTextRole.CardTitle,
@@ -140,10 +142,7 @@ private fun DiscoveryRepoActionsOverlay(
                         if (discoveryRepositoryUi.isFavourite) Res.string.remove_from_favourites else Res.string.add_to_favourites,
                     ),
                 icon = if (discoveryRepositoryUi.isFavourite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                onClick = {
-                    onDismiss()
-                    toggle()
-                },
+                onClick = { dismissWithAction(toggle) },
             )
         }
         onToggleStar?.let { toggle ->
@@ -153,19 +152,13 @@ private fun DiscoveryRepoActionsOverlay(
                         if (discoveryRepositoryUi.isStarred) Res.string.repository_starred else Res.string.repository_not_starred,
                     ),
                 icon = if (discoveryRepositoryUi.isStarred) Icons.Default.Star else Icons.Rounded.StarBorder,
-                onClick = {
-                    onDismiss()
-                    toggle()
-                },
+                onClick = { dismissWithAction(toggle) },
             )
         }
         RepoActionRow(
             label = stringResource(Res.string.share_repository),
             icon = Icons.Default.Share,
-            onClick = {
-                onDismiss()
-                onShareClick()
-            },
+            onClick = { dismissWithAction(onShareClick) },
         )
         HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 4.dp))
         onToggleSeen?.let { toggle ->
@@ -177,19 +170,13 @@ private fun DiscoveryRepoActionsOverlay(
                         stringResource(Res.string.mark_as_viewed)
                     },
                 icon = Icons.Outlined.Visibility,
-                onClick = {
-                    onDismiss()
-                    toggle()
-                },
+                onClick = { dismissWithAction(toggle) },
             )
         }
         RepoActionRow(
             label = stringResource(Res.string.open_on_github),
             icon = Icons.Default.OpenInBrowser,
-            onClick = {
-                onDismiss()
-                uriHandler.openUri(repo.htmlUrl)
-            },
+            onClick = { dismissWithAction { uriHandler.openUri(repo.htmlUrl) } },
         )
         onHideClick?.let { hide ->
             HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 4.dp))
@@ -197,10 +184,7 @@ private fun DiscoveryRepoActionsOverlay(
                 label = stringResource(Res.string.hide_repository),
                 icon = Icons.Default.VisibilityOff,
                 tint = colors.error,
-                onClick = {
-                    onDismiss()
-                    hide()
-                },
+                onClick = { dismissWithAction(hide) },
             )
         }
     }

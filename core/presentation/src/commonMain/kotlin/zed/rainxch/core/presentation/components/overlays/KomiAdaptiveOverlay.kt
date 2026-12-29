@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
@@ -48,33 +51,52 @@ fun KomiAdaptiveOverlay(
             } else {
                 BorderStroke(1.dp, colors.outlineVariant)
             }
-        Dialog(onDismissRequest = onDismissRequest) {
-            Surface(
-                modifier = modifier.fillMaxWidth().widthIn(max = dialogMaxWidth),
-                shape = shape,
-                color = colors.elevatedCard,
-                contentColor = colors.onSurface,
-                border = border,
-            ) {
-                Column(
-                    modifier = Modifier.padding(Spacing.lg),
-                    content = content,
-                )
+        val dialogHost = rememberDialogDismissHost(onDismissRequest)
+        Dialog(onDismissRequest = dialogHost.dismiss) {
+            OverlayDialogTransitionHost(host = dialogHost) {
+                Surface(
+                    modifier = modifier.fillMaxWidth().widthIn(max = dialogMaxWidth),
+                    shape = shape,
+                    color = colors.elevatedCard,
+                    contentColor = colors.onSurface,
+                    border = border,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.lg),
+                        content = content,
+                    )
+                }
             }
         }
     } else {
         val shape = if (isManga) MangaSheetShape else ClassicSheetShape
+        val sheetState =
+            rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            )
+        val dismissHost = rememberSheetDismissHost(sheetState, personality.motion.animates, onDismissRequest)
         ModalBottomSheet(
-            onDismissRequest = onDismissRequest,
+            onDismissRequest = dismissHost.onSheetDismissRequest,
             modifier = modifier,
+            sheetState = sheetState,
             shape = shape,
             containerColor = colors.elevatedCard,
             contentColor = colors.onSurface,
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                content = content,
-            )
+            CompositionLocalProvider(
+                LocalOverlayDismiss provides dismissHost.dismiss,
+                LocalOverlayDismissWithAction provides dismissHost.dismissWithAction,
+            ) {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .blockOverlayInputWhileClosing(dismissHost.isClosing)
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                    content = content,
+                )
+            }
         }
     }
 }

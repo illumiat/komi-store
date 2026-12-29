@@ -61,6 +61,7 @@ import zed.rainxch.core.presentation.components.inputs.KomiTextField
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
 import zed.rainxch.core.presentation.components.overlays.KomiToastState
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
 import zed.rainxch.core.presentation.components.progress.KomiCircularProgress
 import zed.rainxch.core.presentation.components.progress.KomiLoadingIndicator
 import zed.rainxch.core.presentation.components.refresh.KomiPullToRefresh
@@ -266,8 +267,9 @@ fun AppsRoot(
                 )
             },
             confirmButton = {
+                val dismiss = rememberOverlayDismiss { viewModel.onAction(AppsAction.OnDismissAheadWarning) }
                 KomiButton(
-                    onClick = { viewModel.onAction(AppsAction.OnDismissAheadWarning) },
+                    onClick = dismiss,
                     label = stringResource(Res.string.apps_local_ahead_confirm),
                     variant = KomiButtonVariant.Primary,
                 )

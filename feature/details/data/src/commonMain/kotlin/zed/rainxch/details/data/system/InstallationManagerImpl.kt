@@ -7,6 +7,7 @@ import zed.rainxch.core.domain.model.apk.ApkPackageInfo
 import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.InstalledApp
+import zed.rainxch.core.domain.model.installation.reparentIfRepoChanged
 import zed.rainxch.core.domain.model.installation.stageInstall
 import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.repository.FavouritesRepository
@@ -15,6 +16,7 @@ import zed.rainxch.core.domain.repository.TweaksRepository
 import zed.rainxch.core.domain.system.Installer
 import zed.rainxch.core.domain.system.PackageMonitor
 import zed.rainxch.core.domain.utils.AssetVariant
+import zed.rainxch.core.domain.utils.VersionMath
 import zed.rainxch.details.domain.model.ApkValidationResult
 import zed.rainxch.details.domain.model.FingerprintCheckResult
 import zed.rainxch.details.domain.model.SaveInstalledAppParams
@@ -137,6 +139,18 @@ class InstallationManagerImpl(
         existing: InstalledApp,
         params: SaveInstalledAppParams,
     ): InstalledApp {
+        val repo = params.repo
+        val reparented =
+            existing.reparentIfRepoChanged(
+                targetRepoId = repo.id,
+                targetRepoName = repo.name,
+                targetRepoOwner = repo.owner.login,
+                targetRepoOwnerAvatarUrl = repo.owner.avatarUrl,
+                targetRepoDescription = repo.description,
+                targetPrimaryLanguage = repo.language,
+                targetRepoUrl = repo.htmlUrl,
+                targetSourceHost = params.sourceHost,
+            )
         val fingerprint =
             AssetVariant.fingerprintFromPickedAsset(
                 pickedAssetName = params.assetName,
@@ -146,13 +160,18 @@ class InstallationManagerImpl(
         val serializedTokens = fingerprint?.tokens?.let(AssetVariant::serializeTokens)
         val pickedIndex = params.pickedAssetIndex?.takeIf { it >= 0 }
         val siblingCount = params.siblingAssetCount.takeIf { it > 0 }
-        return applyPendingStage(existing, params).copy(
-            signingFingerprint = params.apkInfo.signingFingerprint ?: existing.signingFingerprint,
-            preferredAssetVariant = fingerprint?.variant ?: existing.preferredAssetVariant,
-            preferredAssetTokens = serializedTokens ?: existing.preferredAssetTokens,
-            assetGlobPattern = fingerprint?.glob ?: existing.assetGlobPattern,
-            pickedAssetIndex = pickedIndex ?: existing.pickedAssetIndex,
-            pickedAssetSiblingCount = siblingCount ?: existing.pickedAssetSiblingCount,
+        val enablePreReleases =
+            reparented.includePreReleases ||
+                params.isPreRelease ||
+                VersionMath.isPreReleaseTag(params.releaseTag)
+        return applyPendingStage(reparented, params).copy(
+            signingFingerprint = params.apkInfo.signingFingerprint ?: reparented.signingFingerprint,
+            preferredAssetVariant = fingerprint?.variant ?: reparented.preferredAssetVariant,
+            preferredAssetTokens = serializedTokens ?: reparented.preferredAssetTokens,
+            assetGlobPattern = fingerprint?.glob ?: reparented.assetGlobPattern,
+            pickedAssetIndex = pickedIndex ?: reparented.pickedAssetIndex,
+            pickedAssetSiblingCount = siblingCount ?: reparented.pickedAssetSiblingCount,
+            includePreReleases = enablePreReleases,
         )
     }
 
@@ -234,7 +253,7 @@ class InstallationManagerImpl(
                 assetGlobPattern = fingerprint?.glob,
                 pickedAssetIndex = params.pickedAssetIndex?.takeIf { it >= 0 },
                 pickedAssetSiblingCount = params.siblingAssetCount.takeIf { it > 0 },
-                includePreReleases = defaultIncludePreReleases,
+                includePreReleases = shouldIncludePreReleases(defaultIncludePreReleases, existing, params),
                 sourceHost = params.sourceHost,
             )
         return if (pending) applyPendingStage(base, params) else base
@@ -301,3 +320,13 @@ class InstallationManagerImpl(
         }
     }
 }
+
+private fun shouldIncludePreReleases(
+    defaultIncludePreReleases: Boolean,
+    existing: InstalledApp?,
+    params: SaveInstalledAppParams,
+): Boolean =
+    defaultIncludePreReleases ||
+        existing?.includePreReleases == true ||
+        params.isPreRelease ||
+        VersionMath.isPreReleaseTag(params.releaseTag)

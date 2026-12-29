@@ -84,6 +84,7 @@ val viewModelsModule =
                 writeSubmissionRunner = get(),
                 sceneRegistry = get(),
                 installSettlementPort = get(),
+                digestVerifier = get(),
             )
         }
         viewModel { (args: GithubStoreGraph.DetailsAboutScreen) ->

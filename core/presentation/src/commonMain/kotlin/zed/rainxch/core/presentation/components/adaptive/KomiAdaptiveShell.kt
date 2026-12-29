@@ -1,8 +1,11 @@
 package zed.rainxch.core.presentation.components.adaptive
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +53,8 @@ import zed.rainxch.core.presentation.components.bars.KomiNavItem
 import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
+import zed.rainxch.core.presentation.personality.classic.KomiPressScaleTier
+import zed.rainxch.core.presentation.personality.classic.classicPressScale
 import zed.rainxch.core.presentation.testing.KomiTestTags
 
 // Single shell switch breakpoint across Android, foldables, tablets, and Desktop (VG-01).
@@ -197,7 +203,7 @@ private fun KomiRailColumn(
         ) {
             brandMark()
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(16.dp))
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -231,17 +237,27 @@ private fun KomiRailItem(
     val isManga = personality is MangaPersonality
     val colors = personality.colors
     val shape = if (isManga) RailItemShapeManga else RailItemShapeClassic
-    val containerColor =
-        when {
-            selected && isManga -> colors.primary
-            selected -> colors.primaryContainer
-            else -> Color.Transparent
-        }
-    val contentTint =
-        when {
-            selected && isManga -> colors.onPrimary
-            selected -> colors.onPrimaryContainer
-            else -> colors.onSurfaceVariant
+    val (targetContainerColor, targetContentTint) = resolveRailItemColors(selected, isManga, colors)
+    val containerColor by animateColorAsState(
+        targetValue = targetContainerColor,
+        animationSpec = personality.motion.fastEffects(),
+        label = "rail-item-container",
+    )
+    val contentTint by animateColorAsState(
+        targetValue = targetContentTint,
+        animationSpec = personality.motion.fastEffects(),
+        label = "rail-item-tint",
+    )
+    val interaction = remember { MutableInteractionSource() }
+    val pressScale =
+        if (!isManga) {
+            Modifier.classicPressScale(
+                interactionSource = interaction,
+                motion = personality.motion,
+                tier = KomiPressScaleTier.Compact,
+            )
+        } else {
+            Modifier
         }
     val borderModifier =
         if (selected && isManga) {
@@ -257,11 +273,16 @@ private fun KomiRailItem(
             modifier =
                 Modifier
                     .size(44.dp)
+                    .then(pressScale)
                     .clip(shape)
                     .background(containerColor, shape)
                     .then(borderModifier)
                     .testTag(KomiTestTags.navItem(item.id))
-                    .clickable(onClick = onClick),
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = if (isManga) null else LocalIndication.current,
+                        onClick = onClick,
+                    ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -273,3 +294,14 @@ private fun KomiRailItem(
         }
     }
 }
+
+private fun resolveRailItemColors(
+    selected: Boolean,
+    isManga: Boolean,
+    colors: zed.rainxch.core.presentation.personality.model.PersonalityColors,
+): Pair<Color, Color> =
+    when {
+        selected && isManga -> colors.primary to colors.onPrimary
+        selected -> colors.primaryContainer to colors.onPrimaryContainer
+        else -> Color.Transparent to colors.onSurfaceVariant
+    }

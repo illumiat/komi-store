@@ -46,14 +46,25 @@ internal fun computeTwoPaneGeometry(
     totalWidthPx: Int,
     fullMasterPx: Int,
     visibleMasterPx: Int,
+    isContinuousResizing: Boolean = false,
 ): TwoPaneGeometry {
     val safeTotal = totalWidthPx.coerceAtLeast(0)
     val clampedFull = fullMasterPx.coerceIn(0, safeTotal)
     val clampedVisible = visibleMasterPx.coerceIn(0, clampedFull)
+    val settledExpandedWidth = (safeTotal - clampedFull).coerceAtLeast(0)
+    // During discrete collapse/expand slides (clampedVisible < clampedFull), keep detail measured
+    // at full canvas width with zero left gap (detailOffsetX == clampedVisible) and clip overflow
+    // on the right so complex rich-text detail subtrees never reflow mid-flight or jump on reverse.
+    val detailWidthPx =
+        when {
+            isContinuousResizing -> (safeTotal - clampedVisible).coerceAtLeast(0)
+            clampedVisible == clampedFull -> settledExpandedWidth
+            else -> safeTotal
+        }
     return TwoPaneGeometry(
         masterMeasureWidthPx = clampedFull,
         masterOffsetXPx = clampedVisible - clampedFull,
-        detailWidthPx = (safeTotal - clampedVisible).coerceAtLeast(0),
+        detailWidthPx = detailWidthPx,
         detailOffsetXPx = clampedVisible,
         masterVisible = clampedVisible > 0,
     )
@@ -128,6 +139,7 @@ fun <T : Any> KomiMasterDetailLayout(
             TwoPaneLayout(
                 fullMasterWidth = fullMasterWidth,
                 visibleMasterWidth = effectiveVisibleWidth,
+                isContinuousResizing = isResizing,
                 masterContent = {
                     val isolationModifier =
                         if (masterOffscreen) {
@@ -182,6 +194,7 @@ fun <T : Any> KomiMasterDetailLayout(
 private fun TwoPaneLayout(
     fullMasterWidth: Dp,
     visibleMasterWidth: Dp,
+    isContinuousResizing: Boolean,
     masterContent: @Composable () -> Unit,
     detailContent: @Composable () -> Unit,
 ) {
@@ -196,6 +209,7 @@ private fun TwoPaneLayout(
                 totalWidthPx = totalWidth,
                 fullMasterPx = fullMasterWidth.roundToPx(),
                 visibleMasterPx = visibleMasterWidth.roundToPx(),
+                isContinuousResizing = isContinuousResizing,
             )
 
         // Master is always measured at its settled full width and translated horizontally

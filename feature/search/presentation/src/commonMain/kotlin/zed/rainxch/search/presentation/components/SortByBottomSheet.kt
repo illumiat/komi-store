@@ -16,6 +16,7 @@ import zed.rainxch.core.presentation.components.chips.KomiChip
 import zed.rainxch.core.presentation.components.chips.KomiChipKind
 import zed.rainxch.core.presentation.components.dividers.KomiHorizontalDivider
 import zed.rainxch.core.presentation.components.overlays.KomiDialog
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import androidx.compose.ui.Alignment
@@ -42,8 +43,9 @@ fun SortByBottomSheet(
         onDismissRequest = onDismissRequest,
         confirmButton = {},
         dismissButton = {
+            val dismiss = rememberOverlayDismiss(onDismissRequest)
             KomiButton(
-                onClick = onDismissRequest,
+                onClick = dismiss,
                 label = stringResource(Res.string.close),
                 variant = KomiButtonVariant.Text,
                 size = KomiButtonSize.Sm,

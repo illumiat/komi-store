@@ -1,6 +1,7 @@
 package zed.rainxch.core.presentation.components.bars
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -8,6 +9,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -68,6 +71,8 @@ import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalSharedTransitionScope
 import zed.rainxch.core.presentation.personality.ClassicPersonality
+import zed.rainxch.core.presentation.personality.classic.KomiPressScaleTier
+import zed.rainxch.core.presentation.personality.classic.classicPressScale
 import zed.rainxch.core.presentation.personality.model.layoutSpatial
 import zed.rainxch.core.presentation.spacing.Spacing
 import zed.rainxch.core.presentation.testing.KomiTestTags
@@ -75,9 +80,9 @@ import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.search_repositories_hint
 import zed.rainxch.githubstore.core.presentation.res.show_tabs
 
-// Classic compact BOTTOM tab card: top row hosts each tab's search/segment controls and actions,
-// bottom row holds primary tabs. Single spring owner (inner AnimatedVisibility) avoids double
-// spring jitter; sharedElement keeps the card anchored across tab switches.
+// Classic compact BOTTOM tab card: top row hosts search/segment controls and actions,
+// bottom row holds primary tabs. Both rows share a single critically damped fold transition
+// (1.0f damping) while directional scroll hysteresis (28dp fold / 20dp unfold) prevents 1px jitter.
 @Stable
 class KomiTabCardState {
     var folded by mutableStateOf(false)
@@ -85,6 +90,11 @@ class KomiTabCardState {
     internal var items by mutableStateOf<ImmutableList<KomiNavItem>>(persistentListOf())
     internal var onSelect: (String) -> Unit = {}
     internal var onSearch: () -> Unit = {}
+    internal var foldThresholdPx: Float = DEFAULT_FOLD_THRESHOLD_PX
+    internal var unfoldThresholdPx: Float = DEFAULT_UNFOLD_THRESHOLD_PX
+    internal var imeVisible: Boolean = false
+    internal var accumulatedDeltaPx: Float = 0f
+        private set
     private val parts = HashMap<String, TabCardParts>()
 
     internal val foldConnection =
@@ -94,18 +104,45 @@ class KomiTabCardState {
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (source != NestedScrollSource.UserInput) return Offset.Zero
-                if (consumed.y < 0f) {
-                    folded = true
-                } else if (consumed.y > 0f) {
-                    folded = false
-                }
+                if (source != NestedScrollSource.UserInput || consumed.y == 0f) return Offset.Zero
+                onUserScrollDelta(
+                    consumedY = consumed.y,
+                    foldThresholdPx = foldThresholdPx,
+                    unfoldThresholdPx = unfoldThresholdPx,
+                    imeVisible = imeVisible,
+                )
                 return Offset.Zero
             }
         }
 
+    // Pure directional hysteresis accumulator: reverses reset immediately; reaching threshold
+    // commits folded/unfolded and clears the accumulator so micro-tremors never flip back.
+    internal fun onUserScrollDelta(
+        consumedY: Float,
+        foldThresholdPx: Float = this.foldThresholdPx,
+        unfoldThresholdPx: Float = this.unfoldThresholdPx,
+        imeVisible: Boolean = this.imeVisible,
+    ) {
+        if (imeVisible || consumedY == 0f) return
+        val directionReversed =
+            (consumedY < 0f && accumulatedDeltaPx > 0f) ||
+                (consumedY > 0f && accumulatedDeltaPx < 0f)
+        if (directionReversed) {
+            accumulatedDeltaPx = 0f
+        }
+        accumulatedDeltaPx += consumedY
+        if (accumulatedDeltaPx <= -foldThresholdPx) {
+            folded = true
+            accumulatedDeltaPx = 0f
+        } else if (accumulatedDeltaPx >= unfoldThresholdPx) {
+            folded = false
+            accumulatedDeltaPx = 0f
+        }
+    }
+
     fun unfold() {
         folded = false
+        accumulatedDeltaPx = 0f
     }
 
     fun slot(tabId: String): KomiTabCardSlot = KomiTabCardSlot(this, tabId)
@@ -190,6 +227,14 @@ internal fun KomiTabCard(
     val ime = WindowInsets.ime
     val density = LocalDensity.current
     val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val foldPx = with(density) { FoldHysteresis.toPx() }
+    val unfoldPx = with(density) { UnfoldHysteresis.toPx() }
+    SideEffect {
+        state.foldThresholdPx = foldPx
+        state.unfoldThresholdPx = unfoldPx
+        state.imeVisible = typing
+    }
+    val foldTransition = updateTransition(targetState = state.folded, label = "komi-tab-card-fold")
 
     Column(
         modifier =
@@ -227,16 +272,18 @@ internal fun KomiTabCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
-                    AnimatedVisibility(
-                        visible = state.folded && !typing,
-                        enter = scaleIn(motion.layoutSpatial(isResizing)) + fadeIn(motion.fastEffects()),
-                        exit = scaleOut(motion.fastEffects()) + fadeOut(motion.fastEffects()),
-                    ) {
-                        TabToggle(
-                            item = state.items.firstOrNull { it.id == slot.tabId },
-                            anyBadge = state.items.any { it.badgeCount > 0 },
-                            onClick = state::unfold,
-                        )
+                    if (!typing) {
+                        foldTransition.AnimatedVisibility(
+                            visible = { isFolded -> isFolded },
+                            enter = scaleIn(motion.layoutSpatial(isResizing)) + fadeIn(motion.fastEffects()),
+                            exit = scaleOut(motion.layoutSpatial(isResizing)) + fadeOut(motion.fastEffects()),
+                        ) {
+                            TabToggle(
+                                item = state.items.firstOrNull { it.id == slot.tabId },
+                                anyBadge = state.items.any { it.badgeCount > 0 },
+                                onClick = state::unfold,
+                            )
+                        }
                     }
                     Box(modifier = Modifier.weight(1f)) {
                         if (search != null) search() else SearchPill(onClick = { state.onSearch() })
@@ -251,21 +298,25 @@ internal fun KomiTabCard(
                         }
                     }
                 }
-                AnimatedVisibility(
-                    visible = !state.folded && !typing,
-                    enter = expandVertically(motion.fastSpatial()) + fadeIn(motion.fastEffects()),
-                    exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
-                ) {
-                    ClassicNavRow(
-                        items = state.items,
-                        selectedId = slot.tabId,
-                        onSelect = { id ->
-                            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                            state.onSelect(id)
-                        },
-                        containerColor = Color.Transparent,
-                        windowInsets = WindowInsets(0, 0, 0, 0),
-                    )
+                // Decouple bottom nav row from IME elevation by unmounting immediately while typing
+                // instead of running a competing vertical shrink spring alongside imePadding().
+                if (!typing) {
+                    foldTransition.AnimatedVisibility(
+                        visible = { isFolded -> !isFolded },
+                        enter = expandVertically(motion.layoutSpatial(isResizing)) + fadeIn(motion.fastEffects()),
+                        exit = shrinkVertically(motion.layoutSpatial(isResizing)) + fadeOut(motion.fastEffects()),
+                    ) {
+                        ClassicNavRow(
+                            items = state.items,
+                            selectedId = slot.tabId,
+                            onSelect = { id ->
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                state.onSelect(id)
+                            },
+                            containerColor = Color.Transparent,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                        )
+                    }
                 }
             }
         }
@@ -324,6 +375,7 @@ private fun SearchPill(onClick: () -> Unit) {
     val personality = LocalPersonality.current
     val colors = personality.colors
     val colorScheme = (personality as? ClassicPersonality)?.colorScheme
+    val interaction = remember { MutableInteractionSource() }
     val container =
         when {
             colorScheme == null -> colors.surfaceContainer
@@ -334,7 +386,16 @@ private fun SearchPill(onClick: () -> Unit) {
         onClick = onClick,
         shape = CircleShape,
         color = container,
-        modifier = Modifier.fillMaxWidth().height(SearchPillHeight),
+        interactionSource = interaction,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(SearchPillHeight)
+                .classicPressScale(
+                    interactionSource = interaction,
+                    motion = personality.motion,
+                    tier = KomiPressScaleTier.Compact,
+                ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Spacing.lg),
@@ -354,6 +415,10 @@ private fun SearchPill(onClick: () -> Unit) {
 }
 
 private const val SHARED_KEY = "komi-tab-card"
+private const val DEFAULT_FOLD_THRESHOLD_PX = 84f
+private const val DEFAULT_UNFOLD_THRESHOLD_PX = 60f
+private val FoldHysteresis = 28.dp
+private val UnfoldHysteresis = 20.dp
 private val MaxCardWidth = 560.dp
 private val FoldedHeight = 88.dp
 private val CardCorner = 28.dp

@@ -48,6 +48,7 @@ import zed.rainxch.core.presentation.components.dividers.KomiHorizontalDivider
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.icons.filled.UnfoldMore
@@ -166,6 +167,7 @@ fun VersionPicker(
             onDismiss = { onAction(DetailsAction.ToggleVersionPicker) },
             placement = KomiSheetPlacement.Bottom,
         ) {
+            val dismissWithAction = rememberOverlayDismissWithAction { onAction(DetailsAction.ToggleVersionPicker) }
             KomiText(
                 text = stringResource(Res.string.versions_title),
                 role = KomiTextRole.CardTitle,
@@ -218,7 +220,7 @@ fun VersionPicker(
                             release = release,
                             isSelected = release.id == selectedRelease?.id,
                             isLatest = release.id == latestReleaseId,
-                            onClick = { onAction(DetailsAction.SelectRelease(release)) },
+                            onClick = { dismissWithAction { onAction(DetailsAction.SelectRelease(release)) } },
                             latestForPlatform =
                                 devicePlatform?.takeIf {
                                     release.id == latestDeviceBuildId && latestDeviceBuildId != latestReleaseId

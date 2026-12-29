@@ -45,6 +45,7 @@ import zed.rainxch.core.domain.model.installation.clearInstall
 import zed.rainxch.core.domain.model.installation.confirmInstall
 import zed.rainxch.core.domain.model.installation.hasPendingIdentity
 import zed.rainxch.core.domain.model.installation.observeExternalInstall
+import zed.rainxch.core.domain.model.installation.reparentIfRepoChanged
 import zed.rainxch.core.domain.model.installation.stageDownloadedArtifact
 import zed.rainxch.core.domain.model.installation.stageInstall
 import zed.rainxch.core.domain.model.installation.toInstalledBaseline
@@ -218,6 +219,7 @@ class DefaultDownloadOrchestrator(
             stage = DownloadStage.Queued,
             progressPercent = null,
             targetDirSnapshot = spec.targetDirSnapshot,
+            isPreRelease = spec.isPreRelease,
         )
 
     private fun createDownloadJob(
@@ -886,8 +888,9 @@ class DefaultDownloadOrchestrator(
         filePath: String,
         startedAt: Long,
         resolvedDigest: String? = spec.asset.digest,
-    ): zed.rainxch.core.domain.model.installation.InstalledApp =
-        app.stageDownloadedArtifact(
+    ): zed.rainxch.core.domain.model.installation.InstalledApp {
+        val base = applyCrossRepoAndChannelPolicy(app, spec)
+        return base.stageDownloadedArtifact(
             DownloadedArtifact(
                 filePath = filePath,
                 releaseTag = spec.releaseTag,
@@ -902,6 +905,44 @@ class DefaultDownloadOrchestrator(
                 startedAt = startedAt,
             ),
         )
+    }
+
+    private fun applyCrossRepoAndChannelPolicy(
+        app: InstalledApp,
+        spec: DownloadSpec,
+    ): InstalledApp {
+        val reparented =
+            spec.repoId?.let { targetRepoId ->
+                app.reparentIfRepoChanged(
+                    targetRepoId = targetRepoId,
+                    targetRepoName = spec.repoName,
+                    targetRepoOwner = spec.repoOwner,
+                    targetRepoOwnerAvatarUrl = spec.repoOwnerAvatarUrl ?: "",
+                    targetRepoDescription = spec.repoDescription,
+                    targetPrimaryLanguage = app.primaryLanguage.takeIf { app.repoId == targetRepoId },
+                    targetRepoUrl = "https://${spec.sourceHost ?: "github.com"}/${spec.repoOwner}/${spec.repoName}",
+                    targetSourceHost = spec.sourceHost,
+                )
+            } ?: app
+        val enablePreReleases =
+            reparented.includePreReleases || spec.isPreRelease || VersionMath.isPreReleaseTag(spec.releaseTag)
+        return if (enablePreReleases == reparented.includePreReleases) {
+            reparented
+        } else {
+            reparented.copy(includePreReleases = enablePreReleases)
+        }
+    }
+
+    private suspend fun reparentExistingRowBeforePark(
+        spec: DownloadSpec,
+        targetPkg: String,
+    ) {
+        val existing = installedAppsRepository.getAppByPackage(targetPkg) ?: return
+        val updated = applyCrossRepoAndChannelPolicy(existing, spec)
+        if (updated != existing) {
+            installedAppsRepository.updateApp(updated)
+        }
+    }
 
     private suspend fun parkForUser(
         spec: DownloadSpec,
@@ -924,6 +965,7 @@ class DefaultDownloadOrchestrator(
         val releasePublishedAt = parkedReleasePublishedAt(spec, targetPkg)
         val parkedVersionCode = apkInfo?.versionCode ?: parkedVersionCode(filePath, targetPkg)
         try {
+            reparentExistingRowBeforePark(spec, targetPkg)
             installedAppsRepository.stageInstall(
                 packageName = targetPkg,
                 path = filePath,
@@ -1894,7 +1936,13 @@ class DefaultDownloadOrchestrator(
                     ?: computeTemporaryDigestSafely(filePath, packageName)
             val existing = installedAppsRepository.getAppByPackage(packageName)
             if (existing != null) {
-                if (entry.packageName != packageName) {
+                val repoChanged =
+                    entry.repoId != null &&
+                        (
+                            existing.repoId != entry.repoId ||
+                                !entry.sourceHost.orEmpty().equals(existing.sourceHost.orEmpty(), ignoreCase = true)
+                        )
+                if (entry.packageName != packageName || repoChanged) {
                     val resolvedExistingDigest =
                         entryDigest ?: ArtifactDigest.canonical(existing.pendingInstallAssetDigest).takeIf {
                             existing.pendingInstallFilePath == filePath
@@ -1958,6 +2006,7 @@ class DefaultDownloadOrchestrator(
                     pendingInstallAssetDigest = entryDigest.takeIf { isPending },
                     pendingInstallStartedAt = handoffStartedAt.takeIf { isPending },
                     pendingInstallVersionCode = apkInfo.versionCode.takeIf { isPending },
+                    includePreReleases = entry.isPreRelease || VersionMath.isPreReleaseTag(entry.releaseTag),
                     sourceHost = entry.sourceHost,
                 ),
             )
@@ -1988,13 +2037,33 @@ class DefaultDownloadOrchestrator(
         handoffStartedAt: Long,
         now: Long,
     ): InstalledApp {
+        val reparented =
+            entry.repoId?.let { targetRepoId ->
+                existing.reparentIfRepoChanged(
+                    targetRepoId = targetRepoId,
+                    targetRepoName = entry.repoName,
+                    targetRepoOwner = entry.repoOwner,
+                    targetRepoOwnerAvatarUrl = entry.repoOwnerAvatarUrl ?: "",
+                    targetRepoDescription = entry.repoDescription,
+                    targetPrimaryLanguage = existing.primaryLanguage.takeIf { existing.repoId == targetRepoId },
+                    targetRepoUrl = "https://${entry.sourceHost ?: "github.com"}/${entry.repoOwner}/${entry.repoName}",
+                    targetSourceHost = entry.sourceHost,
+                )
+            } ?: existing
+        val base =
+            reparented.copy(
+                includePreReleases =
+                    reparented.includePreReleases ||
+                        entry.isPreRelease ||
+                        VersionMath.isPreReleaseTag(entry.releaseTag),
+            )
         val assetId = entry.assetId.takeIf { it > 0L }
         val inheritedPublishedAt =
-            existing.latestReleasePublishedAt.takeIf {
-                entry.releaseId != null && existing.latestReleaseId == entry.releaseId
+            base.latestReleasePublishedAt.takeIf {
+                entry.releaseId != null && base.latestReleaseId == entry.releaseId
             }
         return if (isPending) {
-            existing
+            base
                 .stageInstall(
                     releaseId = entry.releaseId,
                     assetId = assetId,
@@ -2008,7 +2077,7 @@ class DefaultDownloadOrchestrator(
                     pendingInstallAssetName = entry.assetName,
                 )
         } else {
-            existing.confirmInstall(
+            base.confirmInstall(
                 tag = entry.releaseTag,
                 releaseId = entry.releaseId,
                 assetId = assetId,

@@ -33,6 +33,7 @@ import zed.rainxch.core.domain.model.installation.toInstalledBaseline
 import zed.rainxch.core.domain.model.installation.toPendingTarget
 import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
+import zed.rainxch.core.domain.settlement.ExternalChangeReconcileOutcome
 import zed.rainxch.core.domain.settlement.InstallSettlementJudge
 import zed.rainxch.core.domain.settlement.InstallSettlementPort
 import zed.rainxch.core.domain.settlement.InstallSettlementVerdict
@@ -479,69 +480,50 @@ class PackageEventReceiver() :
 
     private suspend fun handleExternalInstall(
         packageName: String,
-        app: zed.rainxch.core.domain.model.installation.InstalledApp,
+        app: InstalledApp,
         repo: InstalledAppsRepository,
         monitor: PackageMonitor,
     ) {
         val systemInfo = monitor.getInstalledPackageInfo(packageName) ?: return
-        val versionChanged =
-            systemInfo.versionCode != app.installedVersionCode ||
-                systemInfo.versionName != app.installedVersionName
-        if (!versionChanged) {
-            handleUnchangedVersion(packageName, app, repo, systemInfo)
-            return
-        }
-
-        val installedSigner = systemInfo.signingFingerprint
-        val observed =
-            app.observeExternalInstall(
-                versionName = systemInfo.versionName,
-                versionCode = systemInfo.versionCode,
-                signingFingerprint = installedSigner,
-                installedAt = systemInfo.lastUpdateTime,
-            )
-
-        repo.executeInTransaction {
-            repo.updateApp(observed)
-        }
-
-        Logger.i {
-            "External version change via broadcast: $packageName " +
-                "DB v${app.installedVersionName}(${app.installedVersionCode}) -> " +
-                "System v${systemInfo.versionName}(${systemInfo.versionCode}), " +
-                "updateAvailable=${observed.isUpdateAvailable}"
-        }
-
-        runBackfillBounded {
-            try {
-                repo.checkForUpdates(packageName)
-                Logger.d {
-                    "External-install re-validation completed for $packageName"
+        val port = getInstallSettlementPort()
+        if (port != null) {
+            when (port.reconcileExternalPackageChange(packageName, systemInfo)) {
+                ExternalChangeReconcileOutcome.ReboundAsExternal -> {
+                    Logger.i { "External package change reconciled via broadcast: $packageName" }
+                    scheduleBackstopUpdateCheck(packageName, repo)
                 }
-            } catch (e: Exception) {
-                Logger.w {
-                    "External-install re-validation failed for $packageName: ${e.message}"
+
+                ExternalChangeReconcileOutcome.BindingPreservedTimestampAdvanced -> {
+                    Logger.d { "Preserved install binding for $packageName (same physical APK bytes)" }
+                }
+
+                ExternalChangeReconcileOutcome.Unchanged,
+                ExternalChangeReconcileOutcome.SkippedPendingOrMissing,
+                -> {
+                    Logger.d { "Broadcast touch with no binding change: $packageName (v${systemInfo.versionName})" }
                 }
             }
+            return
         }
+        reconcileExternalFallback(packageName, app, repo, systemInfo)
     }
 
-    // Android sends ADDED and REPLACED for the same install, and Shizuku/Dhizuku write the
-    // identity before the broadcast arrives. Only a system install timestamp newer than our
-    // recorded binding proves that somebody else installed over it.
-    private suspend fun handleUnchangedVersion(
+    // Fallback used only by unit tests that construct PackageEventReceiver without Koin/Port.
+    private suspend fun reconcileExternalFallback(
         packageName: String,
         app: InstalledApp,
         repo: InstalledAppsRepository,
         systemInfo: SystemPackageInfo,
     ) {
+        val versionChanged =
+            systemInfo.versionCode != app.installedVersionCode ||
+                systemInfo.versionName != app.installedVersionName
         val shouldUnbind =
-            app.isInstalledAfterBinding(systemInfo) ||
+            versionChanged ||
+                app.isInstalledAfterBinding(systemInfo) ||
                 (app.boundAt == null && !app.hasInstallProvenance)
         if (!shouldUnbind) {
-            Logger.d {
-                "Broadcast touch with no version change: $packageName (v${systemInfo.versionName})"
-            }
+            Logger.d { "Broadcast touch with no version change: $packageName (v${systemInfo.versionName})" }
             return
         }
         val observed =
@@ -555,18 +537,12 @@ class PackageEventReceiver() :
             repo.updateApp(observed)
         }
         Logger.i {
-            "Dropped the binding for $packageName: a same-version external install was observed " +
-                "(boundAt=${systemInfo.lastUpdateTime}, updateAvailable=${observed.isUpdateAvailable})"
+            "External package change via fallback: $packageName " +
+                "DB v${app.installedVersionName}(${app.installedVersionCode}) -> " +
+                "System v${systemInfo.versionName}(${systemInfo.versionCode}), " +
+                "updateAvailable=${observed.isUpdateAvailable}"
         }
-        runBackfillBounded {
-            try {
-                repo.checkForUpdates(packageName)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Logger.e(e) { "Backstop update check failed for $packageName" }
-            }
-        }
+        scheduleBackstopUpdateCheck(packageName, repo)
     }
 
     private suspend fun onPackageRemoved(packageName: String) {

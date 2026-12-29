@@ -1,6 +1,5 @@
 package zed.rainxch.githubstore.app.navigation
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -45,6 +45,8 @@ import zed.rainxch.core.presentation.components.buttons.KomiIconButtonSize
 import zed.rainxch.core.presentation.components.buttons.KomiSegmented
 import zed.rainxch.core.presentation.components.buttons.KomiSegmentedItem
 import zed.rainxch.core.presentation.components.discovery.DiscoveryPlatformButton
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchMode
+import zed.rainxch.core.presentation.components.feedback.KomiStateSwitchSlot
 import zed.rainxch.core.presentation.components.layout.KomiStageRail
 import zed.rainxch.core.presentation.components.overlays.rememberKomiToastState
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
@@ -54,11 +56,9 @@ import zed.rainxch.core.presentation.layout.EXPLORE_GRID_HORIZONTAL_PAD
 import zed.rainxch.core.presentation.layout.EXPLORE_STAGE_MAX_WIDTH
 import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalChromePlacement
-import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.locals.LocalSceneTicket
 import zed.rainxch.core.presentation.personality.ClassicPersonality
-import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 import zed.rainxch.core.presentation.spacing.Spacing
 import zed.rainxch.core.presentation.testing.KomiTestTags
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
@@ -234,6 +234,21 @@ private fun ObserveExploreHubEffects(
 }
 
 @Suppress("LongParameterList")
+private class ExploreTabDirectionHolder(
+    var lastTab: ExploreHubTab,
+    var forward: Boolean,
+)
+
+@Composable
+private fun rememberTabDirection(selectedTab: ExploreHubTab): Boolean {
+    val holder = remember { ExploreTabDirectionHolder(selectedTab, true) }
+    if (holder.lastTab != selectedTab) {
+        holder.forward = selectedTab.ordinal >= holder.lastTab.ordinal
+        holder.lastTab = selectedTab
+    }
+    return holder.forward
+}
+
 @Composable
 private fun ExploreHubHeaderRow(
     selectedTab: ExploreHubTab,
@@ -355,8 +370,7 @@ private fun ExploreHubBody(
     onHomeAction: (HomeAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val motion = LocalPersonality.current.motion
-    val isResizing = LocalIsContinuousResizing.current
+    val forward = rememberTabDirection(selectedTab)
     val dispatchFeedAction: (FeedAction) -> Unit = { action ->
         when (action) {
             FeedAction.OnSearchClick -> onNavigateToSearch()
@@ -382,17 +396,10 @@ private fun ExploreHubBody(
             onOpenPlatformPicker = onOpenPlatformPicker,
             onNavigateToSearch = onNavigateToSearch,
         )
-        AnimatedContent(
+        KomiStateSwitchSlot(
             targetState = selectedTab,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            transitionSpec = {
-                KomiMotionSpecs.segmentedSwitch(
-                    motion = motion,
-                    forward = targetState.ordinal >= initialState.ordinal,
-                    resizing = isResizing,
-                )
-            },
-            label = "explore-hub-segment",
+            mode = KomiStateSwitchMode.Segment(forward = forward),
         ) { tab ->
             when (tab) {
                 ExploreHubTab.DISCOVER -> {

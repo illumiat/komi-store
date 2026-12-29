@@ -168,9 +168,17 @@ private fun MangaButton(
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val pressProgress =
-        animateFloatAsState(if (pressed && active) 1f else 0f, label = "komiButtonPress")
+        animateFloatAsState(
+            targetValue = if (pressed && active) 1f else 0f,
+            animationSpec = personality.motion.fastSpatial(),
+            label = "komiButtonPress",
+        )
     val hoverProgress =
-        animateFloatAsState(if (hovered && active) 1f else 0f, label = "komiButtonHover")
+        animateFloatAsState(
+            targetValue = if (hovered && active) 1f else 0f,
+            animationSpec = personality.motion.fastSpatial(),
+            label = "komiButtonHover",
+        )
 
     val pressModifier =
         if (!stamped) {

@@ -24,6 +24,7 @@ import zed.rainxch.core.data.services.UpdateScheduler
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.installation.InstallSource
 import zed.rainxch.core.domain.model.installation.InstalledApp
+import zed.rainxch.core.domain.model.installation.hasInstallProvenance
 import zed.rainxch.core.domain.model.installation.hasPendingIdentity
 import zed.rainxch.core.domain.model.installation.normalizeInstalledTag
 import zed.rainxch.core.domain.repository.ExternalImportRepository
@@ -276,6 +277,7 @@ class GithubStoreApp : Application() {
         existing: InstalledApp,
         repo: InstalledAppsRepository,
     ) {
+        if (existing.isUpdateAvailable || existing.hasInstallProvenance) return
         val latestTag = existing.latestVersion ?: return
         if (existing.installedVersion == latestTag) return
         try {

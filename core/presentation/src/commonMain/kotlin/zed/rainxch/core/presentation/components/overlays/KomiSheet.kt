@@ -1,6 +1,5 @@
 package zed.rainxch.core.presentation.components.overlays
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,15 +31,11 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -64,7 +59,6 @@ import zed.rainxch.core.presentation.personality.manga.MangaPaper
 import zed.rainxch.core.presentation.personality.manga.decoration.hardShadow
 import zed.rainxch.core.presentation.personality.manga.decoration.screentoneCorner
 import zed.rainxch.core.presentation.personality.mangaPersonality
-import zed.rainxch.core.presentation.personality.model.MotionLevel
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 
 @Composable
@@ -168,13 +162,15 @@ private fun MangaBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = personality.colors
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
+    val sheetState =
+        rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
+    val dismissHost = rememberSheetDismissHost(sheetState, personality.motion.animates, onDismiss)
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissHost.onSheetDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
         shape = RectangleShape,
@@ -183,20 +179,25 @@ private fun MangaBottomSheet(
         scrimColor = colors.scrimOverlay,
         dragHandle = null,
     ) {
-        Column(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(4.dp).background(colors.outline))
-            MangaSheetInner(
-                personality = personality,
-                title = title,
-                titleJp = titleJp,
-                footer = footer,
-                screentone = screentone,
-                grabber = true,
-                reserveCloseSpace = false,
-                contentPadding = PaddingSpec(top = 14.dp, bottom = 22.dp),
-                maxHeight = screenHeight * 0.85f,
-                content = content,
-            )
+        CompositionLocalProvider(
+            LocalOverlayDismiss provides dismissHost.dismiss,
+            LocalOverlayDismissWithAction provides dismissHost.dismissWithAction,
+        ) {
+            Column(Modifier.fillMaxWidth().blockOverlayInputWhileClosing(dismissHost.isClosing)) {
+                Box(Modifier.fillMaxWidth().height(4.dp).background(colors.outline))
+                MangaSheetInner(
+                    personality = personality,
+                    title = title,
+                    titleJp = titleJp,
+                    footer = footer,
+                    screentone = screentone,
+                    grabber = true,
+                    reserveCloseSpace = false,
+                    contentPadding = PaddingSpec(top = 14.dp, bottom = 22.dp),
+                    maxHeight = screenHeight * 0.85f,
+                    content = content,
+                )
+            }
         }
     }
 }
@@ -216,17 +217,10 @@ private fun MangaCenterDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = personality.colors
-    val motionOff = personality.motion.level == MotionLevel.OFF
-    var shown by remember { mutableStateOf(motionOff) }
-    LaunchedEffect(Unit) { shown = true }
-    val progress by animateFloatAsState(
-        targetValue = if (shown) 1f else 0f,
-        animationSpec = personality.motion.defaultSpatial(),
-        label = "komiSheetPop",
-    )
+    val dialogHost = rememberDialogDismissHost(onDismiss)
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (dismissible) dialogHost.dismiss() },
         properties =
             DialogProperties(
                 usePlatformDefaultWidth = false,
@@ -234,40 +228,36 @@ private fun MangaCenterDialog(
                 dismissOnClickOutside = dismissible,
             ),
     ) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Box(
-                modifier =
-                    modifier
-                        .widthIn(max = maxWidth)
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val p = progress
-                            scaleX = 0.92f + 0.08f * p
-                            scaleY = 0.92f + 0.08f * p
-                            alpha = p
-                            rotationZ = -0.5f * (1f - p)
-                        }.hardShadow(DpOffset(14.dp, 14.dp), colors.shadow)
-                        .background(colors.background)
-                        .border(personality.shape.borderPanel + 1.dp, colors.outline),
-            ) {
-                MangaSheetInner(
-                    personality = personality,
-                    title = title,
-                    titleJp = titleJp,
-                    footer = footer,
-                    screentone = screentone,
-                    grabber = false,
-                    reserveCloseSpace = dismissible,
-                    contentPadding = PaddingSpec(top = 20.dp, bottom = 24.dp),
-                    maxHeight = screenHeight * 0.9f,
-                    content = content,
-                )
-                if (dismissible) {
-                    CloseStamp(
+        OverlayDialogTransitionHost(host = dialogHost) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier =
+                        modifier
+                            .widthIn(max = maxWidth)
+                            .fillMaxWidth()
+                            .hardShadow(DpOffset(14.dp, 14.dp), colors.shadow)
+                            .background(colors.background)
+                            .border(personality.shape.borderPanel + 1.dp, colors.outline),
+                ) {
+                    MangaSheetInner(
                         personality = personality,
-                        onClose = onDismiss,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                        title = title,
+                        titleJp = titleJp,
+                        footer = footer,
+                        screentone = screentone,
+                        grabber = false,
+                        reserveCloseSpace = dismissible,
+                        contentPadding = PaddingSpec(top = 20.dp, bottom = 24.dp),
+                        maxHeight = screenHeight * 0.9f,
+                        content = content,
                     )
+                    if (dismissible) {
+                        CloseStamp(
+                            personality = personality,
+                            onClose = dialogHost.dismiss,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
+                        )
+                    }
                 }
             }
         }
@@ -424,40 +414,55 @@ private fun ClassicBottomSheet(
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = LocalPersonality.current.colors
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
+    val personality = LocalPersonality.current
+    val colors = personality.colors
+    val sheetState =
+        rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
+    val dismissHost = rememberSheetDismissHost(sheetState, personality.motion.animates, onDismiss)
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissHost.onSheetDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
         containerColor = colors.surfaceContainerHigh,
         contentColor = colors.onSurface,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().heightIn(max = screenHeight * 0.85f)
-                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        CompositionLocalProvider(
+            LocalOverlayDismiss provides dismissHost.dismiss,
+            LocalOverlayDismissWithAction provides dismissHost.dismissWithAction,
         ) {
-            if (title != null) {
-                KomiText(
-                    text = title,
-                    role = KomiTextRole.CardTitle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(16.dp))
-            }
             Column(
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                content = content,
-            )
-            if (footer != null) {
-                Spacer(Modifier.height(16.dp))
-                footer()
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = screenHeight * 0.85f)
+                        .blockOverlayInputWhileClosing(dismissHost.isClosing)
+                        .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            ) {
+                if (title != null) {
+                    KomiText(
+                        text = title,
+                        role = KomiTextRole.CardTitle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    content = content,
+                )
+                if (footer != null) {
+                    Spacer(Modifier.height(16.dp))
+                    footer()
+                }
             }
         }
     }
@@ -476,9 +481,10 @@ private fun ClassicCenterDialog(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LocalPersonality.current.colors
+    val dialogHost = rememberDialogDismissHost(onDismiss)
 
     BasicAlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (dismissible) dialogHost.dismiss() },
         modifier = modifier,
         properties =
             DialogProperties(
@@ -486,31 +492,36 @@ private fun ClassicCenterDialog(
                 dismissOnClickOutside = dismissible,
             ),
     ) {
-        Surface(
-            modifier = Modifier.widthIn(max = maxWidth).heightIn(max = screenHeight * 0.9f),
-            shape = RoundedCornerShape(LocalPersonality.current.shape.corner),
-            color = colors.surfaceContainerHigh,
-            contentColor = colors.onSurface,
-            tonalElevation = 6.dp,
-        ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
-                if (title != null) {
-                    KomiText(
-                        text = title,
-                        role = KomiTextRole.CardTitle,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+        OverlayDialogTransitionHost(host = dialogHost) {
+            Surface(
+                modifier = Modifier.widthIn(max = maxWidth).heightIn(max = screenHeight * 0.9f),
+                shape = RoundedCornerShape(LocalPersonality.current.shape.corner),
+                color = colors.surfaceContainerHigh,
+                contentColor = colors.onSurface,
+                tonalElevation = 6.dp,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                    if (title != null) {
+                        KomiText(
+                            text = title,
+                            role = KomiTextRole.CardTitle,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                    }
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()),
+                        content = content,
                     )
-                    Spacer(Modifier.height(16.dp))
-                }
-                Column(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    content = content,
-                )
-                if (footer != null) {
-                    Spacer(Modifier.height(24.dp))
-                    footer()
+                    if (footer != null) {
+                        Spacer(Modifier.height(24.dp))
+                        footer()
+                    }
                 }
             }
         }

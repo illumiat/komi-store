@@ -37,6 +37,7 @@ import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.icon.KomiIcon
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismiss
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -73,6 +74,7 @@ fun SearchFiltersSheet(
         onDismiss = onDismiss,
         placement = KomiSheetPlacement.Bottom,
     ) {
+        val dismiss = rememberOverlayDismiss(onDismiss)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -145,7 +147,7 @@ fun SearchFiltersSheet(
             Spacer(Modifier.height(4.dp))
 
             KomiButton(
-                onClick = onDismiss,
+                onClick = dismiss,
                 label = stringResource(Res.string.search_filters_apply),
                 variant = KomiButtonVariant.Primary,
                 size = KomiButtonSize.Lg,

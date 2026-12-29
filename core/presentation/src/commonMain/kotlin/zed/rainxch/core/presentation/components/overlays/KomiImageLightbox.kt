@@ -43,10 +43,11 @@ fun KomiImageLightbox(
     closeContentDescription: String? = null,
 ) {
     val activeUrl = imageUrl?.takeIf { it.isNotBlank() } ?: return
-    PlatformBackHandler(enabled = true, onBack = onDismiss)
+    val dialogHost = rememberDialogDismissHost(onDismiss)
+    PlatformBackHandler(enabled = true, onBack = dialogHost.dismiss)
 
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dialogHost.dismiss,
         properties =
             DialogProperties(
                 dismissOnBackPress = true,
@@ -54,76 +55,79 @@ fun KomiImageLightbox(
                 usePlatformDefaultWidth = false,
             ),
     ) {
-        var scale by remember(activeUrl) { mutableFloatStateOf(MIN_ZOOM_SCALE) }
-        var offset by remember(activeUrl) { mutableStateOf(Offset.Zero) }
+        OverlayDialogTransitionHost(host = dialogHost, modifier = modifier.fillMaxSize()) {
+            val dismiss = dialogHost.dismiss
+            var scale by remember(activeUrl) { mutableFloatStateOf(MIN_ZOOM_SCALE) }
+            var offset by remember(activeUrl) { mutableStateOf(Offset.Zero) }
 
-        Surface(
-            modifier = modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.scrim,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .pointerInput(activeUrl) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (scale > MIN_ZOOM_SCALE) {
-                                        scale = MIN_ZOOM_SCALE
-                                        offset = Offset.Zero
-                                    } else {
-                                        scale = DOUBLE_TAP_ZOOM_SCALE
-                                    }
-                                },
-                                onTap = {
-                                    if (scale <= MIN_ZOOM_SCALE) onDismiss()
-                                },
-                            )
-                        }.pointerInput(activeUrl) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                val nextScale = (scale * zoom).coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
-                                scale = nextScale
-                                offset =
-                                    if (nextScale <= MIN_ZOOM_SCALE) {
-                                        Offset.Zero
-                                    } else {
-                                        val limit = (nextScale - MIN_ZOOM_SCALE) * PAN_CLAMP_FACTOR
-                                        Offset(
-                                            x = (offset.x + pan.x).coerceIn(-limit, limit),
-                                            y = (offset.y + pan.y).coerceIn(-limit, limit),
-                                        )
-                                    }
-                            }
-                        },
-                contentAlignment = Alignment.Center,
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.scrim,
             ) {
-                GitHubStoreImage(
-                    imageModel = { activeUrl },
-                    contentScale = ContentScale.Fit,
-                    contentDescription = contentDescription,
+                Box(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .padding(16.dp)
-                            .graphicsLayer(
-                                scaleX = scale,
-                                scaleY = scale,
-                                translationX = offset.x,
-                                translationY = offset.y,
-                            ),
-                )
-
-                FilledTonalIconButton(
-                    onClick = onDismiss,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(16.dp),
+                            .pointerInput(activeUrl, dismiss) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (scale > MIN_ZOOM_SCALE) {
+                                            scale = MIN_ZOOM_SCALE
+                                            offset = Offset.Zero
+                                        } else {
+                                            scale = DOUBLE_TAP_ZOOM_SCALE
+                                        }
+                                    },
+                                    onTap = {
+                                        if (scale <= MIN_ZOOM_SCALE) dismiss()
+                                    },
+                                )
+                            }.pointerInput(activeUrl) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    val nextScale = (scale * zoom).coerceIn(MIN_ZOOM_SCALE, MAX_ZOOM_SCALE)
+                                    scale = nextScale
+                                    offset =
+                                        if (nextScale <= MIN_ZOOM_SCALE) {
+                                            Offset.Zero
+                                        } else {
+                                            val limit = (nextScale - MIN_ZOOM_SCALE) * PAN_CLAMP_FACTOR
+                                            Offset(
+                                                x = (offset.x + pan.x).coerceIn(-limit, limit),
+                                                y = (offset.y + pan.y).coerceIn(-limit, limit),
+                                            )
+                                        }
+                                }
+                            },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = closeContentDescription,
+                    GitHubStoreImage(
+                        imageModel = { activeUrl },
+                        contentScale = ContentScale.Fit,
+                        contentDescription = contentDescription,
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .padding(16.dp)
+                                .graphicsLayer(
+                                    scaleX = scale,
+                                    scaleY = scale,
+                                    translationX = offset.x,
+                                    translationY = offset.y,
+                                ),
                     )
+
+                    FilledTonalIconButton(
+                        onClick = dismiss,
+                        modifier =
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(16.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = closeContentDescription,
+                        )
+                    }
                 }
             }
         }
