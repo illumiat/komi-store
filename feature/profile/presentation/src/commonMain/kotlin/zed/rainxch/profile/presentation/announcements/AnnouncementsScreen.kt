@@ -2,6 +2,7 @@ package zed.rainxch.profile.presentation.announcements
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.bars.KomiTopBarSize
 import zed.rainxch.core.presentation.components.buttons.KomiButtonVariant
 import zed.rainxch.core.presentation.components.buttons.KomiIconButton
+import zed.rainxch.core.presentation.components.layout.stageRailSideInset
 import zed.rainxch.core.presentation.components.refresh.KomiPullToRefresh
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.layout.withoutBottom
@@ -89,41 +91,44 @@ fun AnnouncementsScreen(
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding =
-                        PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 16.dp,
-                            bottom = 16.dp + bottomInset,
-                        ),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (state.refreshFailed) {
-                        item {
-                            KomiText(
-                                text = stringResource(Res.string.announcements_refresh_failed),
-                                role = KomiTextRole.Caption,
-                                color = colors.onSurfaceVariant,
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val sidePad = stageRailSideInset(maxWidth, ANNOUNCEMENTS_STAGE_MAX_WIDTH) + 16.dp
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding =
+                            PaddingValues(
+                                start = sidePad,
+                                end = sidePad,
+                                top = 12.dp,
+                                bottom = 16.dp + bottomInset,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (state.refreshFailed) {
+                            item {
+                                KomiText(
+                                    text = stringResource(Res.string.announcements_refresh_failed),
+                                    role = KomiTextRole.Caption,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        items(state.items, key = { it.id }) { announcement ->
+                            AnnouncementCard(
+                                announcement = announcement,
+                                isAcknowledged = announcement.id in state.acknowledgedIds,
+                                isExpanded = announcement.id in state.expandedIds,
+                                onToggleExpand = {
+                                    onAction(AnnouncementsAction.OnToggleExpand(announcement.id))
+                                },
+                                onCtaClick = { onAction(AnnouncementsAction.OnCtaClick(announcement)) },
+                                onDismissClick = { onAction(AnnouncementsAction.OnDismissClick(announcement)) },
+                                onAcknowledgeClick = {
+                                    onAction(AnnouncementsAction.OnAcknowledgeClick(announcement))
+                                },
                             )
                         }
-                    }
-
-                    items(state.items, key = { it.id }) { announcement ->
-                        AnnouncementCard(
-                            announcement = announcement,
-                            isAcknowledged = announcement.id in state.acknowledgedIds,
-                            isExpanded = announcement.id in state.expandedIds,
-                            onToggleExpand = {
-                                onAction(AnnouncementsAction.OnToggleExpand(announcement.id))
-                            },
-                            onCtaClick = { onAction(AnnouncementsAction.OnCtaClick(announcement)) },
-                            onDismissClick = { onAction(AnnouncementsAction.OnDismissClick(announcement)) },
-                            onAcknowledgeClick = {
-                                onAction(AnnouncementsAction.OnAcknowledgeClick(announcement))
-                            },
-                        )
                     }
                 }
             }
@@ -140,3 +145,5 @@ fun AnnouncementsScreen(
         )
     }
 }
+
+private val ANNOUNCEMENTS_STAGE_MAX_WIDTH = 840.dp

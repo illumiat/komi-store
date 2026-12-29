@@ -3,10 +3,9 @@ package zed.rainxch.profile.presentation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +37,7 @@ import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.locals.LocalChromePlacement
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.ClassicPersonality
+import zed.rainxch.core.presentation.personality.MangaPersonality
 import zed.rainxch.core.presentation.personality.utils.PersonalityPreview
 import zed.rainxch.core.presentation.utils.ObserveAsEvents
 import zed.rainxch.core.presentation.utils.arrowKeyScroll
@@ -50,7 +52,6 @@ import zed.rainxch.profile.presentation.components.SocialListSheet
 import zed.rainxch.profile.presentation.components.profileSections
 
 private val PROFILE_NARROW_STAGE_WIDTH = 680.dp
-private val PROFILE_WORKSPACE_STAGE_WIDTH = 840.dp
 private val PROFILE_TWO_PANE_MIN_CANVAS_WIDTH = 612.dp
 
 @Composable
@@ -271,7 +272,13 @@ fun ProfileScreen(
             },
         toastState = toastState,
     ) { innerPadding ->
-        BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom())) {
+        BoxWithConstraints(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding.withoutBottom())
+                    .consumeWindowInsets(innerPadding.withoutBottom()),
+        ) {
             val isTwoPane = maxWidth >= PROFILE_TWO_PANE_MIN_CANVAS_WIDTH && workspaceContent != null
             val bottomPadding = innerPadding.calculateBottomPadding()
             val dispatchAction: (ProfileAction) -> Unit = { action ->
@@ -291,6 +298,10 @@ fun ProfileScreen(
             }
 
             if (isTwoPane) {
+                val personality = LocalPersonality.current
+                val isManga = personality is MangaPersonality
+                val dividerColor = if (isManga) personality.colors.outline else personality.colors.outlineVariant
+                val dividerWidth = if (isManga) 2.dp else 1.dp
                 KomiMasterDetailLayout(
                     activeDetailKey = state.activeWorkspace,
                     onBackFromDetail = {},
@@ -301,7 +312,18 @@ fun ProfileScreen(
                         LazyColumn(
                             state = listState,
                             contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 16.dp + bottomPadding),
-                            modifier = Modifier.fillMaxSize().arrowKeyScroll(listState, autoFocus = true),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .drawBehind {
+                                        val stroke = dividerWidth.toPx()
+                                        drawLine(
+                                            color = dividerColor,
+                                            start = Offset(size.width - stroke / 2f, 0f),
+                                            end = Offset(size.width - stroke / 2f, size.height),
+                                            strokeWidth = stroke,
+                                        )
+                                    }.arrowKeyScroll(listState, autoFocus = true),
                         ) {
                             profileSections(
                                 state = state,
@@ -310,17 +332,11 @@ fun ProfileScreen(
                                 isTwoPane = true,
                                 onAction = dispatchAction,
                             )
-                            item { Spacer(Modifier.height(24.dp)) }
                         }
                     },
                     detailPane = { section ->
                         Box(modifier = Modifier.fillMaxSize()) {
-                            KomiStageRail(
-                                maxWidth = PROFILE_WORKSPACE_STAGE_WIDTH,
-                                modifier = Modifier.fillMaxSize().padding(bottom = bottomPadding),
-                            ) {
-                                workspaceContent(section)
-                            }
+                            workspaceContent(section)
                         }
                     },
                 )
@@ -344,7 +360,6 @@ fun ProfileScreen(
                                 isTwoPane = false,
                                 onAction = dispatchAction,
                             )
-                            item { Spacer(Modifier.height(32.dp)) }
                         }
                     }
                 }

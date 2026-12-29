@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
+import zed.rainxch.core.presentation.components.adaptive.rememberPreferFadeNavigation
 import zed.rainxch.core.presentation.locals.LocalAnimatedVisibilityScope
 import zed.rainxch.core.presentation.locals.LocalPersonality
 import zed.rainxch.core.presentation.personality.MangaPersonality
@@ -62,7 +63,8 @@ fun KomiPredictiveBackFrame(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val transition = LocalAnimatedVisibilityScope.current?.transition
+    val preferFade = rememberPreferFadeNavigation()
+    val transition = if (preferFade) null else LocalAnimatedVisibilityScope.current?.transition
     val personality = LocalPersonality.current
     val motion = personality.motion
     val colors = personality.colors
@@ -86,11 +88,11 @@ fun KomiPredictiveBackFrame(
     val borderColor = if (isManga) colors.outline else colors.outlineVariant
     val stageCanvas = colors.stageCanvas
     val dynamicShape = remember(maxCorner, progressState) { DynamicCornerShape(maxCorner) { progressState.value } }
-
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
+    val frameModifier =
+        if (preferFade) {
+            Modifier
+        } else {
+            Modifier
                 .graphicsLayer {
                     val p = progressState.value.coerceIn(0f, 1f)
                     shape = dynamicShape
@@ -112,8 +114,10 @@ fun KomiPredictiveBackFrame(
                     } else {
                         drawContent()
                     }
-                },
-    ) {
+                }
+        }
+
+    Box(modifier = modifier.fillMaxSize().then(frameModifier)) {
         content()
     }
 }

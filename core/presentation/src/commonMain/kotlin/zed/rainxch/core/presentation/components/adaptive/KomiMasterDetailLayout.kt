@@ -101,6 +101,7 @@ fun <T : Any> KomiMasterDetailLayout(
 ) {
     val motion = LocalPersonality.current.motion
     val isResizing = LocalIsContinuousResizing.current
+    val preferFade = rememberPreferFadeNavigation()
 
     // Track compact drill-in/out explicitly so exiting detail keeps its content until the animation settles.
     val drillTransition = updateTransition(targetState = activeDetailKey != null, label = "master-detail-drill")
@@ -170,11 +171,11 @@ fun <T : Any> KomiMasterDetailLayout(
                 modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     if (targetState) {
-                        KomiMotionSpecs.drillInEnter(motion, isResizing) togetherWith
+                        KomiMotionSpecs.drillInEnter(motion, isResizing, preferFade) togetherWith
                             KomiMotionSpecs.drillInExit(motion)
                     } else {
-                        KomiMotionSpecs.drillOutEnter(motion, isResizing) togetherWith
-                            KomiMotionSpecs.drillOutExit(motion, isResizing)
+                        KomiMotionSpecs.drillOutEnter(motion, isResizing, preferFade) togetherWith
+                            KomiMotionSpecs.drillOutExit(motion, isResizing, preferFade)
                     }
                 },
             ) { showingDetail ->

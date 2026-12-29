@@ -70,6 +70,7 @@ import zed.rainxch.githubstore.core.presentation.res.show_less
 import zed.rainxch.githubstore.core.presentation.res.whats_new
 import kotlin.math.abs
 
+@Suppress("LongParameterList")
 fun LazyListScope.whatsNew(
     release: GithubRelease,
     isExpanded: Boolean,
@@ -78,66 +79,60 @@ fun LazyListScope.whatsNew(
     measuredHeightPx: Float?,
     onMeasured: (Float) -> Unit,
     onReadMore: (() -> Unit)? = null,
+    topPadding: Dp = 0.dp,
 ) {
-    item {
+    item(key = "whats_new") {
         val colors = LocalPersonality.current.colors
-        Spacer(Modifier.height(20.dp))
-
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = topPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            KomiText(
-                text = stringResource(Res.string.whats_new),
-                role = KomiTextRole.SectionTitle,
-                color = colors.onBackground,
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                KomiText(
+                    text = stringResource(Res.string.whats_new),
+                    role = KomiTextRole.SectionTitle,
+                    color = colors.onBackground,
+                )
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                color = colors.surface,
+                                shape = RoundedCornerShape(LocalPersonality.current.shape.corner),
+                            ).padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KomiText(
+                        text = release.tagName,
+                        role = KomiTextRole.CardTitle,
+                        color = colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    KomiText(
+                        text = formatIsoDateOrRaw(release.publishedAt),
+                        role = KomiTextRole.Caption,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            ExpandableMarkdownContent(
+                release = release,
+                collapsedHeight = collapsedHeight,
+                isExpanded = isExpanded,
+                onToggleExpanded = onReadMore ?: onToggleExpanded,
+                measuredHeightPx = measuredHeightPx,
+                onMeasured = onMeasured,
             )
         }
-
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = colors.surface,
-                        shape = RoundedCornerShape(LocalPersonality.current.shape.corner),
-                    ).padding(horizontal = 14.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            KomiText(
-                text = release.tagName,
-                role = KomiTextRole.CardTitle,
-                color = colors.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            KomiText(
-                text = formatIsoDateOrRaw(release.publishedAt),
-                role = KomiTextRole.Caption,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-    }
-
-    item(key = "whats_new_markdown") {
-        Spacer(Modifier.height(12.dp))
-
-        ExpandableMarkdownContent(
-            release = release,
-            collapsedHeight = collapsedHeight,
-            isExpanded = isExpanded,
-            onToggleExpanded = onReadMore ?: onToggleExpanded,
-            measuredHeightPx = measuredHeightPx,
-            onMeasured = onMeasured,
-        )
     }
 }
 

@@ -170,7 +170,7 @@ private fun MarkdownViewerScreen(
                                         is MarkdownRenderBlock.ImageWall -> {
                                             MarkdownImageWall(
                                                 items = chunk.items,
-                                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                                modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
 
@@ -181,7 +181,7 @@ private fun MarkdownViewerScreen(
                                                 typography = typography,
                                                 imageTransformer = imageTransformer,
                                                 components = components,
-                                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                                modifier = Modifier.fillMaxWidth(),
                                             )
                                         }
                                     }

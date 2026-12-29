@@ -195,6 +195,12 @@ public fun zed.rainxch.core.presentation.components.adaptive.rememberIsWideShell
   params:
 
 @Composable
+public fun zed.rainxch.core.presentation.components.adaptive.rememberPreferFadeNavigation(): kotlin.Boolean
+  skippable: false
+  restartable: false
+  params:
+
+@Composable
 public fun zed.rainxch.core.presentation.components.badge.KomiBadge(modifier: androidx.compose.ui.Modifier, count: kotlin.Int?, dot: kotlin.Boolean, tone: zed.rainxch.core.presentation.components.badge.KomiBadgeTone, size: zed.rainxch.core.presentation.components.badge.KomiBadgeSize, max: kotlin.Int, tilt: kotlin.Boolean, animate: kotlin.Boolean, contentDescription: kotlin.String?): kotlin.Unit
   skippable: true
   restartable: true

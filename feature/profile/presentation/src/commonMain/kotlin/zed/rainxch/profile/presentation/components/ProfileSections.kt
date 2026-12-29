@@ -94,12 +94,12 @@ fun LazyListScope.profileSections(
     }
 
     item(key = "library_header") {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         KomiText(
             text = stringResource(Res.string.profile_section_library),
             role = KomiTextRole.SectionTitle,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
     }
     item(key = "library_list") {
         KomiList(
@@ -123,12 +123,12 @@ private fun LazyListScope.profileSecondarySections(
 ) {
 
     item(key = "updates_header") {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         KomiText(
             text = stringResource(Res.string.profile_section_updates),
             role = KomiTextRole.SectionTitle,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
     }
     item(key = "updates_list") {
         KomiList(
@@ -147,12 +147,12 @@ private fun LazyListScope.profileSecondarySections(
     }
 
     item(key = "app_header") {
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(12.dp))
         KomiText(
             text = stringResource(Res.string.section_app_block),
             role = KomiTextRole.SectionTitle,
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
     }
     item(key = "app_list") {
         KomiList(

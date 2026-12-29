@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -142,6 +145,11 @@ fun InboxWorkspacePane(
     viewModel: InboxViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val bottomInset =
+        WindowInsets.systemBars
+            .only(WindowInsetsSides.Bottom)
+            .asPaddingValues()
+            .calculateBottomPadding()
     InboxContent(
         state = state,
         onSelectTab = viewModel::selectTab,
@@ -152,6 +160,7 @@ fun InboxWorkspacePane(
         onMarkDoneRemotely = viewModel::markDoneRemotely,
         onMuteRemotely = viewModel::muteThreadRemotely,
         onOpenTarget = onOpenTarget,
+        bottomInset = bottomInset,
         modifier = modifier.fillMaxSize(),
     )
 }
@@ -269,7 +278,6 @@ private fun InboxContent(
                             workListItems(state.myPulls, state.isLoadingWorkItems, onOpen = openWorkItem)
                         }
                     }
-                    item(key = "bottom_spacer") { Spacer(Modifier.height(24.dp)) }
                 }
             }
         }

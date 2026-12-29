@@ -52,13 +52,14 @@ fun LazyListScope.header(
     state: DetailsState,
     onAction: (DetailsAction) -> Unit,
 ) {
-    item {
-        if (state.repository != null) {
+    val headerRepository = state.repository
+    if (headerRepository != null) {
+        item(key = "app_header") {
             SelectionContainer {
                 AppHeader(
                     author = state.userProfile,
                     release = state.selectedRelease,
-                    repository = state.repository,
+                    repository = headerRepository,
                     installedApp = state.installedApp,
                     installedApps = state.installedApps,
                     onSelectInstalledApp = { packageName ->
@@ -77,7 +78,7 @@ fun LazyListScope.header(
                     onOwnerClick = {
                         onAction(
                             DetailsAction.OpenDeveloperProfile(
-                                state.repository.owner.login,
+                                headerRepository.owner.login,
                             ),
                         )
                     },

@@ -3,9 +3,7 @@ package zed.rainxch.details.presentation.components.sections
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.compose.Markdown
 import com.mikepenz.markdown.model.rememberMarkdownState
@@ -40,43 +39,35 @@ import zed.rainxch.details.presentation.utils.ProvideLanguageLinkInterceptor
 import zed.rainxch.githubstore.core.presentation.res.Res
 import zed.rainxch.githubstore.core.presentation.res.about_this_app
 
+@Suppress("LongParameterList")
 fun LazyListScope.about(
     readmeBlocks: ImmutableList<MarkdownRenderBlock>?,
     readmeLanguage: String?,
     readmeKey: String = "",
     onTranslateLanguage: ((String) -> Unit)? = null,
     onOpenInternalMarkdown: ((String) -> Unit)? = null,
+    topPadding: Dp = 0.dp,
 ) {
     item(key = "about_header") {
         val colors = LocalPersonality.current.colors
-        Spacer(Modifier.height(20.dp))
-
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = topPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            KomiText(
+                text = stringResource(Res.string.about_this_app),
+                role = KomiTextRole.SectionTitle,
+                color = colors.onBackground,
+            )
+            readmeLanguage?.let {
                 KomiText(
-                    text = stringResource(Res.string.about_this_app),
-                    role = KomiTextRole.SectionTitle,
-                    color = colors.onBackground,
+                    text = it,
+                    role = KomiTextRole.Caption,
+                    color = colors.outline,
                 )
-                readmeLanguage?.let {
-                    KomiText(
-                        text = it,
-                        role = KomiTextRole.Caption,
-                        color = colors.outline,
-                    )
-                }
             }
         }
-        Spacer(Modifier.height(8.dp))
     }
 
     if (readmeBlocks == null) {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -180,7 +181,11 @@ fun TweaksRoot(
                 onBackFromDetail = onNavigateBack,
                 minCanvasWidth = TWEAKS_TWO_PANE_MIN_CANVAS_WIDTH,
                 masterWidthFor = ::defaultMasterColumnWidth,
-                modifier = Modifier.fillMaxSize().padding(innerPadding.withoutBottom()),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding.withoutBottom())
+                        .consumeWindowInsets(innerPadding.withoutBottom()),
                 masterPane = {
                     TwoPaneDirectory(
                         state = state,
@@ -268,10 +273,10 @@ private fun TweaksDetailPane(
     Box(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         KomiStageRail(
             maxWidth = TWEAKS_STAGE_MAX_WIDTH,
-            horizontalPadding = 24.dp,
+            horizontalPadding = 16.dp,
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp + bottomInset),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp + bottomInset),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (query.isNotBlank()) {

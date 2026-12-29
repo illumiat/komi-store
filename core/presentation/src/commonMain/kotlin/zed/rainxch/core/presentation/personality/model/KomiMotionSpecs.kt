@@ -55,9 +55,13 @@ object KomiMotionSpecs {
         motion: PersonalityMotion,
         forward: Boolean,
         resizing: Boolean = false,
+        preferFade: Boolean = false,
     ): ContentTransform {
-        val spatial = motion.layoutSpatial<IntOffset>(resizing = resizing)
         val effects = motion.fastEffects<Float>()
+        if (preferFade) {
+            return fadeIn(animationSpec = effects) togetherWith fadeOut(animationSpec = effects)
+        }
+        val spatial = motion.layoutSpatial<IntOffset>(resizing = resizing)
         val sign = if (forward) 1 else -1
         val enter =
             slideInHorizontally(animationSpec = spatial) { fullWidth ->
@@ -73,26 +77,37 @@ object KomiMotionSpecs {
     fun drillInEnter(
         motion: PersonalityMotion,
         resizing: Boolean = false,
+        preferFade: Boolean = false,
     ): EnterTransition =
-        slideInHorizontally(animationSpec = motion.layoutSpatial(resizing = resizing)) { fullWidth ->
-            (fullWidth * DRILL_IN_ENTER_FRACTION).toInt()
-        } + fadeIn(animationSpec = motion.fastEffects())
+        if (preferFade) {
+            fadeIn(animationSpec = motion.fastEffects())
+        } else {
+            slideInHorizontally(animationSpec = motion.layoutSpatial(resizing = resizing)) { fullWidth ->
+                (fullWidth * DRILL_IN_ENTER_FRACTION).toInt()
+            } + fadeIn(animationSpec = motion.fastEffects())
+        }
 
     fun drillInExit(motion: PersonalityMotion): ExitTransition = fadeOut(animationSpec = motion.fastEffects())
 
     fun drillOutEnter(
         motion: PersonalityMotion,
         resizing: Boolean = false,
+        preferFade: Boolean = false,
     ): EnterTransition =
-        slideInHorizontally(animationSpec = motion.layoutSpatial(resizing = resizing)) { fullWidth ->
-            (fullWidth * DRILL_OUT_ENTER_FRACTION).toInt()
-        } + fadeIn(animationSpec = motion.defaultEffects())
+        if (preferFade) {
+            fadeIn(animationSpec = motion.fastEffects())
+        } else {
+            slideInHorizontally(animationSpec = motion.layoutSpatial(resizing = resizing)) { fullWidth ->
+                (fullWidth * DRILL_OUT_ENTER_FRACTION).toInt()
+            } + fadeIn(animationSpec = motion.defaultEffects())
+        }
 
     fun drillOutExit(
         motion: PersonalityMotion,
         resizing: Boolean = false,
+        preferFade: Boolean = false,
     ): ExitTransition =
-        if (!motion.animates) {
+        if (preferFade || !motion.animates) {
             fadeOut(animationSpec = motion.fastEffects())
         } else {
             slideOutHorizontally(animationSpec = motion.layoutSpatial(resizing = resizing)) { fullWidth ->
@@ -109,12 +124,14 @@ object KomiMotionSpecs {
     fun predictiveBackEnter(
         motion: PersonalityMotion,
         resizing: Boolean = false,
-    ): EnterTransition = drillOutEnter(motion, resizing)
+        preferFade: Boolean = false,
+    ): EnterTransition = drillOutEnter(motion, resizing, preferFade)
 
     fun predictiveBackExit(
         motion: PersonalityMotion,
         resizing: Boolean = false,
-    ): ExitTransition = drillOutExit(motion, resizing)
+        preferFade: Boolean = false,
+    ): ExitTransition = drillOutExit(motion, resizing, preferFade)
 
     fun <T> paneSlide(
         motion: PersonalityMotion,

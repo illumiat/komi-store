@@ -2,9 +2,7 @@ package zed.rainxch.githubstore.app.whatsnew
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -39,7 +37,7 @@ fun WhatsNewSheet(
         val dismiss = rememberOverlayDismiss(onDismiss)
         val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SheetHeader(entry)
@@ -68,8 +66,6 @@ fun WhatsNewSheet(
                     )
                 }
             }
-
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

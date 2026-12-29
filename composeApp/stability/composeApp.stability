@@ -183,6 +183,13 @@ private fun zed.rainxch.githubstore.app.navigation.rememberRailItems(hasUpdates:
     - unreadInbox: STABLE (primitive type)
 
 @Composable
+private fun zed.rainxch.githubstore.app.navigation.rememberTabDirection(selectedTab: zed.rainxch.githubstore.app.navigation.ExploreHubTab): kotlin.Boolean
+  skippable: false
+  restartable: false
+  params:
+    - selectedTab: STABLE (class with no mutable properties)
+
+@Composable
 private fun zed.rainxch.githubstore.app.whatsnew.SheetHeader(entry: zed.rainxch.core.domain.model.announcement.WhatsNewEntry): kotlin.Unit
   skippable: true
   restartable: true

@@ -106,5 +106,30 @@ class UiMotionSlotRulesTest {
             backFrameFile.text.contains("lerp(0.dp, maxCorner"),
             "KomiPredictiveBackFrame.kt must continuously lerp corner radius from 0.dp to maxCorner.",
         )
+        assertTrue(
+            backFrameFile.text.contains("rememberPreferFadeNavigation"),
+            "KomiPredictiveBackFrame.kt must bypass card frame clipping on tablet/desktop fade transitions.",
+        )
+    }
+
+    @Test
+    fun wide_and_desktop_navigation_hosts_and_rail_enforce_fade_and_touch_target_contracts() {
+        val specsFile = production.files.firstOrNull { it.relativePath.endsWith("KomiMotionSpecs.kt") }
+        val appNavFile = production.files.firstOrNull { it.relativePath.endsWith("AppNavigation.kt") }
+        val masterDetailFile = production.files.firstOrNull { it.relativePath.endsWith("KomiMasterDetailLayout.kt") }
+        val stateSlotFile = production.files.firstOrNull { it.relativePath.endsWith("KomiStateSwitchSlot.kt") }
+        val shellFile = production.files.firstOrNull { it.relativePath.endsWith("KomiAdaptiveShell.kt") }
+
+        assertNotNull(specsFile, "KomiMotionSpecs.kt must exist")
+        assertNotNull(appNavFile, "AppNavigation.kt must exist")
+        assertNotNull(masterDetailFile, "KomiMasterDetailLayout.kt must exist")
+        assertNotNull(stateSlotFile, "KomiStateSwitchSlot.kt must exist")
+        assertNotNull(shellFile, "KomiAdaptiveShell.kt must exist")
+
+        assertTrue(specsFile.text.contains("preferFade: Boolean = false"))
+        assertTrue(appNavFile.text.contains("rememberPreferFadeNavigation"))
+        assertTrue(masterDetailFile.text.contains("rememberPreferFadeNavigation"))
+        assertTrue(stateSlotFile.text.contains("rememberPreferFadeNavigation"))
+        assertTrue(shellFile.text.contains("ADAPTIVE_RAIL_ITEM_SIZE: Dp = 48.dp"))
     }
 }
