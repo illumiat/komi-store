@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.delay
+import zed.rainxch.core.presentation.components.adaptive.rememberPreferFadeNavigation
 import zed.rainxch.core.presentation.components.progress.KomiTonalSkeletonCard
 import zed.rainxch.core.presentation.locals.LocalIsContinuousResizing
 import zed.rainxch.core.presentation.locals.LocalPersonality
@@ -48,6 +49,7 @@ fun <T> KomiStateSwitchSlot(
 ) {
     val motion = LocalPersonality.current.motion
     val isResizing = LocalIsContinuousResizing.current
+    val preferFade = rememberPreferFadeNavigation()
 
     AnimatedContent(
         targetState = targetState,
@@ -60,6 +62,7 @@ fun <T> KomiStateSwitchSlot(
                         motion = motion,
                         forward = mode.forward,
                         resizing = isResizing,
+                        preferFade = preferFade,
                     )
                 }
 

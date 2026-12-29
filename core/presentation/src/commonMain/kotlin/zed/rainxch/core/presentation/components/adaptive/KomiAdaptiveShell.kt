@@ -10,13 +10,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +23,9 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,13 +40,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
+import zed.rainxch.core.domain.isDesktop
 import zed.rainxch.core.presentation.components.badge.KomiBadge
 import zed.rainxch.core.presentation.components.badge.KomiBadgeSize
 import zed.rainxch.core.presentation.components.badge.KomiBadgedBox
@@ -60,6 +64,7 @@ import zed.rainxch.core.presentation.testing.KomiTestTags
 // Single shell switch breakpoint across Android, foldables, tablets, and Desktop (VG-01).
 val ADAPTIVE_WIDE_SHELL_WIDTH: Dp = 600.dp
 val ADAPTIVE_RAIL_WIDTH: Dp = 60.dp
+val ADAPTIVE_RAIL_ITEM_SIZE: Dp = 48.dp
 val ADAPTIVE_RAIL_DIVIDER_CLASSIC: Dp = 1.dp
 val ADAPTIVE_RAIL_DIVIDER_MANGA: Dp = 2.dp
 val ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH: Dp = 612.dp
@@ -68,8 +73,50 @@ val ADAPTIVE_DETAILS_MIN_CANVAS_WIDTH: Dp = 720.dp
 private const val RESIZE_SETTLE_DELAY_MS = 160L
 private val RailItemShapeClassic = RoundedCornerShape(14.dp)
 private val RailItemShapeManga = RoundedCornerShape(6.dp)
+private val RailCenterScrollInset = 6.dp
+private val RailCenterMinGap = 6.dp
+private val RailBadgeOffset = 4.dp
+
+internal data class RailVerticalPlacement(
+    val topYPx: Int,
+    val centerYPx: Int,
+    val bottomYPx: Int,
+    val centerMaxHeightPx: Int,
+)
+
+internal fun computeRailVerticalPlacement(
+    containerHeightPx: Int,
+    topHeightPx: Int,
+    bottomHeightPx: Int,
+    minGapPx: Int,
+    measuredCenterHeightPx: Int = 0,
+): RailVerticalPlacement {
+    val safeHeight = containerHeightPx.coerceAtLeast(0)
+    val safeTop = topHeightPx.coerceAtLeast(0)
+    val safeBottom = bottomHeightPx.coerceAtLeast(0)
+    val safeGap = minGapPx.coerceAtLeast(0)
+    val topGap = if (safeTop > 0) safeGap else 0
+    val bottomGap = if (safeBottom > 0) safeGap else 0
+    val bottomY = (safeHeight - safeBottom).coerceAtLeast(safeTop)
+    val minCenterY = safeTop + topGap
+    val centerMaxHeight = (bottomY - bottomGap - minCenterY).coerceAtLeast(0)
+    val clampedCenter = measuredCenterHeightPx.coerceIn(0, centerMaxHeight)
+    val maxCenterY = (bottomY - bottomGap - clampedCenter).coerceAtLeast(minCenterY)
+    val idealCenterY = (safeHeight - clampedCenter) / 2
+    return RailVerticalPlacement(
+        topYPx = 0,
+        centerYPx = idealCenterY.coerceIn(minCenterY, maxCenterY),
+        bottomYPx = bottomY,
+        centerMaxHeightPx = centerMaxHeight,
+    )
+}
 
 fun isWideShellWidth(windowWidth: Dp): Boolean = windowWidth >= ADAPTIVE_WIDE_SHELL_WIDTH
+
+fun shouldPreferFadeNavigation(
+    isDesktopHost: Boolean,
+    windowWidth: Dp,
+): Boolean = isDesktopHost || isWideShellWidth(windowWidth)
 
 fun workspaceCanvasWidthFor(
     windowWidth: Dp,
@@ -83,6 +130,13 @@ fun workspaceCanvasWidthFor(
 
 @Composable
 fun rememberIsWideShell(): Boolean = isWideShellWidth(LocalWindowInfo.current.containerDpSize.width)
+
+@Composable
+fun rememberPreferFadeNavigation(): Boolean =
+    shouldPreferFadeNavigation(
+        isDesktopHost = isDesktop(),
+        windowWidth = LocalWindowInfo.current.containerDpSize.width,
+    )
 
 @Composable
 fun KomiAdaptiveShell(
@@ -189,40 +243,84 @@ private fun KomiRailColumn(
     settingsSelected: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    val hasBottomItem = settingsItem != null && onSettingsClick != null
+    Layout(
         modifier =
             modifier
                 .width(ADAPTIVE_RAIL_WIDTH)
                 .fillMaxHeight()
                 .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            modifier = Modifier.size(28.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            brandMark()
-        }
-        Spacer(Modifier.height(16.dp))
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items.forEach { item ->
-                KomiRailItem(
-                    item = item,
-                    selected = !settingsSelected && item.id == selectedId,
-                    onClick = { onSelect(item.id) },
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        if (settingsItem != null && onSettingsClick != null) {
-            KomiRailItem(
-                item = settingsItem,
-                selected = settingsSelected,
-                onClick = onSettingsClick,
+        contents =
+            listOf(
+                {
+                    Box(
+                        modifier = Modifier.size(28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        brandMark()
+                    }
+                },
+                {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(vertical = RailCenterScrollInset),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items.forEach { item ->
+                            KomiRailItem(
+                                item = item,
+                                selected = !settingsSelected && item.id == selectedId,
+                                onClick = { onSelect(item.id) },
+                            )
+                        }
+                    }
+                },
+                {
+                    if (hasBottomItem) {
+                        KomiRailItem(
+                            item = settingsItem,
+                            selected = settingsSelected,
+                            onClick = onSettingsClick,
+                        )
+                    }
+                },
+            ),
+    ) { (topMeasurables, centerMeasurables, bottomMeasurables), constraints ->
+        val railWidth = constraints.maxWidth
+        val railHeight = constraints.maxHeight
+        val looseConstraints = Constraints(maxWidth = railWidth, maxHeight = railHeight)
+        val topPlaceables = topMeasurables.map { it.measure(looseConstraints) }
+        val bottomPlaceables = bottomMeasurables.map { it.measure(looseConstraints) }
+        val topHeight = topPlaceables.maxOfOrNull { it.height } ?: 0
+        val bottomHeight = bottomPlaceables.maxOfOrNull { it.height } ?: 0
+        val minGapPx = RailCenterMinGap.roundToPx()
+        val centerMaxHeight =
+            computeRailVerticalPlacement(
+                containerHeightPx = railHeight,
+                topHeightPx = topHeight,
+                bottomHeightPx = bottomHeight,
+                minGapPx = minGapPx,
+            ).centerMaxHeightPx
+        val centerConstraints = Constraints(maxWidth = railWidth, maxHeight = centerMaxHeight)
+        val centerPlaceables = centerMeasurables.map { it.measure(centerConstraints) }
+        val centerHeight = centerPlaceables.maxOfOrNull { it.height } ?: 0
+        val placement =
+            computeRailVerticalPlacement(
+                containerHeightPx = railHeight,
+                topHeightPx = topHeight,
+                bottomHeightPx = bottomHeight,
+                minGapPx = minGapPx,
+                measuredCenterHeightPx = centerHeight,
             )
+
+        layout(railWidth, railHeight) {
+            topPlaceables.forEach { it.placeRelative((railWidth - it.width) / 2, placement.topYPx) }
+            centerPlaceables.forEach { it.placeRelative((railWidth - it.width) / 2, placement.centerYPx) }
+            bottomPlaceables.forEach { it.placeRelative((railWidth - it.width) / 2, placement.bottomYPx) }
         }
     }
 }
@@ -237,7 +335,12 @@ private fun KomiRailItem(
     val isManga = personality is MangaPersonality
     val colors = personality.colors
     val shape = if (isManga) RailItemShapeManga else RailItemShapeClassic
-    val (targetContainerColor, targetContentTint) = resolveRailItemColors(selected, isManga, colors)
+    val (targetContainerColor, targetContentTint) =
+        when {
+            selected && isManga -> colors.primary to colors.onPrimary
+            selected -> colors.primaryContainer to colors.onPrimaryContainer
+            else -> Color.Transparent to colors.onSurfaceVariant
+        }
     val containerColor by animateColorAsState(
         targetValue = targetContainerColor,
         animationSpec = personality.motion.fastEffects(),
@@ -268,11 +371,12 @@ private fun KomiRailItem(
 
     KomiBadgedBox(
         badge = { KomiBadge(count = item.badgeCount, size = KomiBadgeSize.Sm) },
+        offset = RailBadgeOffset,
     ) {
         Box(
             modifier =
                 Modifier
-                    .size(44.dp)
+                    .size(ADAPTIVE_RAIL_ITEM_SIZE)
                     .then(pressScale)
                     .clip(shape)
                     .background(containerColor, shape)
@@ -294,14 +398,3 @@ private fun KomiRailItem(
         }
     }
 }
-
-private fun resolveRailItemColors(
-    selected: Boolean,
-    isManga: Boolean,
-    colors: zed.rainxch.core.presentation.personality.model.PersonalityColors,
-): Pair<Color, Color> =
-    when {
-        selected && isManga -> colors.primary to colors.onPrimary
-        selected -> colors.primaryContainer to colors.onPrimaryContainer
-        else -> Color.Transparent to colors.onSurfaceVariant
-    }

@@ -929,10 +929,10 @@ fun DetailsScreen(
                                         PaddingValues(
                                             start = rightHPad,
                                             end = rightHPad,
-                                            top = 16.dp,
+                                            top = 12.dp,
                                             bottom = 16.dp + bottomInset,
                                         ),
-                                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     if (state.repository == null) {
                                         detailsSkeleton()
@@ -950,15 +950,18 @@ fun DetailsScreen(
                                                     repoStats = stats,
                                                     onOpenIssues = onOpenIssues,
                                                     onOpenSecurity = onOpenSecurity,
+                                                    topPadding = 4.dp,
                                                 )
                                             }
                                         }
 
                                         when (state.selectedTab) {
                                             DetailsTab.OVERVIEW -> {
-                                                item(key = "overview_axis_start") {
-                                                    KomiStageRail(maxWidth = 960.dp) {
-                                                        state.accessNotice?.let { notice ->
+                                                var hasPrev = !isWideDetail
+                                                val nextGap = { (if (hasPrev) 8.dp else 0.dp).also { hasPrev = true } }
+                                                state.accessNotice?.let { notice ->
+                                                    item(key = "overview_axis_start") {
+                                                        KomiStageRail(maxWidth = 960.dp) {
                                                             GatewayAccessNoticeBanner(
                                                                 notice = notice.toUi(),
                                                                 onSignInClick = onNavigateToAuthentication,
@@ -967,6 +970,7 @@ fun DetailsScreen(
                                                             )
                                                         }
                                                     }
+                                                    hasPrev = true
                                                 }
                                                 activeRelease?.let { release ->
                                                     whatsNew(
@@ -977,18 +981,18 @@ fun DetailsScreen(
                                                         measuredHeightPx = state.whatsNewMeasuredHeightPx,
                                                         onMeasured = { onAction(DetailsAction.OnWhatsNewMeasured(it)) },
                                                         onReadMore = onReadMoreWhatsNew,
+                                                        topPadding = nextGap(),
                                                     )
                                                 }
-                                                if (onOpenReviews != null) {
-                                                    state.reviewSummary?.let { summary ->
-                                                        reviews(
-                                                            summary = summary,
-                                                            topReviews = state.topReviews,
-                                                            canWrite = !state.isCurrentUserOwner,
-                                                            onRate = { rating -> onOpenReviews(rating) },
-                                                            onSeeAll = { onOpenReviews(null) },
-                                                        )
-                                                    }
+                                                state.reviewSummary?.takeIf { onOpenReviews != null }?.let { summary ->
+                                                    reviews(
+                                                        summary = summary,
+                                                        topReviews = state.topReviews,
+                                                        canWrite = !state.isCurrentUserOwner,
+                                                        onRate = { onOpenReviews?.invoke(it) },
+                                                        onSeeAll = { onOpenReviews?.invoke(null) },
+                                                        topPadding = nextGap(),
+                                                    )
                                                 }
                                                 activeReadme?.let { rawReadme ->
                                                     about(
@@ -996,10 +1000,11 @@ fun DetailsScreen(
                                                         readmeLanguage = state.readmeLanguage,
                                                         readmeKey = rawReadme,
                                                         onTranslateLanguage = onTranslateLanguage,
+                                                        topPadding = nextGap(),
                                                     )
                                                 }
                                                 if (state.installLogs.isNotEmpty()) {
-                                                    logs(state)
+                                                    logs(state, topPadding = nextGap())
                                                 }
                                             }
 
@@ -1017,11 +1022,7 @@ fun DetailsScreen(
                                                 }
                                             }
 
-                                            DetailsTab.ISSUES,
-                                            DetailsTab.CODE,
-                                            -> {
-                                                // Rendered in dedicated full-height viewports above to avoid nested LazyColumns.
-                                            }
+                                            DetailsTab.ISSUES, DetailsTab.CODE -> Unit
                                         }
                                     }
                                 }
@@ -1055,7 +1056,7 @@ fun DetailsScreen(
                                     top = 12.dp,
                                     bottom = 12.dp + bottomInset,
                                 ),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (state.repository != null) {
                                 header(state = displayState, onAction = onAction)
@@ -1114,10 +1115,7 @@ private fun PullToRefreshHost(
 private fun Preview() {
     PersonalityPreview {
         DetailsScreen(
-            state =
-                DetailsState(
-                    isLoading = false,
-                ),
+            state = DetailsState(isLoading = false),
             onAction = {},
             toastState = KomiToastState(),
         )

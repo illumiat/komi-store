@@ -14,12 +14,14 @@ import zed.rainxch.core.presentation.layout.EXPLORE_STAGE_MAX_WIDTH
 import zed.rainxch.core.presentation.layout.exploreColumnCount
 import zed.rainxch.core.presentation.personality.classic.classicMotion
 import zed.rainxch.core.presentation.personality.manga.mangaMotion
+import zed.rainxch.core.presentation.personality.model.KomiMotionSpecs
 import zed.rainxch.core.presentation.personality.model.MotionLevel
 import zed.rainxch.core.presentation.personality.model.layoutSpatial
 import zed.rainxch.core.presentation.personality.utils.toMaterialMotionScheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -34,6 +36,78 @@ class AdaptiveDetailStateAndTeardownTest {
         assertEquals(1259.dp, workspaceCanvasWidthFor(1320.dp))
         assertTrue(workspaceCanvasWidthFor(672.dp) < ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH)
         assertTrue(workspaceCanvasWidthFor(673.dp) >= ADAPTIVE_MASTER_DETAIL_MIN_CANVAS_WIDTH)
+    }
+
+    @Test
+    fun preferFadeNavigationCoversTabletsAndAllDesktopWindows() {
+        assertFalse(shouldPreferFadeNavigation(isDesktopHost = false, windowWidth = 390.dp))
+        assertFalse(shouldPreferFadeNavigation(isDesktopHost = false, windowWidth = 599.dp))
+        assertTrue(shouldPreferFadeNavigation(isDesktopHost = false, windowWidth = 600.dp))
+        assertTrue(shouldPreferFadeNavigation(isDesktopHost = true, windowWidth = 420.dp))
+        assertTrue(shouldPreferFadeNavigation(isDesktopHost = true, windowWidth = 1280.dp))
+    }
+
+    @Test
+    fun motionSpecsSwitchToPureFadeWhenPreferFadeEnabled() {
+        val motion = classicMotion(MotionLevel.FULL)
+        val pureFadeEnter = KomiMotionSpecs.topLevelTabEnter(motion)
+        val pureFadeExit = KomiMotionSpecs.topLevelTabExit(motion)
+
+        assertEquals(pureFadeEnter, KomiMotionSpecs.drillInEnter(motion, preferFade = true))
+        assertEquals(pureFadeEnter, KomiMotionSpecs.drillOutEnter(motion, preferFade = true))
+        assertEquals(pureFadeExit, KomiMotionSpecs.drillOutExit(motion, preferFade = true))
+        assertEquals(pureFadeEnter, KomiMotionSpecs.predictiveBackEnter(motion, preferFade = true))
+        assertEquals(pureFadeExit, KomiMotionSpecs.predictiveBackExit(motion, preferFade = true))
+
+        val fadeSegment = KomiMotionSpecs.segmentedSwitch(motion, forward = true, preferFade = true)
+        assertEquals(pureFadeEnter, fadeSegment.targetContentEnter)
+        assertEquals(pureFadeExit, fadeSegment.initialContentExit)
+
+        assertNotEquals(pureFadeEnter, KomiMotionSpecs.drillInEnter(motion, preferFade = false))
+        assertNotEquals(pureFadeExit, KomiMotionSpecs.drillOutExit(motion, preferFade = false))
+    }
+
+    @Test
+    fun railVerticalPlacementCentersGroupUnderAsymmetricAnchorsAndPreventsShortWindowOverlap() {
+        // Asymmetric top (28px) and bottom (48px) anchors still place center group at exact H / 2.
+        val standard =
+            computeRailVerticalPlacement(
+                containerHeightPx = 800,
+                topHeightPx = 28,
+                bottomHeightPx = 48,
+                minGapPx = 6,
+                measuredCenterHeightPx = 228,
+            )
+        assertEquals(0, standard.topYPx)
+        assertEquals(286, standard.centerYPx)
+        assertEquals(752, standard.bottomYPx)
+        assertEquals(400, standard.centerYPx + 228 / 2)
+
+        // Without bottom item, center group stays at exact H / 2.
+        val noBottom =
+            computeRailVerticalPlacement(
+                containerHeightPx = 800,
+                topHeightPx = 28,
+                bottomHeightPx = 0,
+                minGapPx = 6,
+                measuredCenterHeightPx = 228,
+            )
+        assertEquals(286, noBottom.centerYPx)
+        assertEquals(800, noBottom.bottomYPx)
+
+        // Very short desktop window clamps center viewport between top and bottom with zero overlap.
+        val shortWindow =
+            computeRailVerticalPlacement(
+                containerHeightPx = 200,
+                topHeightPx = 28,
+                bottomHeightPx = 48,
+                minGapPx = 6,
+                measuredCenterHeightPx = 228,
+            )
+        assertEquals(34, shortWindow.centerYPx)
+        assertEquals(112, shortWindow.centerMaxHeightPx)
+        assertEquals(152, shortWindow.bottomYPx)
+        assertTrue(shortWindow.centerYPx + shortWindow.centerMaxHeightPx <= shortWindow.bottomYPx - 6)
     }
 
     @Test

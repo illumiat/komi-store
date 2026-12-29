@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.text.KomiText
@@ -27,26 +27,21 @@ fun LazyListScope.stats(
     repoStats: RepoStats,
     onOpenIssues: (() -> Unit)?,
     onOpenSecurity: (() -> Unit)?,
+    topPadding: Dp = 0.dp,
 ) {
-    item {
+    item(key = "stats") {
         val colors = LocalPersonality.current.colors
-        Spacer(Modifier.height(20.dp))
-
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = topPadding),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             KomiText(
                 text = stringResource(Res.string.details_stats_section),
                 role = KomiTextRole.SectionTitle,
                 color = colors.onBackground,
             )
+            StatsGrid(repoStats = repoStats, onOpenIssues = onOpenIssues, onOpenSecurity = onOpenSecurity)
         }
-
-        StatsGrid(repoStats = repoStats, onOpenIssues = onOpenIssues, onOpenSecurity = onOpenSecurity)
     }
 }
 

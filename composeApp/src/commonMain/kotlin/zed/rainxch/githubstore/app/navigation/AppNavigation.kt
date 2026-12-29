@@ -58,6 +58,7 @@ import zed.rainxch.core.domain.scheduling.SceneRegistry
 import zed.rainxch.core.domain.scheduling.SceneSlot
 import zed.rainxch.core.domain.scheduling.SceneTicket
 import zed.rainxch.core.presentation.components.adaptive.KomiAdaptiveShell
+import zed.rainxch.core.presentation.components.adaptive.rememberPreferFadeNavigation
 import zed.rainxch.core.presentation.components.bars.KomiNavItem
 import zed.rainxch.core.presentation.components.bars.KomiTabCardState
 import zed.rainxch.core.presentation.components.bars.LocalTabCardSlot
@@ -283,12 +284,13 @@ private fun resolveNavEnter(
     isPop: Boolean,
     motion: PersonalityMotion,
     isResizing: Boolean,
+    preferFade: Boolean,
 ): EnterTransition =
     when {
         isKeyboardNavigationInstantActive() -> EnterTransition.None
         isTabSwitch -> KomiMotionSpecs.topLevelTabEnter(motion)
-        isPop -> KomiMotionSpecs.drillOutEnter(motion, isResizing)
-        else -> KomiMotionSpecs.drillInEnter(motion, isResizing)
+        isPop -> KomiMotionSpecs.drillOutEnter(motion, isResizing, preferFade)
+        else -> KomiMotionSpecs.drillInEnter(motion, isResizing, preferFade)
     }
 
 private fun resolveNavExit(
@@ -296,11 +298,12 @@ private fun resolveNavExit(
     isPop: Boolean,
     motion: PersonalityMotion,
     isResizing: Boolean,
+    preferFade: Boolean,
 ): ExitTransition =
     when {
         isKeyboardNavigationInstantActive() -> ExitTransition.None
         isTabSwitch -> KomiMotionSpecs.topLevelTabExit(motion)
-        isPop -> KomiMotionSpecs.drillOutExit(motion, isResizing)
+        isPop -> KomiMotionSpecs.drillOutExit(motion, isResizing, preferFade)
         else -> KomiMotionSpecs.drillInExit(motion)
     }
 
@@ -381,28 +384,29 @@ private fun AppNavHost(
 ) {
     val motion = LocalPersonality.current.motion
     val isResizing = LocalIsContinuousResizing.current
+    val preferFade = rememberPreferFadeNavigation()
 
     NavHost(
         navController = navController,
         startDestination = GithubStoreGraph.ExploreScreen,
         modifier = Modifier.fillMaxSize(),
         enterTransition = {
-            resolveNavEnter(initialState.isMainTabSwitchTo(targetState), isPop = false, motion, isResizing)
+            resolveNavEnter(initialState.isMainTabSwitchTo(targetState), isPop = false, motion, isResizing, preferFade)
         },
         exitTransition = {
-            resolveNavExit(initialState.isMainTabSwitchTo(targetState), isPop = false, motion, isResizing)
+            resolveNavExit(initialState.isMainTabSwitchTo(targetState), isPop = false, motion, isResizing, preferFade)
         },
         popEnterTransition = {
-            resolveNavEnter(initialState.isMainTabSwitchTo(targetState), isPop = true, motion, isResizing)
+            resolveNavEnter(initialState.isMainTabSwitchTo(targetState), isPop = true, motion, isResizing, preferFade)
         },
         popExitTransition = {
-            resolveNavExit(initialState.isMainTabSwitchTo(targetState), isPop = true, motion, isResizing)
+            resolveNavExit(initialState.isMainTabSwitchTo(targetState), isPop = true, motion, isResizing, preferFade)
         },
         predictivePopEnterTransition = {
-            KomiMotionSpecs.predictiveBackEnter(motion, isResizing)
+            KomiMotionSpecs.predictiveBackEnter(motion, isResizing, preferFade)
         },
         predictivePopExitTransition = {
-            KomiMotionSpecs.predictiveBackExit(motion, isResizing)
+            KomiMotionSpecs.predictiveBackExit(motion, isResizing, preferFade)
         },
     ) {
         composable<GithubStoreGraph.ExploreScreen> {

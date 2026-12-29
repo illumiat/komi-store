@@ -2,6 +2,7 @@ package zed.rainxch.profile.presentation.whatsnew
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import zed.rainxch.core.presentation.components.bars.KomiTopBar
 import zed.rainxch.core.presentation.components.bars.KomiTopBarSize
+import zed.rainxch.core.presentation.components.layout.stageRailSideInset
 import zed.rainxch.core.presentation.components.scaffold.KomiScaffold
 import zed.rainxch.core.presentation.layout.withoutBottom
 import zed.rainxch.core.presentation.components.surfaces.KomiSurface
@@ -61,27 +63,34 @@ fun WhatsNewHistoryScreen(
                 )
             }
         } else {
-            LazyColumn(
+            BoxWithConstraints(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .padding(innerPadding.withoutBottom()),
-                contentPadding =
-                    PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 16.dp,
-                        bottom = 16.dp + bottomInset,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                items(entries) { entry ->
-                    WhatsNewEntryCard(entry)
+                val sidePad = stageRailSideInset(maxWidth, WHATS_NEW_HISTORY_STAGE_MAX_WIDTH) + 16.dp
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding =
+                        PaddingValues(
+                            start = sidePad,
+                            end = sidePad,
+                            top = 12.dp,
+                            bottom = 16.dp + bottomInset,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(entries) { entry ->
+                        WhatsNewEntryCard(entry)
+                    }
                 }
             }
         }
     }
 }
+
+private val WHATS_NEW_HISTORY_STAGE_MAX_WIDTH = 840.dp
 
 @Composable
 fun WhatsNewEntryCard(entry: WhatsNewEntry) {

@@ -3,6 +3,7 @@ package zed.rainxch.details.presentation.components.sections
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,6 +14,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.delay
@@ -34,18 +36,20 @@ import zed.rainxch.githubstore.core.presentation.res.reviews_rate_this_app
 import zed.rainxch.githubstore.core.presentation.res.reviews_section_title
 import zed.rainxch.githubstore.core.presentation.res.reviews_see_all
 
-// One item, so the cards keep their own spacing instead of the list's 24dp.
+// One item, so review cards keep their own internal rhythm inside the 8dp overview flow.
+@Suppress("LongParameterList")
 fun LazyListScope.reviews(
     summary: RatingSummaryUi,
     topReviews: ImmutableList<ReviewUi>,
     canWrite: Boolean,
     onRate: (Int) -> Unit,
     onSeeAll: () -> Unit,
+    topPadding: Dp = 0.dp,
 ) {
     item(key = "reviews") {
         val colors = LocalPersonality.current.colors
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = topPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             KomiText(

@@ -620,10 +620,6 @@ fun AppsScreen(
                                             }
                                         }
                                     }
-
-                                    item(key = "trailing-spacer", span = StaggeredGridItemSpan.FullLine) {
-                                        Spacer(Modifier.height(32.dp))
-                                    }
                                 }
                             }
                         }

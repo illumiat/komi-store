@@ -154,7 +154,7 @@ fun DiagnosticsRoot(
                         start = 16.dp,
                         end = 16.dp,
                         top = 12.dp,
-                        bottom = 12.dp + bottomInset,
+                        bottom = 16.dp + bottomInset,
                     ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -240,9 +240,6 @@ fun DiagnosticsRoot(
                             }
                         }
                     }
-                }
-                item(key = "bottom_spacer") {
-                    Spacer(Modifier.height(24.dp))
                 }
             }
         }
