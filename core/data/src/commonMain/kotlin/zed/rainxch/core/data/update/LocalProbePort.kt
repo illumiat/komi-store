@@ -101,7 +101,12 @@ internal class LocalProbePort(
         val candidates = collectSizeMatchingCandidates(request, matcher, localSize)
         if (candidates.isEmpty()) {
             val targetSize = request.targetAsset.artifactSize
-            val targetSizeDiffers = localSize != null && targetSize != null && targetSize > 0L && localSize != targetSize
+            val targetSizeDiffers =
+                request.hasRealMatchedTarget &&
+                    localSize != null &&
+                    targetSize != null &&
+                    targetSize > 0L &&
+                    localSize != targetSize
             return LocalProbeResult(
                 localSize = localSize,
                 bytesProvenDifferent = targetSizeDiffers,
@@ -239,7 +244,9 @@ internal class LocalProbePort(
                     releaseTag = release.tagName,
                 )
             }
-        val bytesDifferFromTarget = ArtifactDigest.contradicts(localDigest, request.targetAsset.artifactDigest)
+        val bytesDifferFromTarget =
+            request.hasRealMatchedTarget &&
+                ArtifactDigest.contradicts(localDigest, request.targetAsset.artifactDigest)
         return LocalProbeResult(
             localDigest = localDigest,
             localSize = localSize,

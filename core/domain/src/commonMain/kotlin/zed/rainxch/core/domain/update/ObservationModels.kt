@@ -229,6 +229,7 @@ data class LocalProbeRequest(
     val targetRelease: ReleaseCandidate,
     val targetAsset: AssetCandidate,
     val searchReleases: List<ReleaseCandidate>,
+    val hasRealMatchedTarget: Boolean = true,
 )
 
 data class LocalProbeResult(

@@ -127,7 +127,12 @@ class DetailsChannelToggleTest {
         runBlocking {
             val stable = sampleRelease(id = 10L, tag = "v1.0.0", isPrerelease = false, publishedAt = "2026-01-01T00:00:00Z")
             val beta = sampleRelease(id = 20L, tag = "v2.0.0-beta.1", isPrerelease = true, publishedAt = "2026-02-01T00:00:00Z")
-            val initial = sampleInstalledApp(version = "v3.0.0-beta.1", includePreReleases = true)
+            val initial =
+                sampleInstalledApp(
+                    version = "v3.0.0-beta.1",
+                    includePreReleases = true,
+                    latestVersion = beta.tagName,
+                )
             val env =
                 buildEnv(releases = listOf(beta, stable), initialApp = initial, autoLoadSections = true) { app, enabled ->
                     app.copy(includePreReleases = enabled, isUpdateAvailable = false, latestReleaseId = null)
@@ -489,6 +494,7 @@ class DetailsChannelToggleTest {
     private fun sampleInstalledApp(
         version: String,
         includePreReleases: Boolean,
+        latestVersion: String = "v1.0.0",
     ): InstalledApp =
         InstalledApp(
             packageName = "com.acme.demo",
@@ -502,7 +508,8 @@ class DetailsChannelToggleTest {
             installedVersion = version,
             installedAssetName = "demo-$version-arm64.apk",
             installedAssetUrl = "https://example.com/demo-$version-arm64.apk",
-            latestVersion = "v1.0.0",
+            installedReleaseId = 10L,
+            latestVersion = latestVersion,
             latestAssetName = "demo-v1.0.0-arm64.apk",
             latestAssetUrl = "https://example.com/demo-v1.0.0-arm64.apk",
             latestAssetSize = 1_024L,

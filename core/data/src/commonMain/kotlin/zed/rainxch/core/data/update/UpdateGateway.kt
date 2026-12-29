@@ -309,13 +309,16 @@ internal class UpdateGateway(
                 val canRenarrow = !isForced && !probe.driftedDuringProbe
                 val newlyClaimedVariant = hasNewVariantPin(workingInput.app, upgradedInput.app)
                 val claimedAssetNameChanged = workingInput.app.installedAssetName != upgradedInput.app.installedAssetName
+                val channelPromoted = !workingInput.app.includePreReleases && upgradedInput.app.includePreReleases
+                val shouldRenarrow = canRenarrow && (newlyClaimedVariant || claimedAssetNameChanged || channelPromoted)
                 val renarrowed =
-                    if (canRenarrow && (newlyClaimedVariant || claimedAssetNameChanged)) {
+                    if (shouldRenarrow) {
                         ScopeNarrower.narrow(batch, upgradedInput, matcher)
                     } else {
                         workingNarrowed
                     }
-                when (val second = UpdateArbiter.decide(renarrowed, upgradedInput, probe)) {
+                val alignedProbe = alignProbeBytesWithTarget(probe, renarrowed, shouldRenarrow)
+                when (val second = UpdateArbiter.decide(renarrowed, upgradedInput, alignedProbe)) {
                     is ArbiterDecision.Final -> {
                         second
                     }
@@ -364,13 +367,16 @@ internal class UpdateGateway(
         val upgradedInput = upgradeInputFromProbe(initialInput, memoryProbe, matcher)
         val newlyClaimedVariant = hasNewVariantPin(initialInput.app, upgradedInput.app)
         val claimedAssetNameChanged = initialInput.app.installedAssetName != upgradedInput.app.installedAssetName
+        val channelPromoted = !initialInput.app.includePreReleases && upgradedInput.app.includePreReleases
+        val shouldRenarrow = !isForced && (newlyClaimedVariant || claimedAssetNameChanged || channelPromoted)
         val renarrowed =
-            if (!isForced && (newlyClaimedVariant || claimedAssetNameChanged)) {
+            if (shouldRenarrow) {
                 ScopeNarrower.narrow(batch, upgradedInput, matcher)
             } else {
                 initialNarrowed
             }
-        return Triple(renarrowed, upgradedInput, memoryProbe)
+        val alignedProbe = alignProbeBytesWithTarget(memoryProbe, renarrowed, shouldRenarrow)
+        return Triple(renarrowed, upgradedInput, alignedProbe)
     }
 
     private fun buildUpdateWrite(
@@ -378,9 +384,33 @@ internal class UpdateGateway(
         decision: ArbiterDecision.Final,
     ): UpdateWrite {
         val matched = decision.matchedTarget
+        val claimedWrite =
+            decision.claimedInstall?.let { claimed ->
+                val shouldPinVariant =
+                    app.preferredAssetVariant == null &&
+                        app.assetGlobPattern.isNullOrBlank()
+                ClaimedInstallWrite(
+                    release = claimed.release.toGithubRelease(),
+                    asset = claimed.asset.toGithubAsset(),
+                    digest = claimed.localDigest,
+                    boundAt = claimed.boundAt,
+                    effectivePublishedAt = ScopeNarrower.effectiveSortTime(claimed.release, claimed.asset).first,
+                    claimedVariant =
+                        if (shouldPinVariant) {
+                            LocalProbePort.deriveVariantPin(claimed.release, claimed.asset, matcher)
+                        } else {
+                            null
+                        },
+                )
+            }
         return when {
             matched == null -> {
-                UpdateWrite.Unmatched(decision.result)
+                UpdateWrite.Unmatched(
+                    outcome = decision.result,
+                    claimedInstall = claimedWrite,
+                    localOnlyDigest = decision.localOnlyDigest,
+                    localOnlyInstalledAt = decision.localOnlyInstalledAt,
+                )
             }
 
             decision.result.availability is UpdateAvailability.Unknown -> {
@@ -388,25 +418,6 @@ internal class UpdateGateway(
             }
 
             else -> {
-                val claimedWrite =
-                    decision.claimedInstall?.let { claimed ->
-                        val shouldPinVariant =
-                            app.preferredAssetVariant == null &&
-                                app.assetGlobPattern.isNullOrBlank()
-                        ClaimedInstallWrite(
-                            release = claimed.release.toGithubRelease(),
-                            asset = claimed.asset.toGithubAsset(),
-                            digest = claimed.localDigest,
-                            boundAt = claimed.boundAt,
-                            effectivePublishedAt = ScopeNarrower.effectiveSortTime(claimed.release, claimed.asset).first,
-                            claimedVariant =
-                                if (shouldPinVariant) {
-                                    LocalProbePort.deriveVariantPin(claimed.release, claimed.asset, matcher)
-                                } else {
-                                    null
-                                },
-                        )
-                    }
                 UpdateWrite.Known(
                     latestMatch = ReleaseMatch(matched.release.toGithubRelease(), matched.asset.toGithubAsset()),
                     isUpdateAvailable = decision.result.availability == UpdateAvailability.UpdateAvailable,
@@ -473,6 +484,23 @@ private fun buildInitialNarrowed(
         ScopeNarrower.narrow(batch, evalInput, matcher)
     }
 
+private fun alignProbeBytesWithTarget(
+    probe: LocalProbeResult,
+    renarrowed: NarrowedContext,
+    wasRenarrowed: Boolean,
+): LocalProbeResult {
+    if (!wasRenarrowed || probe.localDigest == null) return probe
+    val bytesDiffer =
+        renarrowed.matchedTarget?.let { target ->
+            ArtifactDigest.contradicts(probe.localDigest, target.asset.artifactDigest)
+        } ?: false
+    return if (bytesDiffer == probe.bytesProvenDifferent) {
+        probe
+    } else {
+        probe.copy(bytesProvenDifferent = bytesDiffer)
+    }
+}
+
 private fun upgradeInputFromProbe(
     input: UpdateEvaluationInput,
     probe: LocalProbeResult,
@@ -491,7 +519,10 @@ private fun upgradeInputFromProbe(
                     claimedAsset = claimedAsset,
                     claimedVariant = probe.claimedVariant,
                     matcher = matcher,
-                ).copy(installedAssetName = claimedAsset.name)
+                ).copy(
+                    installedAssetName = claimedAsset.name,
+                    includePreReleases = input.app.includePreReleases || claimedRelease.isEffectivelyPreRelease,
+                )
             val effectivePublishedAt = ScopeNarrower.effectiveSortTime(claimedRelease, claimedAsset).first
             input.copy(
                 app = upgradedApp,

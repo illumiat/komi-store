@@ -8,4 +8,9 @@ interface InstallSettlementPort {
         systemInfo: SystemPackageInfo? = null,
         expireStaleHandoff: Boolean = true,
     ): ReconcileOutcome
+
+    suspend fun reconcileExternalPackageChange(
+        packageName: String,
+        preReadSystemInfo: SystemPackageInfo? = null,
+    ): ExternalChangeReconcileOutcome
 }

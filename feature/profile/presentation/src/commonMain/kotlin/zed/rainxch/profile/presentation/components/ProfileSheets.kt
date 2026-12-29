@@ -34,6 +34,7 @@ import zed.rainxch.core.presentation.components.lists.KomiListItem
 import zed.rainxch.core.presentation.components.lists.KomiListTrailing
 import zed.rainxch.core.presentation.components.overlays.KomiSheet
 import zed.rainxch.core.presentation.components.overlays.KomiSheetPlacement
+import zed.rainxch.core.presentation.components.overlays.rememberOverlayDismissWithAction
 import zed.rainxch.core.presentation.components.text.KomiText
 import zed.rainxch.core.presentation.components.text.KomiTextRole
 import zed.rainxch.core.presentation.icons.automirrored.filled.Logout
@@ -67,6 +68,7 @@ internal fun AccountCredentialsSheet(
         title = "账号与源站凭证",
         placement = KomiSheetPlacement.Center,
     ) {
+        val dismissWithAction = rememberOverlayDismissWithAction { onAction(ProfileAction.OnAccountSheetDismiss) }
         val items =
             buildList {
                 if (!state.isUserLoggedIn) {
@@ -75,10 +77,7 @@ internal fun AccountCredentialsSheet(
                             title = stringResource(Res.string.profile_login),
                             subtitle = "登录 GitHub 以同步星标、订阅与收件箱",
                             icon = Icons.Outlined.Person,
-                            onClick = {
-                                onAction(ProfileAction.OnAccountSheetDismiss)
-                                onAction(ProfileAction.OnLoginClick)
-                            },
+                            onClick = { dismissWithAction { onAction(ProfileAction.OnLoginClick) } },
                         ),
                     )
                 }
@@ -87,10 +86,7 @@ internal fun AccountCredentialsSheet(
                         title = stringResource(Res.string.tweaks_entry_access_tokens),
                         subtitle = "管理 GitHub 与自定义 Forgejo 实例令牌",
                         icon = Icons.Filled.VpnKey,
-                        onClick = {
-                            onAction(ProfileAction.OnAccountSheetDismiss)
-                            onAction(ProfileAction.OnHostTokensClick)
-                        },
+                        onClick = { dismissWithAction { onAction(ProfileAction.OnHostTokensClick) } },
                     ),
                 )
                 if (state.isUserLoggedIn) {
@@ -116,6 +112,7 @@ internal fun AboutAndFeedbackSheet(onAction: (ProfileAction) -> Unit) {
         title = "关于与反馈",
         placement = KomiSheetPlacement.Center,
     ) {
+        val dismissWithAction = rememberOverlayDismissWithAction { onAction(ProfileAction.OnAboutSheetDismiss) }
         KomiList(
             items =
                 persistentListOf(
@@ -123,37 +120,25 @@ internal fun AboutAndFeedbackSheet(onAction: (ProfileAction) -> Unit) {
                         title = stringResource(Res.string.whats_new_title),
                         subtitle = "查看各版本更新亮点",
                         icon = Icons.Outlined.Campaign,
-                        onClick = {
-                            onAction(ProfileAction.OnAboutSheetDismiss)
-                            onAction(ProfileAction.OnWhatsNewClick)
-                        },
+                        onClick = { dismissWithAction { onAction(ProfileAction.OnWhatsNewClick) } },
                     ),
                     KomiListItem(
                         title = stringResource(Res.string.profile_entry_about_title),
                         subtitle = stringResource(Res.string.profile_entry_about_subtitle),
                         icon = Icons.Outlined.Info,
-                        onClick = {
-                            onAction(ProfileAction.OnAboutSheetDismiss)
-                            onAction(ProfileAction.OnAboutClick)
-                        },
+                        onClick = { dismissWithAction { onAction(ProfileAction.OnAboutClick) } },
                     ),
                     KomiListItem(
                         title = "开源许可证",
                         subtitle = "查看第三方开源组件协议",
                         icon = Icons.Outlined.Description,
-                        onClick = {
-                            onAction(ProfileAction.OnAboutSheetDismiss)
-                            onAction(ProfileAction.OnLicensesClick)
-                        },
+                        onClick = { dismissWithAction { onAction(ProfileAction.OnLicensesClick) } },
                     ),
                     KomiListItem(
                         title = stringResource(Res.string.tweaks_entry_feedback),
                         subtitle = "提交问题或建议",
                         icon = Icons.Filled.BugReport,
-                        onClick = {
-                            onAction(ProfileAction.OnAboutSheetDismiss)
-                            onAction(ProfileAction.OnFeedbackClick)
-                        },
+                        onClick = { dismissWithAction { onAction(ProfileAction.OnFeedbackClick) } },
                     ),
                 ),
         )
@@ -180,6 +165,7 @@ internal fun SocialListSheet(
         title = title,
         placement = KomiSheetPlacement.Center,
     ) {
+        val dismissWithAction = rememberOverlayDismissWithAction(onDismiss)
         when {
             state.isSocialLoading -> {
                 Box(
@@ -219,8 +205,9 @@ internal fun SocialListSheet(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(LocalPersonality.current.shape.cornerSmall))
                                         .clickable {
-                                            onDismiss()
-                                            onRepoClick(repo.owner.login, repo.name, repo.sourceHost)
+                                            dismissWithAction {
+                                                onRepoClick(repo.owner.login, repo.name, repo.sourceHost)
+                                            }
                                         }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
@@ -266,8 +253,7 @@ internal fun SocialListSheet(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(LocalPersonality.current.shape.cornerSmall))
                                         .clickable {
-                                            onDismiss()
-                                            onUserClick(user.login)
+                                            dismissWithAction { onUserClick(user.login) }
                                         }.padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),

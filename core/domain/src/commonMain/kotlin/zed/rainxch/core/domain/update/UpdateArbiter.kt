@@ -17,20 +17,14 @@ object UpdateArbiter {
     ): ArbiterDecision {
         val (effectiveState, effectiveProbe) = promoteInMemoryLocalDigest(narrowed, state, localProbe)
         val matched = narrowed.matchedTarget
-        val probeBeforeDecision =
-            matched != null &&
-                effectiveProbe == null &&
-                effectiveState.canReadInstalledFile &&
-                !effectiveState.app.isPendingInstall &&
-                !effectiveState.app.hasPendingIdentity &&
-                shouldProbeForBindingOrLegacyDigest(narrowed, matched, effectiveState)
+        val preDecisionProbe = resolvePreDecisionProbe(narrowed, matched, effectiveState, effectiveProbe)
         return when {
-            matched == null -> {
-                buildEmptyTargetDecision(narrowed, effectiveState, effectiveProbe)
+            preDecisionProbe != null -> {
+                preDecisionProbe
             }
 
-            probeBeforeDecision -> {
-                buildLocalProbeDecision(narrowed, matched)
+            matched == null -> {
+                buildEmptyTargetDecision(narrowed, effectiveState, effectiveProbe)
             }
 
             else -> {
@@ -50,15 +44,7 @@ object UpdateArbiter {
         isInstallable: (String) -> Boolean = { true },
     ): Pair<ReleaseCandidate, AssetCandidate>? {
         val canonical = ArtifactDigest.canonical(localDigest) ?: return null
-        val seen = LinkedHashSet<String>()
-        val ordered = ArrayList<ReleaseCandidate>()
-
-        fun addIfNew(release: ReleaseCandidate) {
-            val key = "${release.id ?: -1L}:${release.tagName}"
-            if (seen.add(key)) ordered += release
-        }
-        narrowed.matchedTarget?.release?.let(::addIfNew)
-        narrowed.appOwnedReleases.ifEmpty { narrowed.batch.releases }.forEach(::addIfNew)
+        val ordered = mergeUniqueReleases(narrowed.matchedTarget?.release, narrowed.appOwnedReleases, narrowed.batch.releases)
         return ordered.firstNotNullOfOrNull { release ->
             release.assets
                 .firstOrNull { asset -> isInstallable(asset.name) && ArtifactDigest.matches(canonical, asset.artifactDigest) }
@@ -74,20 +60,11 @@ object UpdateArbiter {
             LocalProbeRequest(
                 targetRelease = matched.release,
                 targetAsset = matched.asset,
-                searchReleases = narrowed.appOwnedReleases.ifEmpty { narrowed.batch.releases },
+                searchReleases =
+                    mergeUniqueReleases(matched.release, narrowed.appOwnedReleases, narrowed.batch.releases),
+                hasRealMatchedTarget = true,
             ),
         )
-
-    private fun shouldProbeForBindingOrLegacyDigest(
-        narrowed: NarrowedContext,
-        matched: SelectedAssetMatch,
-        state: UpdateEvaluationInput,
-    ): Boolean =
-        when (val binding = state.binding) {
-            InstallBindingState.Unbound -> shouldProbeUnbound(narrowed)
-            is InstallBindingState.VerifiedBound -> shouldProbeLegacyVerifiedBound(binding, matched, state)
-            is InstallBindingState.LocalDigestOnly -> false
-        }
 
     fun detectLocalAheadAdvisory(
         narrowed: NarrowedContext,
@@ -125,6 +102,14 @@ object UpdateArbiter {
         localProbe: LocalProbeResult?,
     ): ArbiterDecision.Final {
         val ahead = detectLocalAheadAdvisory(narrowed, state, isUpdateAvailable = false)
+        val probeTime = localProbe?.observedInstalledAt ?: state.systemLastUpdateTimeMs
+        val claimedInstall = extractClaimedInstall(localProbe, probeTime)
+        val validLocalOnlyDigest =
+            if (claimedInstall == null && localProbe != null && !localProbe.driftedDuringProbe) {
+                ArtifactDigest.canonical(localProbe.localDigest)
+            } else {
+                null
+            }
         return ArbiterDecision.Final(
             result =
                 UpdateCheckResult(
@@ -133,7 +118,9 @@ object UpdateArbiter {
                     advisory = ahead,
                 ),
             matchedTarget = null,
-            claimedInstall = extractClaimedInstall(localProbe, state.systemLastUpdateTimeMs),
+            claimedInstall = claimedInstall,
+            localOnlyDigest = validLocalOnlyDigest,
+            localOnlyInstalledAt = if (validLocalOnlyDigest != null) probeTime else null,
         )
     }
 
@@ -347,7 +334,11 @@ private fun promoteInMemoryLocalDigest(
         val effectivePublishedAt = ScopeNarrower.effectiveSortTime(claimedRelease, claimedAsset).first
         val upgradedState =
             state.copy(
-                app = state.app.copy(installedAssetName = claimedAsset.name),
+                app =
+                    state.app.copy(
+                        installedAssetName = claimedAsset.name,
+                        includePreReleases = state.app.includePreReleases || claimedRelease.isEffectivelyPreRelease,
+                    ),
                 binding =
                     InstallBindingState.VerifiedBound(
                         releaseId = claimedRelease.id,
@@ -371,9 +362,88 @@ private fun promoteInMemoryLocalDigest(
     }
 }
 
+private fun resolvePreDecisionProbe(
+    narrowed: NarrowedContext,
+    matched: SelectedAssetMatch?,
+    state: UpdateEvaluationInput,
+    localProbe: LocalProbeResult?,
+): ArbiterDecision.NeedsLocalProbe? {
+    val eligible =
+        localProbe == null &&
+            state.canReadInstalledFile &&
+            !state.app.isPendingInstall &&
+            !state.app.hasPendingIdentity
+    if (!eligible) return null
+    return if (matched == null) {
+        if (state.binding is InstallBindingState.Unbound && shouldProbeUnbound(narrowed)) {
+            buildUnmatchedLocalProbeDecision(narrowed)
+        } else {
+            null
+        }
+    } else if (shouldProbeForBindingOrLegacyDigest(narrowed, matched, state)) {
+        ArbiterDecision.NeedsLocalProbe(
+            LocalProbeRequest(
+                targetRelease = matched.release,
+                targetAsset = matched.asset,
+                searchReleases =
+                    mergeUniqueReleases(matched.release, narrowed.appOwnedReleases, narrowed.batch.releases),
+                hasRealMatchedTarget = true,
+            ),
+        )
+    } else {
+        null
+    }
+}
+
+private fun buildUnmatchedLocalProbeDecision(narrowed: NarrowedContext): ArbiterDecision.NeedsLocalProbe? {
+    val searchReleases = mergeUniqueReleases(null, narrowed.appOwnedReleases, narrowed.batch.releases)
+    val placeholder =
+        searchReleases.firstNotNullOfOrNull { release ->
+            release.assets
+                .firstOrNull { it.artifactDigest != null }
+                ?.let { asset -> release to asset }
+        } ?: return null
+    return ArbiterDecision.NeedsLocalProbe(
+        LocalProbeRequest(
+            targetRelease = placeholder.first,
+            targetAsset = placeholder.second,
+            searchReleases = searchReleases,
+            hasRealMatchedTarget = false,
+        ),
+    )
+}
+
+private fun shouldProbeForBindingOrLegacyDigest(
+    narrowed: NarrowedContext,
+    matched: SelectedAssetMatch,
+    state: UpdateEvaluationInput,
+): Boolean =
+    when (val binding = state.binding) {
+        InstallBindingState.Unbound -> shouldProbeUnbound(narrowed)
+        is InstallBindingState.VerifiedBound -> shouldProbeLegacyVerifiedBound(binding, matched, state)
+        is InstallBindingState.LocalDigestOnly -> false
+    }
+
+private fun mergeUniqueReleases(
+    matchedRelease: ReleaseCandidate?,
+    appOwnedReleases: List<ReleaseCandidate>,
+    batchReleases: List<ReleaseCandidate>,
+): List<ReleaseCandidate> {
+    val seen = LinkedHashSet<String>()
+    val ordered = ArrayList<ReleaseCandidate>()
+
+    fun addIfNew(release: ReleaseCandidate) {
+        val key = "${release.id ?: -1L}:${release.tagName}"
+        if (seen.add(key)) ordered += release
+    }
+    matchedRelease?.let(::addIfNew)
+    appOwnedReleases.forEach(::addIfNew)
+    batchReleases.forEach(::addIfNew)
+    return ordered
+}
+
 private fun shouldProbeUnbound(narrowed: NarrowedContext): Boolean =
-    narrowed.appOwnedReleases
-        .ifEmpty { narrowed.batch.releases }
+    mergeUniqueReleases(narrowed.matchedTarget?.release, narrowed.appOwnedReleases, narrowed.batch.releases)
         .any { release -> release.assets.any { it.artifactDigest != null } }
 
 private fun shouldProbeLegacyVerifiedBound(

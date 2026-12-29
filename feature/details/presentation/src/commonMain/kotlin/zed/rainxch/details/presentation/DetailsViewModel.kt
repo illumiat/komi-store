@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -49,7 +50,10 @@ import zed.rainxch.core.domain.model.installation.ArtifactDigest
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.InstallerType
 import zed.rainxch.core.domain.model.installation.hasActualUpdate
+import zed.rainxch.core.domain.model.installation.hasInstallProvenance
+import zed.rainxch.core.domain.model.installation.hasPendingIdentity
 import zed.rainxch.core.domain.model.installation.isReallyInstalled
+import zed.rainxch.core.domain.model.installation.reparentIfRepoChanged
 import zed.rainxch.core.domain.model.installation.toInstalledBaseline
 import zed.rainxch.core.domain.model.installation.toPendingTarget
 import zed.rainxch.core.domain.model.repository.DiscoveryPlatform
@@ -57,6 +61,7 @@ import zed.rainxch.core.domain.model.repository.FavoriteRepo
 import zed.rainxch.core.domain.model.reviews.ReviewTarget
 import zed.rainxch.core.domain.model.settings.SupportedTranslationLanguages
 import zed.rainxch.core.domain.model.system.Platform
+import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.repository.ExternalImportRepository
 import zed.rainxch.core.domain.repository.FavouritesRepository
 import zed.rainxch.core.domain.repository.InstalledAppsRepository
@@ -189,6 +194,7 @@ class DetailsViewModel(
     private val writeSubmissionRunner: WriteSubmissionRunner? = null,
     private val sceneRegistry: SceneRegistry? = null,
     private val installSettlementPort: InstallSettlementPort? = null,
+    private val digestVerifier: DigestVerifier? = null,
 ) : ViewModel() {
     private val repositoryId: Long = args.repositoryId
     private val ownerParam: String = args.owner
@@ -230,6 +236,8 @@ class DetailsViewModel(
         gatewayStatusObserver: GatewayStatusObserver? = null,
         writeSubmissionRunner: WriteSubmissionRunner? = null,
         sceneRegistry: SceneRegistry? = null,
+        installSettlementPort: InstallSettlementPort? = null,
+        digestVerifier: DigestVerifier? = null,
     ) : this(
         args =
             GithubStoreGraph.DetailsScreen(
@@ -266,6 +274,8 @@ class DetailsViewModel(
         gatewayStatusObserver = gatewayStatusObserver,
         writeSubmissionRunner = writeSubmissionRunner,
         sceneRegistry = sceneRegistry,
+        installSettlementPort = installSettlementPort,
+        digestVerifier = digestVerifier,
     )
 
     val sceneTicket: SceneTicket =
@@ -1851,6 +1861,7 @@ class DetailsViewModel(
                 installPolicy = InstallPolicy.ExternalHandoff,
                 releaseTag = release.tagName,
                 releaseId = release.id,
+                isPreRelease = release.isEffectivelyPreRelease(),
             )
         } else {
             null
@@ -2599,6 +2610,7 @@ class DetailsViewModel(
                 try {
                     val policy = resolveForegroundInstallPolicy()
 
+                    val targetRelease = findReleaseForTag(payload.releaseTag)
                     downloadOrchestrator.enqueue(
                         DownloadSpec(
                             packageName = packageKey,
@@ -2612,9 +2624,10 @@ class DetailsViewModel(
                             displayAppName = repository.name,
                             installPolicy = policy,
                             releaseTag = payload.releaseTag,
-                            releaseId = findReleaseForTag(payload.releaseTag)?.id,
+                            releaseId = targetRelease?.id,
                             enforceTargetPackage = payload.request.isUpdate,
                             allowDowngrade = payload.request.allowDowngrade,
+                            isPreRelease = isReleasePreRelease(targetRelease, payload.releaseTag),
                         ),
                     )
 
@@ -3502,7 +3515,12 @@ class DetailsViewModel(
         val repo = _state.value.repository ?: return
         val pendingPath = parkedFilePath?.takeIf { isPending }
         val id = resolveInstallSaveIdentity(apkInfo.packageName, releaseTag, assetName, fallbackAssetDigest)
-        if (isUpdate) {
+        val existing = installedAppsRepository.getAppByPackage(apkInfo.packageName)
+        val sameHost =
+            existing != null &&
+                sourceHostParam.orEmpty().equals(existing.sourceHost.orEmpty(), ignoreCase = true)
+        val sameRepoUpdate = isUpdate && existing != null && existing.repoId == repo.id && sameHost
+        if (sameRepoUpdate) {
             installationManager.updateInstalledAppVersion(
                 UpdateInstalledAppParams(
                     apkInfo = apkInfo,
@@ -3521,6 +3539,11 @@ class DetailsViewModel(
             )
             return
         }
+        val sourceRelease =
+            _state.value.selectedRelease?.takeIf { it.tagName == releaseTag }
+                ?: _state.value.allReleases.firstOrNull { it.tagName == releaseTag }
+        val isPreRelease =
+            sourceRelease?.isEffectivelyPreRelease() == true || VersionMath.isPreReleaseTag(releaseTag)
         persistNewInstalledApp(
             repo = repo,
             apkInfo = apkInfo,
@@ -3536,6 +3559,7 @@ class DetailsViewModel(
             pendingPath = pendingPath,
             startedAt = startedAt,
             downloadedFilePath = downloadedFilePath,
+            isPreRelease = isPreRelease,
         )
     }
 
@@ -3555,6 +3579,7 @@ class DetailsViewModel(
         pendingPath: String?,
         startedAt: Long,
         downloadedFilePath: String?,
+        isPreRelease: Boolean = false,
     ) {
         val installable = _state.value.installableAssets
         val reloaded =
@@ -3578,6 +3603,7 @@ class DetailsViewModel(
                     startedAt = startedAt,
                     sourceHost = sourceHostParam,
                     downloadedFilePath = downloadedFilePath,
+                    isPreRelease = isPreRelease,
                 ),
             )
         _state.value = _state.value.copy(installedApp = reloaded)
@@ -3622,6 +3648,7 @@ class DetailsViewModel(
         currentDownloadJob =
             sceneScope.launch {
                 try {
+                    val targetRelease = findReleaseForTag(releaseTag)
                     downloadOrchestrator.enqueue(
                         DownloadSpec(
                             packageName = packageKey,
@@ -3635,9 +3662,12 @@ class DetailsViewModel(
                             displayAppName = repository.name,
                             installPolicy = InstallPolicy.DeferUntilUserAction,
                             releaseTag = releaseTag,
-                            releaseId = findReleaseForTag(releaseTag)?.id,
+                            releaseId = targetRelease?.id,
                             enforceTargetPackage = false,
                             allowDowngrade = false,
+                            isPreRelease =
+                                targetRelease?.isEffectivelyPreRelease() == true ||
+                                    VersionMath.isPreReleaseTag(releaseTag),
                         ),
                     )
                     observeOrchestratorEntry(
@@ -4316,9 +4346,174 @@ class DetailsViewModel(
                 revalidateReleases(expectedPageGen = pageGen, expectedWindowToken = lease.windowToken)
             }
             observeInstalledApp(repo.id)
+            launchInitialBindingReconcile(repo, releasesRead.releases, allInstalledApps, pageGen)
             if (autoLoad && !sections.selectedRelease?.description.isNullOrBlank()) {
                 maybeAutoTranslate(readmeBody = null, releaseDescription = sections.selectedRelease.description)
             }
+        }
+    }
+
+    private fun isReleasePreRelease(
+        release: GithubRelease?,
+        releaseTag: String,
+    ): Boolean = release?.isEffectivelyPreRelease() == true || VersionMath.isPreReleaseTag(releaseTag)
+
+    private fun launchInitialBindingReconcile(
+        repo: GithubRepoSummary,
+        releases: List<GithubRelease>,
+        allInstalledApps: List<InstalledApp>,
+        pageGen: Long,
+    ) {
+        if (releases.isEmpty()) return
+        sceneScope.launch {
+            if (!releaseWindowGate.isPageCurrent(pageGen)) return@launch
+            if (allInstalledApps.isNotEmpty()) {
+                val needsSync =
+                    allInstalledApps.any { app ->
+                        val channelHeadTag =
+                            (
+                                if (app.includePreReleases) {
+                                    releases.firstOrNull()
+                                } else {
+                                    releases.firstOrNull { !it.isEffectivelyPreRelease() } ?: releases.firstOrNull()
+                                }
+                            )?.tagName
+                        !app.hasInstallProvenance || app.latestVersion == null || app.latestVersion != channelHeadTag
+                    }
+                if (needsSync) {
+                    syncLibraryUpdateState(releases, preserveUserSelectedRelease = true)
+                }
+            } else {
+                tryClaimOrphanInstalledAppForRepo(repo, releases, pageGen)
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun tryClaimOrphanInstalledAppForRepo(
+        repo: GithubRepoSummary,
+        releases: List<GithubRelease>,
+        pageGen: Long,
+    ) {
+        val digestAssets = collectInstallableDigestAssets(releases)
+        if (digestAssets.isEmpty()) return
+        val candidateSizes =
+            digestAssets.values
+                .mapNotNull { (_, asset) -> asset.size.takeIf { it > 0L } }
+                .toSet()
+        try {
+            val orphans = readUnboundOrphanRows()
+            val matched = findFirstMatchingOrphan(orphans, digestAssets, candidateSizes, pageGen)
+            if (matched != null && releaseWindowGate.isPageCurrent(pageGen)) {
+                val (app, matchedDigest, matchedRel) = matched
+                val reparented =
+                    app
+                        .reparentIfRepoChanged(
+                            targetRepoId = repo.id,
+                            targetRepoName = repo.name,
+                            targetRepoOwner = repo.owner.login,
+                            targetRepoOwnerAvatarUrl = repo.owner.avatarUrl,
+                            targetRepoDescription = repo.description,
+                            targetPrimaryLanguage = repo.language,
+                            targetRepoUrl = repo.htmlUrl,
+                            targetSourceHost = sourceHostParam,
+                        ).copy(
+                            installedAssetDigest = matchedDigest,
+                            includePreReleases = app.includePreReleases || matchedRel.isEffectivelyPreRelease(),
+                        )
+                installedAppsRepository.updateApp(reparented)
+                val _ = installedAppsRepository.checkForUpdatesWithReleases(app.packageName, releases)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            logger.warn("Initial orphan hash claim failed for ${repo.fullName}: ${t.message}")
+        }
+    }
+
+    private suspend fun readUnboundOrphanRows(): List<InstalledApp> =
+        installedAppsRepository
+            .getAllInstalledApps()
+            .firstOrNull()
+            .orEmpty()
+            .filter { app ->
+                app.installedReleaseId == null &&
+                    app.installedAssetId == null &&
+                    !app.isPendingInstall &&
+                    !app.hasPendingIdentity
+            }
+
+    private suspend fun findFirstMatchingOrphan(
+        orphans: List<InstalledApp>,
+        digestAssets: Map<String, Pair<GithubRelease, GithubAsset>>,
+        candidateSizes: Set<Long>,
+        pageGen: Long,
+    ): Triple<InstalledApp, String, GithubRelease>? {
+        var found: Triple<InstalledApp, String, GithubRelease>? = null
+        var index = 0
+        while (found == null && index < orphans.size && releaseWindowGate.isPageCurrent(pageGen)) {
+            val app = orphans[index]
+            val match = matchOrphanByDigest(app, digestAssets, candidateSizes)
+            if (match != null) {
+                found = Triple(app, match.first, match.second)
+            }
+            index += 1
+        }
+        return found
+    }
+
+    private fun collectInstallableDigestAssets(releases: List<GithubRelease>): Map<String, Pair<GithubRelease, GithubAsset>> {
+        val result = LinkedHashMap<String, Pair<GithubRelease, GithubAsset>>()
+        releases
+            .asSequence()
+            .flatMap { release -> release.assets.asSequence().map { asset -> release to asset } }
+            .filter { (_, asset) -> installer.isAssetInstallable(asset.name) }
+            .forEach { (release, asset) ->
+                val canonical = ArtifactDigest.canonical(asset.digest)
+                if (canonical != null && canonical !in result) {
+                    result[canonical] = release to asset
+                }
+            }
+        return result
+    }
+
+    private suspend fun matchOrphanByDigest(
+        app: InstalledApp,
+        digestAssets: Map<String, Pair<GithubRelease, GithubAsset>>,
+        candidateSizes: Set<Long>,
+    ): Pair<String, GithubRelease>? {
+        val digest =
+            ArtifactDigest.canonical(app.installedAssetDigest)
+                ?: computeOrphanDiskDigestIfSizeMatches(app.packageName, candidateSizes)
+        return digest?.let { d -> digestAssets[d]?.first?.let { rel -> d to rel } }
+    }
+
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun computeOrphanDiskDigestIfSizeMatches(
+        packageName: String,
+        candidateSizes: Set<Long>,
+    ): String? {
+        val verifier = digestVerifier ?: return null
+        val sysInfo =
+            try {
+                packageMonitor.getInstalledPackageInfo(packageName)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+        val apkPath = sysInfo?.apkPath?.takeIf { it.isNotBlank() }
+        val sizeMatches = sysInfo != null && !sysInfo.isSplitApk && sysInfo.apkSizeBytes in candidateSizes
+        return if (apkPath != null && sizeMatches) {
+            try {
+                ArtifactDigest.canonical(verifier.computeSha256(apkPath))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            null
         }
     }
 
@@ -4926,7 +5121,10 @@ class DetailsViewModel(
     }
 
     // Best-effort: a failed sync must not fail the refresh that read these releases.
-    private suspend fun syncLibraryUpdateState(freshReleases: List<GithubRelease>) {
+    private suspend fun syncLibraryUpdateState(
+        freshReleases: List<GithubRelease>,
+        preserveUserSelectedRelease: Boolean = false,
+    ) {
         val installed = _state.value.installedApp ?: return
         try {
             installedAppsRepository
@@ -4943,7 +5141,7 @@ class DetailsViewModel(
             val updateStateChanged = refreshed != null && updateSnapshotChanged(installed, refreshed)
             val updateTarget =
                 _state.value.allReleases
-                    .takeIf { updateStateChanged && !hasUserPickedRelease }
+                    .takeIf { !preserveUserSelectedRelease && updateStateChanged && !hasUserPickedRelease }
                     ?.updateTargetOf(refreshed)
                     ?.takeIf { it.id != _state.value.selectedRelease?.id }
             if (refreshed != null && updateTarget != null) {

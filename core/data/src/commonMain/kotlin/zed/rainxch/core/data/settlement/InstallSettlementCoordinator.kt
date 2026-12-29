@@ -9,10 +9,15 @@ import zed.rainxch.core.data.repository.settlePendingInstallRow
 import zed.rainxch.core.data.update.UpdateStore
 import zed.rainxch.core.domain.logging.KomiStoreLogger
 import zed.rainxch.core.domain.model.installation.ArtifactDigest
+import zed.rainxch.core.domain.model.installation.BindingStatus
+import zed.rainxch.core.domain.model.installation.DeviceChange
 import zed.rainxch.core.domain.model.installation.InstalledApp
 import zed.rainxch.core.domain.model.installation.ParkedInstallDisposal
 import zed.rainxch.core.domain.model.installation.SystemPackageInfo
+import zed.rainxch.core.domain.model.installation.bindingStatusAgainst
 import zed.rainxch.core.domain.model.installation.clearInstall
+import zed.rainxch.core.domain.model.installation.deviceChangeAgainst
+import zed.rainxch.core.domain.model.installation.hasInstallProvenance
 import zed.rainxch.core.domain.model.installation.hasPendingIdentity
 import zed.rainxch.core.domain.model.installation.isInstalledAfterBinding
 import zed.rainxch.core.domain.model.installation.observeExternalInstall
@@ -20,6 +25,7 @@ import zed.rainxch.core.domain.model.installation.toInstalledBaseline
 import zed.rainxch.core.domain.model.installation.toPendingTarget
 import zed.rainxch.core.domain.network.DigestVerifier
 import zed.rainxch.core.domain.settlement.DEFAULT_PENDING_INSTALL_TIMEOUT_MS
+import zed.rainxch.core.domain.settlement.ExternalChangeReconcileOutcome
 import zed.rainxch.core.domain.settlement.InstallSettlementJudge
 import zed.rainxch.core.domain.settlement.InstallSettlementPort
 import zed.rainxch.core.domain.settlement.InstallSettlementVerdict
@@ -33,7 +39,7 @@ import kotlin.time.Clock
 
 // Single IO coordinator for pending install reconciliation: enforces orphan-file isolation,
 // out-of-lock O(1) size pre-filtering + on-demand SHA-256 probing, and UpdateStore commits.
-@Suppress("LongParameterList", "TooGenericExceptionCaught")
+@Suppress("LongParameterList", "TooGenericExceptionCaught", "TooManyFunctions")
 internal class InstallSettlementCoordinator(
     private val installedAppsDao: InstalledAppDao,
     private val packageMonitor: PackageMonitor,
@@ -60,6 +66,137 @@ internal class InstallSettlementCoordinator(
         } else {
             val effectiveTimeoutMs = if (expireStaleHandoff) timeoutMs else Long.MAX_VALUE
             reconcileActivePending(packageName, entity.pendingInstallFilePath, domain, systemInfo, effectiveTimeoutMs)
+        }
+    }
+
+    override suspend fun reconcileExternalPackageChange(
+        packageName: String,
+        preReadSystemInfo: SystemPackageInfo?,
+    ): ExternalChangeReconcileOutcome {
+        val domain = installedAppsDao.getAppByPackage(packageName)?.toDomain()
+        val pendingOrMissing = domain == null || domain.isPendingInstall || domain.hasPendingIdentity
+        val local = if (pendingOrMissing) null else preReadSystemInfo ?: readSystemInfoSafely(packageName)
+        return when {
+            pendingOrMissing -> {
+                ExternalChangeReconcileOutcome.SkippedPendingOrMissing
+            }
+
+            local == null -> {
+                ExternalChangeReconcileOutcome.Unchanged
+            }
+
+            isIntactUnchangedExternalState(domain, local) -> {
+                if (!local.isArchived && domain.boundAt == null && !domain.hasInstallProvenance) {
+                    local.lastUpdateTime?.let { updateStore.anchorInstallTimestampIfUnset(packageName, it) }
+                }
+                ExternalChangeReconcileOutcome.Unchanged
+            }
+
+            else -> {
+                probeAndCommitExternalChange(packageName, local)
+            }
+        }
+    }
+
+    private fun isIntactUnchangedExternalState(
+        domain: InstalledApp,
+        local: SystemPackageInfo,
+    ): Boolean {
+        val intactAndSame =
+            domain.bindingStatusAgainst(local) is BindingStatus.Intact &&
+                domain.deviceChangeAgainst(local) == DeviceChange.NONE
+        val noNewInstall = local.isArchived || !domain.isInstalledAfterBinding(local)
+        return intactAndSame && noNewInstall
+    }
+
+    private suspend fun probeAndCommitExternalChange(
+        packageName: String,
+        local: SystemPackageInfo,
+    ): ExternalChangeReconcileOutcome {
+        val apkPath = local.apkPath?.takeIf { it.isNotBlank() && !local.isSplitApk }
+        val actualDigest =
+            if (apkPath != null) {
+                val computed = hashOrNull(apkPath)
+                val after = readSystemInfoSafely(packageName)
+                val drifted =
+                    after == null ||
+                        after.lastUpdateTime != local.lastUpdateTime ||
+                        after.versionCode != local.versionCode
+                if (drifted) {
+                    logger.info("External change probe drifted for $packageName; skipping write")
+                    return ExternalChangeReconcileOutcome.Unchanged
+                }
+                computed
+            } else {
+                null
+            }
+        return commitExternalChangeRow(packageName, local, actualDigest)
+    }
+
+    private suspend fun commitExternalChangeRow(
+        packageName: String,
+        local: SystemPackageInfo,
+        actualDigest: String?,
+    ): ExternalChangeReconcileOutcome {
+        var outcome: ExternalChangeReconcileOutcome = ExternalChangeReconcileOutcome.SkippedPendingOrMissing
+        val _ =
+            updateStore.rewriteRow(packageName) { current ->
+                val currentDomain = current.toDomain()
+                if (currentDomain.isPendingInstall || currentDomain.hasPendingIdentity) {
+                    outcome = ExternalChangeReconcileOutcome.SkippedPendingOrMissing
+                    return@rewriteRow current
+                }
+                val currentBinding = currentDomain.bindingStatusAgainst(local)
+                val currentChange = currentDomain.deviceChangeAgainst(local)
+                val storedDigest = ArtifactDigest.canonical(current.installedAssetDigest)
+                val samePhysicalBytes =
+                    currentChange == DeviceChange.NONE &&
+                        currentBinding is BindingStatus.Intact &&
+                        storedDigest != null &&
+                        actualDigest != null &&
+                        actualDigest == storedDigest
+                if (samePhysicalBytes) {
+                    outcome = ExternalChangeReconcileOutcome.BindingPreservedTimestampAdvanced
+                    current.copy(boundAt = local.lastUpdateTime ?: current.boundAt)
+                } else {
+                    outcome = ExternalChangeReconcileOutcome.ReboundAsExternal
+                    currentDomain
+                        .observeExternalInstall(
+                            versionName = local.versionName,
+                            versionCode = local.versionCode,
+                            signingFingerprint = local.signingFingerprint,
+                            installedAt = local.lastUpdateTime,
+                            localOnlyDigest = actualDigest,
+                        ).toEntity()
+                }
+            }
+        logExternalReconcileOutcome(packageName, local, outcome)
+        return outcome
+    }
+
+    private fun logExternalReconcileOutcome(
+        packageName: String,
+        local: SystemPackageInfo,
+        outcome: ExternalChangeReconcileOutcome,
+    ) {
+        when (outcome) {
+            ExternalChangeReconcileOutcome.BindingPreservedTimestampAdvanced -> {
+                logger.info(
+                    "Preserved binding for $packageName: physical APK bytes match stored digest " +
+                        "(advanced boundAt=${local.lastUpdateTime})",
+                )
+            }
+
+            ExternalChangeReconcileOutcome.ReboundAsExternal -> {
+                logger.info(
+                    "Rebound external install for $packageName " +
+                        "(v${local.versionName}, code=${local.versionCode}, boundAt=${local.lastUpdateTime})",
+                )
+            }
+
+            ExternalChangeReconcileOutcome.SkippedPendingOrMissing,
+            ExternalChangeReconcileOutcome.Unchanged,
+            -> {}
         }
     }
 

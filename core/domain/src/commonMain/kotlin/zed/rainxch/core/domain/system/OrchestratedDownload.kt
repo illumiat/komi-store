@@ -26,4 +26,5 @@ data class OrchestratedDownload(
     val errorMessage: String? = null,
     val installOutcome: InstallOutcome? = null,
     val targetDirSnapshot: String? = null,
+    val isPreRelease: Boolean = false,
 )
